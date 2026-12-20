@@ -6,6 +6,7 @@
     (open day/sky)
     moi/canvas
     moi/layout
+    moi/ui
     moi/view
     moi/motion)
 
@@ -198,6 +199,6 @@
                 s.highlight s.relative s.offset s.scroll-id)
               (fn []
                 (seek (* height s.offset) s.scroll-id
-                  (view/lazy-column 'tasks tasks Task-id
-                    (fn [t] (row t s w height (eq? t last))) height))))))
+                  (ui/lazy-column tasks (key :tasks) (item-key Task-id)
+                    (render (fn [t] (row t s w height (eq? t last)))) (row-height height)))))))
         (at 0 (- h foot) w foot (footer s w foot (> (* height count) space)))))))

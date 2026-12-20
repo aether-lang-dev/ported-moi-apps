@@ -87,6 +87,10 @@ exports.run = async function () {
     }
     const collection = await vscode.workspace.openTextDocument(path.join(sona, "collection.moi"));
     await vscode.window.showTextDocument(collection);
+    await checkHover(collection, "ui/lazy-column", 6, /visible rows[\s\S]*item-key/);
+    await checkHover(collection, "item-key", 4, /stable unique ID/);
+    const props = await run("vscode.executeCompletionItemProvider", collection.uri, at(collection, "item-key", 4));
+    assert.ok(props.items.some(x => x.label === "item-key"), "list item identity completion");
     await checkHover(collection, "(at ", 2, /at x y width height el[\s\S]*positioned element/);
     const agenda = await vscode.workspace.openTextDocument(path.resolve(sona, "../../daybreak/day/agenda.moi"));
     await vscode.window.showTextDocument(agenda);

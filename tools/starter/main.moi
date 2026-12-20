@@ -8,14 +8,14 @@
 (def appearance theme/night)
 
 (defview view [count]
-  (view/themed appearance
-    (view/inset 'page :xl
-      (ui/column (options (gap :md) (align :center))
-        (ui/spacer)
-        (ui/text "Hello, moi!" (font-size :title))
-        (ui/text (format "Taps  ~a" count))
-        (ui/button "Add one" (selected #t) (on-click '(increment)))
-        (ui/button "Reset" (disabled (zero? count)) (on-click '(reset)))
-        (ui/spacer)))))
+  (ui/inset
+    (ui/column (options (gap :md))
+      (ui/spacer)
+      (ui/text "Hello, moi!" (font-size :title))
+      (ui/text (format "Taps  ~a" count))
+      (ui/button "Add one" (selected #t) (on-click '(increment)))
+      (ui/button "Reset" (disabled (zero? count)) (on-click '(reset)))
+      (ui/spacer))
+    (padding :xl) (theme appearance)))
 
 (view/run model/initial model/update view)

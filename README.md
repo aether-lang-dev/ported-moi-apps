@@ -85,19 +85,20 @@ This [complete single-file app](examples/minimal.moi) keeps the model as one num
   (else => count))
 
 (defview view [count]
-  (view/inset :page 20
+  (ui/inset
     (ui/column (options (gap :md))
       (ui/spacer)
       (ui/text (format "Count  ~a" count))
       (ui/button "Add one" (on-click '(increment)))
-      (ui/spacer))))
+      (ui/spacer))
+    (padding 20)))
 
 (view/run 0 update view)
 ```
 
 Save the snippet as `Count.moi` and run `moi check Count.moi`. The two spacers get distinct [automatic keys](docs/views.md#keep-identity-stable) at compile time. For a list that can change order, use `(ui/each [task tasks] (key task.id) (ui/text task.title))` so identity follows each task.
 
-In a `.moi` import, `moi/ui` supplies the `ui/` prefix. A library can use a readable alias such as `moi-sound:sound`. See the [application language](docs/language.md) for models, field access and destructuring.
+Use [`moi/ui`](docs/views.md) to compose screens, from a simple row to a searchable list with a modal sheet. `moi/view` runs the screen and supplies lower-level constructors and modifiers. A library can use a readable alias such as `moi-sound:sound`. See the [application language](docs/language.md) for models, field access and destructuring.
 
 ### Work with records and messages
 

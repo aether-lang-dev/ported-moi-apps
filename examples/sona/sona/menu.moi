@@ -1,6 +1,7 @@
 (library (sona menu)
   (export menu)
   (import
+    moi/ui
     moi/view
     moi-playback:playback
     moi/canvas
@@ -144,4 +145,5 @@
               (dialog-painter (icon-painter 'close .93 (ink d) #f))))
           (dialog-viewport width height
             (if (null? items) (view/spacer 'empty-options)
-              (view/lazy-column section items entry-key (fn [entry] (row d entry)) 52))))))))
+              (ui/lazy-column items (key section) (item-key entry-key)
+                (render (fn [entry] (row d entry))) (row-height 52)))))))))

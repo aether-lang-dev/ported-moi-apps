@@ -4,6 +4,7 @@
     moi/state
     (open folio/model)
     (open folio/messages)
+    moi/ui
     moi/view
     moi/controls
     moi/navigation
@@ -67,8 +68,8 @@
   (defview library-view [m visit]
     (let* ([search? (eq? 'search (navigation/name visit))]
         [items (visible m visit)] [q (navigation/state visit)])
-      (view/inset 'margin 12
-        (view/column 'home 6 'center
+      (ui/inset
+        (ui/column (options (key :home) (gap 6))
           (view/size #f 52
             (apply view/row 'head 6 'center
               (ordered m.locale
@@ -78,21 +79,21 @@
                         (view/button 'language (if (eq? m.locale 'en) "فا" "EN") '(language)))))
                   (view/size 130 #f (view/selected #t (view/button 'new (message m.locale 'new) '(new))))))))
           (view/size #f 52
-            (if search? (controls/search-field 'query (message m.locale 'query) q (state/event-fn :search))
+            (if search? (ui/search-field (message m.locale 'query)
+                (key :query) (value q) (on-change (state/event-fn :search)))
               (choices m.locale 'folders (cons "All" folders) q (state/event-fn :filter))))
           (if (null? items)
             (view/size #f #f (view/label 'empty (if search? (message m.locale 'missing) (message m.locale 'empty))))
             (view/memo 'notes (list items m.locale)
-              (fn [] (view/lazy-column 'notes (list->vector items) note-id card (view/estimated-height 106 m.locale)))))
+              (fn [] (ui/lazy-column (list->vector items) (key :notes) (item-key note-id)
+                  (render card) (row-height (view/estimated-height 106 m.locale))))))
           (view/size #f 48
-            (navigation-ui/tabs 'sections m.path (fn [tab] (if (eq? tab 'library) (message m.locale 'library) (message m.locale 'search)))))))))
+            (navigation-ui/tabs 'sections m.path (fn [tab] (if (eq? tab 'library) (message m.locale 'library) (message m.locale 'search))))))
+        (key :margin) (padding 12))))
   (defview editor [m visit]
     (def row (navigation/state visit))
-    (def heading
-      (view/type-style 'title
-        (view/field 'title (message m.locale 'title) (title row) (state/event-fn :field 2))))
-    (view/inset 'margin 18
-      (view/column 'edit 10 'center
+    (ui/inset
+      (ui/column (options (key :edit) (gap 10))
         (view/size #f 50
           (apply view/row 'tools 6 'center
             (ordered m.locale (list
@@ -100,10 +101,11 @@
                 (view/button 'folder (folder-label m.locale (folder row)) '(pick))
                 (view/disabled (not (can-save? m))
                   (view/selected #t (view/button 'save (if m.pending (message m.locale 'saving) (message m.locale 'save)) '(save))))))))
-        heading
-        (view/size #f #f (view/type-style 'body
-            (view/on-submit '(save)
-              (view/text-area 'body (message m.locale 'body) (body row) (state/event-fn :field 3))))))))
+        (ui/field (message m.locale 'title) (key :title) (value (title row))
+          (on-change (state/event-fn :field 2)) (type-style :title))
+        (ui/text-area (message m.locale 'body) (key :body) (value (body row))
+          (on-change (state/event-fn :field 3)) (on-submit '(save)) (type-style :body) (size #f #f)))
+      (key :margin) (padding 18)))
   ;;; Build the notebook root for the current model, viewport and safe area.
   ;;; **Example**  `(view model screen safe)`
   (defview view [m screen area]
@@ -129,12 +131,12 @@
               (view/label 'question (message m.locale 'question))
               (view/selected #t (view/button 'keep (message m.locale 'keep) '(close)))
               (view/button 'discard (message m.locale 'discard) '(discard)))))))
-    (view/themed paper
-      (navigation-ui/dialog 'prompt
-        (navigation-ui/bottom-sheet 'move page
-          (or sheet (and m.warning
+    (ui/dialog
+      (ui/bottom-sheet page (key :move)
+        (content (or sheet (and m.warning
               (controls/sheet-panel 'error screen area 96
-                (view/column 'problem 4 'center (view/label 'message m.warning)
-                  (view/button 'ok (message m.locale 'close) '(acknowledge))))))
-          (if m.warning '(acknowledge) '(close)))
-        question '(close)))))
+                (ui/column (options (key :problem) (gap 4))
+                  (ui/text m.warning (key :message))
+                  (ui/button (message m.locale 'close) (key :ok) (on-click '(acknowledge))))))))
+        (on-dismiss (if m.warning '(acknowledge) '(close))))
+      (key :prompt) (content question) (on-dismiss '(close)) (theme paper))))

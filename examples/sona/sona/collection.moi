@@ -4,6 +4,7 @@
     moi/state
     moi/canvas
     moi/layout
+    moi/ui
     moi/view
     moi/theme
     (open sona/art)
@@ -182,11 +183,10 @@
           (view/themed (theme/derive (if d.day theme/day theme/night) (list 'font 'family regular)
               '(type control 14) (list 'color 'control (if d.day #xfffcf6 #x243338))
               (list 'color 'outline (if d.day #xc4cec9 #x607579)) (list 'color 'focus (tint d)))
-            (view/field-content #f
-              (and (not (equal? d.query ""))
-                (view/size 42 44
-                  (icon-button 'clear "Clear search" '(query "") 'close .60 (ink d) #f)))
-              (view/field 'query "Search library" d.query (state/event-fn :query)))))
+            (ui/field "Search library" (key :query) (value d.query) (on-change (state/event-fn :query))
+              (trailing (and (not (equal? d.query ""))
+                  (view/size 42 44
+                    (icon-button 'clear "Clear search" '(query "") 'close .60 (ink d) #f)))))))
         (at (- w 90) 0 44 44
           (icon-button 'liked "Liked" '(favorites) (if d.favorites 'filled 'heart) .85
             (if d.favorites #xff9e89 (ink d)) d.favorites))
@@ -314,5 +314,7 @@
             (at 0 0 width (- y 72) (if queue? (queue-tools d width) (library-tools d width)))
             (at 0 (- y 72) width space
               (if (null? items) (empty d queue? width space)
-                (view/lazy-column (if queue? 'queue (format "~s" (list d.filter d.group d.query d.favorites))) items key-of
-                  (fn [item] (row d item width row-h queue? members)) row-h)))))))))
+                (ui/lazy-column items
+                  (key (if queue? :queue (format "~s" (list d.filter d.group d.query d.favorites))))
+                  (item-key key-of) (render (fn [item] (row d item width row-h queue? members)))
+                  (row-height row-h))))))))))
