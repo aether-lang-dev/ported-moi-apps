@@ -1,16 +1,15 @@
 # moi roadmap
 
-[SDK 0.71.0](https://github.com/moi-meta/moi/releases/tag/v0.71.0) lets packages [describe their own forms](docs/extensions.md). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.72.0](https://github.com/moi-meta/moi/releases/tag/v0.72.0) adds [exact SDK selection and package upgrade checks](docs/libraries.md#upgrade-a-pinned-project). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
 The goal for **1.0.0** is a framework that a new developer can learn, use to ship an application and upgrade with confidence. Windows and Android are the planned stable targets. [Linux](docs/linux.md) and [macOS](docs/macos.md) can graduate from preview independently after validation on native hardware.
 
-The language, reactive model, renderer, animation system and live tools already work together. The biggest risks are the SDK version boundary, the gap between small declarative examples and large applications, and the behavior of controls under real input, accessibility and lifecycle conditions.
+The language, reactive model, renderer, animation system and live tools already work together. The biggest risks are the 1.0 package migration, the gap between small declarative examples and large applications, and the behavior of controls under real input, accessibility and lifecycle conditions.
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.72.0](#0720--sdk-identity-and-package-compatibility) | SDK identity and package compatibility | Rehearse a 1.0 upgrade and rollback with representative packages. |
 | [0.73.0](#0730--unified-declarative-ui) | Unified declarative UI | Express real screens with named properties and preserve behavior. |
 | [0.74.0](#0740--complete-application-controls) | Everyday controls and forms | Complete a responsive form by touch, mouse and keyboard. |
 | [0.75.0](#0750--text-and-internationalization) | Text and internationalization | Edit mixed scripts and compose text with real input methods. |
@@ -592,11 +591,11 @@ The [distribution guide](docs/distribution.md#distribution-flavors) and [native 
 
 The [0.71.0 registry](https://github.com/moi-meta/moi/blob/v0.71.0/registry/registry-v1.json) contains 53 releases across 17 packages. All specify an exclusive SDK upper bound of `1.0.0`. A probe of the [resolver](tools/cli/registry.ss) accepted 53 of 53 by SDK range at 0.71.0, accepted zero at 1.0.0 and raised a comparison error at `1.0.0-rc.1`. All ten current native manifests also exclude 1.0. Changing the catalog alone cannot fix those archives.
 
-- [ ] Give the SDK one platform-independent version source. [SDK selection](tools/cli/project.ss) currently reads Android's Gradle file. Keep app versions, Android version codes, editor versions and native ABI revisions independent. Preserve selection of older installed SDKs.
-- [ ] Apply SemVer precedence consistently to SDK selection, package ranges, installation, project pins and release tooling. Test numeric prerelease identifiers, stable versus prerelease ordering, build metadata, invalid versions and both ends of a range. Keep stable installs the default and require explicit selection of candidates.
-- [ ] Fix the [plugin generator](tools/cli/libraries.ss) so it cannot produce an empty SDK range at 1.0. Check native manifests, advertised targets, exact transitive requirements, flavor pins and [legacy media dependencies](tools/cli/artifacts.ss) together. Explain which pin prevents an upgrade and how to resolve it.
-- [ ] Rehearse the upgrade from `0.71.0` through `1.0.0-rc.1`, `1.0.0` and `1.0.1` in an isolated catalog with Scheme-only, native, dependent and Android flavor packages. Include a deliberately incompatible plugin. Test a fresh install, offline restore, failed update, rollback and reopening the original project with its pinned SDK.
-- [ ] Preserve every published tag, ZIP and checksum. Use new package versions for revised manifests. Record which packages need migration in 0.80.0 and which SDK and ABI combinations need testing before widening their supported ranges.
+- [x] Read [VERSION](VERSION) on every host and verify both SDK archives against it. Preserve [older installed SDKs](tools/cli/versions.ss) and keep app versions, Android codes, editor versions and native ABI revisions independent.
+- [x] Implement [SemVer precedence and exact pins](tests/toolchain.ss), including numeric prereleases, stable ordering, metadata, malformed versions and range boundaries. Keep installers stable by default. Pass each [editor project root](docs/editors.md#use-the-project-sdk) to the same launcher.
+- [x] Generate native SDK bounds through the next major version. Verify native manifests, advertised targets, exact dependencies, shared and flavor pins, and legacy media selection. Identify incompatible pins and document [recovery](docs/libraries.md#upgrade-a-pinned-project).
+- [x] [Rehearse](tests/integration/upgrade.ss) a fresh catalog install, upgrade, failed edits, offline restore and rollback across SDK identities `0.71.0`, `1.0.0-rc.1`, `1.0.0` and `1.0.1`. Reopen the original project with the signed 0.71.0 sources. Future SDKs and native package manifests are fixtures.
+- [x] Preserve all published archives and hashes. [Inventory all 17 package lines](docs/sdk-upgrades.md) for the 0.80.0 migration, including ABI 1, ABI 2 and target checks. Actual 1.0 support requires new tested releases.
 
 ### 0.73.0 · Unified declarative UI
 
@@ -684,7 +683,7 @@ The [public API policy](README.md#versioning) makes an incompatible change a maj
 - [ ] Classify the 47 non-private libraries present in 0.71.0 and subsequent additions as stable, experimental or compatibility-only. Explicitly decide the future of `moi/container`, `moi/container/tree` and `moi/ui/tree` alongside `moi/view` and `moi/view/tree`. Keep private libraries internal.
 - [ ] Document deprecation windows, replacements and migration steps. Review [native plugin ABI](native/include/moi_plugin.h) versions 1 and 2, provider revisions, callback lifetimes and advertised target ranges. Retire only approved redundancies after proving a migration path.
 - [ ] Generate a versioned API manifest covering exports, arities, macros and grammar, records and constructors, events and effects, CLI commands and flags, `moi.json` settings, package schemas, native contracts and platform guarantees. Compare it in CI and pair signature checks with behavioral regressions.
-- [ ] Rehearse migration of every active package, including previews and transitive dependencies, against candidate and stable SDK versions. Verify all advertised targets, scope and flavor rules, legacy pins, rollback and offline builds. Prepare new immutable releases and registry entries for the candidate.
+- [ ] Rehearse migration of [every active package](docs/sdk-upgrades.md), including previews and transitive dependencies, against candidate and stable SDK versions. Verify all advertised targets, scope and flavor rules, legacy pins, rollback and offline builds. Prepare new immutable releases and registry entries for the candidate.
 - [ ] Migrate the SDK examples, starter, Electronics Toolbox, documentation and both editors. Publish an upgrade guide from supported 0.x releases. Freeze the 1.0 feature set once the migration and API review pass.
 
 ## Phase 3 · Release candidates

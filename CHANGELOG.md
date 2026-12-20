@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.72.0 · SDK identity and package compatibility
+
+- [Pin an SDK](https://github.com/moi-meta/moi/blob/v0.72.0/docs/projects.md#pin-a-project-to-an-sdk) with an exact SemVer, including candidate and build identifiers. The installers default to stable releases. The CLI reads `VERSION` and still recognizes older installed SDKs.
+- VS Code and Zed 0.45.0 pass the project root to the language server launcher. Open the project as its own folder and restart the server after changing `.moi-version`.
+- [Upgrade packages](https://github.com/moi-meta/moi/blob/v0.72.0/docs/libraries.md#upgrade-a-pinned-project) with numeric prerelease ordering, explicit candidate support and checks for shared pins, native ranges and targets. New plugins use the next major SDK as the exclusive upper bound.
+- **Before releasing an existing app**, set `version` and `versionCode` in `moi.json`. Android apps that omitted them now default to `0.1.0` and `1` independently of the SDK demo.
+- The [1.0 rehearsal](https://github.com/moi-meta/moi/blob/v0.72.0/docs/sdk-upgrades.md) covers offline restores, incompatible packages and rollback. Existing package archives and hashes are unchanged.
+
 ## 0.71.0 · Package-defined forms
 
 - [Teach the editors your package’s forms](https://github.com/moi-meta/moi/blob/v0.71.0/docs/extensions.md) with an optional `moi-editor.json` alongside your Scheme library. Scope, clause and row rules work in VS Code and Zed 0.44.0, `moi fmt` and `moi lint`. The editor reads verified source and data without executing package macros.
