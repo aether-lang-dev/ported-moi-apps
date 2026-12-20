@@ -1,4 +1,5 @@
 * text=auto
+VERSION text eol=lf
 platforms/android/gradlew text eol=lf
 *.sh text eol=lf
 moi text eol=lf

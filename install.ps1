@@ -78,6 +78,10 @@
             ($upgrade -or !(Test-Path -LiteralPath "$sdk/csv10.4.1"))) {
             Get-MoiArchive "$release/moi-sdk-windows-x64.zip" 'moi-sdk-windows-x64.zip' $binary.Groups[1].Value
             $payload = "$stage/moi-sdk-windows-x64.zip.dir"
+            if ((Test-Path -LiteralPath "$framework/VERSION") -and
+                [IO.File]::ReadAllText("$payload/VERSION").Trim() -cne $version) {
+                throw 'Prebuilt SDK version mismatch.'
+            }
             foreach ($part in 'csv10.4.1/ta6nt/bin/ta6nt/scheme.exe',"$chezBin/$bridge",'csv10.4.1/xc-ta6le/s/xpatch',
                                'csv10.4.1/xc-tarm64le/s/xpatch','cache/release-windows/libs') {
                 if (!(Test-Path -LiteralPath "$payload/$part")) { throw "Missing $part in SDK archive." }

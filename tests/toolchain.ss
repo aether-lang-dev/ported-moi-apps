@@ -367,6 +367,9 @@
 (load "tools/cli/distribute.ss")
 (load "tools/cli/examples.ss")
 (test "SDK releases reject stale demo and collection downloads"
+  (expect (find-at (guide "1.0.0-rc.2+test.3" #f) "MOI_VERSION=1.0.0-rc.2+test.3"))
+  (expect (find-at (guide "1.0.0+build-2" #f) "Prerelease.") => #f)
+  (reject! (lambda () (guide "1.0.0-01" #f)))
   (let* ([version (sdk-version root)]
          [files (listed-files (guide version #f) version)])
     (expect (= 8 (length files)))
