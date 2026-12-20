@@ -16,6 +16,29 @@ moi deps
 
 Import `moi-sound:sound` to call `sound/load`. Commit the updated `moi.json` with the code that uses the package. Run `moi deps` in a fresh checkout. Check each intended target before choosing a dependency. A package can support fewer hosts than the SDK, even when it contains only Scheme. Preview releases need their full version, for example `moi-charts@0.1.0-preview.2`.
 
+## Upgrade a pinned project
+
+Keep `.moi-version` and `moi.json` in the same commit. Install the [exact SDK](projects.md#pin-a-project-to-an-sdk) first. On a working branch, change the SDK pin, then run `moi deps . --offline` to check the existing graph. A missing download needs an online restore. A rejected SDK range needs a compatible package release.
+
+`moi update` takes newer compatible stable releases for direct registry pins and resolves their exact dependencies. Preview, URL and local pins require an explicit update. Use `moi update NAME@VERSION` for an exact release. Build metadata distinguishes pins but never makes an update newer. For equal precedence, discovery sorts by the full version string in ascending order.
+
+Update shared packages first. For each Android flavor, check both ABIs. Substitute your own flavor name for `store`.
+
+```sh
+moi update --flavor store --target arm64-v8a
+moi deps . --flavor store --target arm64-v8a
+moi deps . --flavor store --target x86_64
+moi deps . --flavor store --target arm64-v8a --offline
+```
+
+If a flavor needs another version of a shared dependency, select a release that agrees with the shared pin or update its owner first. Each failed edit leaves `moi.json` untouched. To undo a multi-command migration, restore both files together and reopen the project with its original SDK. Builds never consult a live catalog to replace an incompatible pin.
+
+### SDK ranges
+
+`min` is inclusive and `before` is exclusive. A prerelease SDK also needs a prerelease bound with the same major, minor and patch. For example, `0.71.0` to `1.0.0` excludes both `1.0.0-rc.1` and `1.0.0`. A tested range from `1.0.0-rc.1` to `2.0.0` includes later 1.0.0 candidates and 1.x stable releases. It excludes `1.0.1-rc.1`. The registry may narrow a native manifest’s range and targets. It cannot expand either.
+
+Legacy `(moi playback)` honors explicit pins. Missing media packages come only from the bundled snapshot. The SDK prefers the historical versions when compatible and otherwise selects a compatible stable, self-contained release for the target. For reproducible upgrades, pin `moi-playback` and `moi-metadata` explicitly.
+
 ## Create a library
 
 A [package-defined form](extensions.md) is a regular exported Chez macro. Place optional `moi-editor.json` beside `moi-package.json` to supply signatures, examples and editing rules. Set an SDK minimum of 0.71.0 or higher for archives containing this file. Older versions stay available through their existing pins.

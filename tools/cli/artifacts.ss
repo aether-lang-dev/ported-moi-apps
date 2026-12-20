@@ -84,6 +84,19 @@
 ;; Old (moi playback) combined both libraries. Resolve only that import
 ;; against the SDK snapshot, respecting explicit pins and the normal hash
 ;; checks. Never write these implicit dependencies into the user's project.
+(define (media-pin items name key)
+  (define preferred (if (starts? key "macos-") "0.2.0" "0.1.0"))
+  (define choices
+    (filter (lambda (e) (and (equal? (ref e "name") name) (stable? (ref e "version"))
+                             (supports? e key) (null? (keys (ref e "requires" empty))))) items))
+  (define item
+    (or (find (lambda (e) (equal? (ref e "version") preferred)) choices)
+        (and (pair? choices) (car (list-sort release-order? choices)))))
+  (ensure item "No compatible legacy (moi playback) dependency ~a for moi ~a on ~a. Pin tested versions of moi-playback and moi-metadata explicitly."
+          name (sdk-version root) key)
+  (obj (cons "version" (ref item "version")) (cons "source" (ref item "source"))
+       (cons "sha256" (ref item "sha256"))
+       (cons "constraints" (obj (cons "sdk" (ref item "sdk")) (cons "targets" (ref item "targets"))))))
 (define (stage-plugins!)
   (define ns (append (selected "plugin:") (array config "plugins")))
   (define (stage!)
@@ -94,12 +107,8 @@
         (for-each
           (lambda (name)
             (unless (file? (path libs (cat name ".moi-package.json")))
-              (let ([item (find (lambda (e) (and (equal? (ref e "name") name)
-                                                (equal? (ref e "version") (if mac? "0.2.0" "0.1.0")))) items)])
-                (ensure item "Missing compatibility package ~a" name)
-                (expand-libraries (or project libs)
-                  (obj (cons name (apply obj (map (lambda (k) (cons k (ref item k)))
-                                                  '("source" "version" "sha256"))))) libs)))
+              (expand-libraries (or project libs)
+                (obj (cons name (media-pin items name (platform target)))) libs))
             (set! ns (cons name ns)))
           '("moi-playback" "moi-metadata"))))
     (stage-selected! (sorted (unique ns)))

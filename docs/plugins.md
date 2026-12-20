@@ -18,6 +18,8 @@ All three templates include a [package-specific `AGENTS.md`](../tools/templates/
 
 Read [moi_plugin.h](../native/include/moi_plugin.h) and the [manifest reference](libraries.md). Use ABI 2 for new providers, set your minimum and exclusive upper SDK bounds, then list each tested target. Put portable C11 sources in `native/`, Mac files in `native/macos/`, Linux files in `native/linux/`, Windows files in `native/windows/` and Android files in `native/android/`. Use different file names across the selected set. Declare any headers or shared libraries in [archive maps](libraries.md#pinned-native-archives).
 
+`moi new host-info --kind native` sets `native.sdk.min` to the exact SDK in use and `before` to the next major release. For example, a generator running under `1.0.0` emits a lower bound of `1.0.0` and an upper bound of `2.0.0`. Review [candidate eligibility](libraries.md#sdk-ranges) and narrow targets to those you have tested. The native ABI is independent of the SDK major. A change to the manifest needs a new package version and archive. See the [1.0 migration inventory](sdk-upgrades.md).
+
 ### Platform sources
 
 Starting in 0.36.0, a native target can list extra `sources` relative to

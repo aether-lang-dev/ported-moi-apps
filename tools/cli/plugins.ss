@@ -84,7 +84,7 @@
 (define (provided n)
   (if (ref n "role") '(("moi.playback" . 1)) (contracts n "provides")))
 (define (contract-id pair) (format "~a@~a" (car pair) (cdr pair)))
-(define (native-spec! n)
+(define (native-spec! n . identity)
   (validate-keys n '("abi" "sdk" "targets" "permissions" "role" "shared" "provides" "needs" "android") "native manifest")
   (when (has? n "android")
     (ensure (and (eqv? (ref n "abi") 2) (exists (lambda (k) (starts? k "android-")) (keys (ref n "targets"))))
@@ -96,7 +96,7 @@
          (contracts n "provides") (contracts n "needs")]
     [else (fail "Unsupported native ABI. Expected 1 or 2.")])
   (bounds! (ref n "sdk") (keys (ref n "targets")))
-  (ensure (compatible? (ref n "sdk")) "Incompatible moi SDK for native package")
+  (check-sdk! (ref n "sdk") (if (pair? identity) (car identity) "native package"))
   (ensure (equal? (ref n "role" "playback") "playback") "Unknown native plugin role")
   (for-each (lambda (p)
     (ensure (and (starts? p "android.permission.") (token? (drop p 19) "_")
