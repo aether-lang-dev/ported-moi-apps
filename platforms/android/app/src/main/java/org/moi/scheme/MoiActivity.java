@@ -412,6 +412,10 @@ public final class MoiActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // Android sees the SDL surface as one focusable view. With a
+        // hardware keyboard its default highlight tints the whole app.
+        // Keep keyboard focus here and let moi draw each control's ring.
+        if (mSurface != null) mSurface.setDefaultFocusHighlightEnabled(false);
         if (state == null) receiveLink(getIntent());
         // SDL 3.4.22 already requested windowed mode in onCreate.
         initialWindowedStyle = Build.VERSION.SDK_INT >= 35 && !mFullscreenModeActive;

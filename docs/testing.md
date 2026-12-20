@@ -169,6 +169,8 @@ For a release probe, create a disposable project with `moi new Booking`, run `mo
 
 On a narrow screen, open the City picker, choose Paris, hide the software keyboard if it appears and scroll down to Book. Submit with the first two fields empty. Check that the viewport reveals Name and displays both errors. Type a name, press Tab, type 3 and press Enter. Wait for Saved. Try an outside tap on the More menu, then open it again with the keyboard and dismiss with Escape. On a wide screen, confirm the chips fit on a single line and the controls keep their values after resizing.
 
+On Android, compare a background pixel away from any control before and after pressing Tab. In the default booking fixture a pixel in the side margin halfway down the display stays at `#111b25` while the outline moves from Name to Tickets. The platform’s focus highlight on the SDL surface used to tint the whole window. Open More and verify that the same pixel darkens with the rest of the backdrop. Tap there to dismiss, then repeat with Android Back. Both paths should restore the original color. Check the actual focus outline as well as the background.
+
 ## Windows integration
 
 | Command | Coverage |
