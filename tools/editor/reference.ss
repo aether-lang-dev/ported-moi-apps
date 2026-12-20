@@ -49,11 +49,11 @@
 ;; Entries are (name [call shapes] description result example). Procedures
 ;; use their declared parameters. Macros supply their public call syntax.
 (document! "ui"
- '((wrap (("[(options ...)]" "children ...")) "Flow children onto new lines without reparenting them. Set gap and item-width inside options. Explicit sizes take precedence."
+ '((wrap (("[(options ...)]" "children ...")) "Flow children onto new lines without reparenting them. Chips can grow to fit labels. Set item-width inside options to use a fixed default."
     "A wrapping group." "(@ (options (gap :sm) (item-width 108)) (%chip \"Work\" (on-click '(work))))")
    (form (("content" "properties ...")) "Group fields in a vertical viewport. Pass ordered errors from moi-forms and change attempt on failed submission to focus and reveal the first enabled invalid field. Pending disables input."
     "A scrolling form element." "(@ fields (errors issues) (attempt revision) (pending busy?) (on-submit '(save)))")
-   (segmented (("items" "(value key)" "(on-change choose)" "properties ...")) "Choose one key from a list of key and label pairs. Arrow keys move and select within the group."
+   (segmented (("items" "(value key)" "(on-change choose)" "properties ...")) "Choose one key from key and label pairs. The options stack when they need more space. Arrow keys move and select within the group."
     "A segmented single-choice control." "(@ units (value unit) (on-change choose-unit))")
    (chip (("label" "(on-click message)" "properties ...")) "Show a compact pill button. Keep its selected flag in the model."
     "A button element." "(@ \"Work\" (selected active?) (on-click '(work)))")
@@ -65,7 +65,7 @@
     "An editable field with inline suggestions." "(@ \"City\" (items cities) (value query) (expanded open?) (on-change edit) (on-select pick) (on-dismiss '(close)))")
    (combobox (("label" "(items pairs)" "(value text)" "(expanded flag)" "(on-toggle message)" "(on-change edit)" "(on-select choose)" "(on-dismiss message)" "properties ...")) "Filter options by typing or toggle the list with the field accessory. Down moves into results, Enter selects a key and Escape asks the model to close."
     "A searchable field and a toggle with inline options." "(@ \"City\" (items cities) (value query) (expanded open?) (on-toggle '(toggle)) (on-change edit) (on-select pick) (on-dismiss '(close)))")
-   (popover (("base" "(anchor key)" "(content panel-or-false)" "(on-dismiss message)" "properties ...")) "Place sized content beside a unique visible anchor in the base. The panel flips above the anchor when space runs out. Pass #f when closed."
+   (popover (("base" "(anchor key)" "(content panel-or-false)" "(on-dismiss message)" "properties ...")) "Place content beside a unique visible anchor. The panel fits its content height unless given a size. The panel flips above the anchor when space runs out. Pass #f when closed."
     "A modal host with focus restoration." "(@ page (anchor :more) (content panel) (on-dismiss '(close)))")
    (menu (("base" "(anchor key)" "(items pairs)" "(expanded flag)" "(on-change choose)" "(on-dismiss message)" "properties ...")) "Show a scrollable command menu at an anchor key. Handle selection and dismissal by clearing the expanded flag."
     "An anchored modal menu." "(@ page (anchor :more) (items actions) (expanded open?) (on-change pick) (on-dismiss '(close)))")
@@ -79,9 +79,9 @@
     "Two actions with a value label." "(@ \"Copies\" (value copies) (min 1) (max 10) (on-change set-count))")
    (divider (("properties ...")) "Draw a thin theme outline. A horizontal rule spans its container. Use a vertical rule between row children."
     "A decorative separator outside the tab order." "(@ (axis :vertical))")
-   (badge (("text" "properties ...")) "Show a short text label inside a themed pill. Constrain its width in a row when necessary."
+   (badge (("text" "properties ...")) "Show a short text label in a pill that fits its text. Set size to override the default."
     "A noninteractive badge." "(@ \"New\" (size 64 36))")
-   (avatar (("initials" "(name label)" "properties ...")) "Show initials in a rounded 48-unit surface and expose the full name for accessibility."
+   (avatar (("initials" "(name label)" "properties ...")) "Show initials in a rounded surface and expose the full name for accessibility. The default grows from 48 units for larger type."
     "An initials avatar." "(@ \"MK\" (name \"Mina K\"))")
    (status (("text" "(kind state)" "properties ...")) "Show an empty, loading or error message. Add an optional action such as retry. Loading adds a skeleton."
     "A status column." "(@ \"Offline\" (kind :error) (action (%button \"Retry\" (on-click '(retry)))))")))

@@ -5,7 +5,8 @@
           autocomplete combobox menu section accordion stepper badge avatar status)
   (import (chezscheme) (prefix (moi view tree) tree:) (prefix (moi layout) l:)
           (only (moi navigation ui) drawer dialog bottom-sheet)
-          (only (moi view tree) tooltip))
+          (only (moi view tree) tooltip)
+          (only (moi private element) compact with))
 
   (define card
     (case-lambda
@@ -111,25 +112,29 @@
 
   ;; Reuse the same event model and hit targets for every variant. Keep
   ;; selection and disclosure in the application, never in the painter.
+  (define (control-column key gap . children)
+    (compact (apply tree:column key gap 'center children)))
+
   (define (segmented key items value choose)
+    (define (segment item)
+      (tree:corner-radius 'pill
+        (tree:selected (equal? (car item) value)
+          (tree:text-button (car item) (cdr item) (choose (car item))))))
     (options 'segmented items value)
     (tree:focus-group 'select #f
-      (tree:surface key 'solid 4
-        (apply tree:row 'segments 2 'center
-          (map (lambda (item)
-                 (tree:corner-radius 'pill
-                   (tree:selected (equal? (car item) value)
-                     (tree:text-button (car item) (cdr item) (choose (car item))))))
-               items)))))
+      (compact (tree:corner-radius 'pill
+        (tree:surface key 'solid 4
+          (with (apply tree:row 'segments 2 'center (map segment items)) 'segments #t))))))
   (define (chip key title selected? message)
-    (tree:corner-radius 'pill (tree:selected selected? (tree:button key title message))))
+    (with (tree:corner-radius 'pill (tree:selected selected? (tree:button key title message)))
+      'chip #t))
   (define (selectable-list key items value choose)
     (let ([seen (index-options 'selectable-list items)])
       (unless (for-all (lambda (k) (hashtable-contains? seen k))
                        (cond [(list? value) value] [value (list value)] [else '()]))
         (error 'selectable-list "expected selected keys from items" value))
       (tree:focus-group 'navigate #f
-        (apply tree:column key 2 'center
+        (apply control-column key 2
           (map (lambda (item)
                  (tree:selected (if (list? value) (and (member (car item) value) #t)
                                     (equal? value (car item)))
@@ -154,11 +159,11 @@
     (unless (and (boolean? expanded?) (procedure? choose) (string? empty-text))
       (error 'autocomplete "expected an open flag, selection callback and empty text"))
     (if (not expanded?)
-        (tree:column key 0 'center input)
+        (control-column key 0 input)
         (let* ([query (string-foldcase text)]
                [matches (filter (lambda (p) (matches? query (cdr p))) items)])
           (tree:focus-group 'suggest dismiss
-            (tree:column key 4 'center input
+            (control-column key 4 input
               (tree:enter-from 0 -6 'quick
                 (if (null? matches)
                     (tree:type-style 'caption (tree:label empty-key empty-text))
@@ -194,14 +199,14 @@
     (unless (boolean? expanded?) (error 'section "expected boolean expanded state"))
     (let ([heading (tree:choice 'heading title "" expanded? toggle)])
       (if expanded?
-          (tree:column key 4 'center heading
+          (control-column key 4 heading
             (tree:enter-from 0 -6 'quick (tree:inset 'content 4 content)))
-          (tree:column key 4 'center heading))))
+          (control-column key 4 heading))))
   (define (accordion key items value render choose)
     (let ([seen (index-options 'accordion items)])
       (unless (or (not value) (hashtable-contains? seen value))
         (error 'accordion "expected #f or one expanded key" value))
-      (apply tree:column key 4 'center
+      (apply control-column key 4
         (map (lambda (p)
                (let* ([id (car p)] [open? (equal? id value)])
                  (section id (cdr p) open? (choose (and (not open?) id))
@@ -218,24 +223,28 @@
     (unless (and (for-all (lambda (n) (and (real? n) (finite? n))) (list value low high step))
                  (<= low value high) (positive? step) (procedure? change))
       (error 'stepper "expected a value in range, positive step and change callback"))
-    (tree:row key 4 'center
-      (side 'decrease "−" (- step))
-      (tree:label 'amount (format "~a  ~a" name value))
-      (side 'increase "+" step)))
+    (compact
+      (tree:row key 4 'center
+        (side 'decrease "−" (- step))
+        (with (tree:label 'amount (format "~a  ~a" name value)) 'value value)
+        (side 'increase "+" step))))
   (define (badge key text)
-    (tree:corner-radius 'pill
-      (tree:surface key 'solid 4
-        (tree:typography 'caption 'semibold 'primary (tree:label 'text text)))))
+    (with (compact
+            (tree:corner-radius 'pill
+              (tree:surface key 'solid 2
+                (tree:typography 'caption 'semibold 'primary (tree:label 'text text)))))
+      'badge text))
   (define (avatar key initials name)
-    (tree:size 48 48 (tree:corner-radius 'pill
-      (tree:surface key 'solid 4
-        (tree:accessible-name name
-          (tree:typography 'control 'bold 'primary (tree:label 'initials initials)))))))
+    (with (tree:corner-radius 'pill
+            (tree:surface key 'solid 4
+              (tree:accessible-name name
+                (tree:typography 'control 'bold 'primary (tree:label 'initials initials)))))
+      'avatar initials))
   (define (status key kind text action)
     (unless (memq kind '(empty loading error)) (error 'status "expected empty, loading or error"))
     (let ([title (tree:typography 'body 'medium (if (eq? kind 'error) 'danger 'text)
                    (tree:label 'message text))])
-      (apply tree:column key 'sm 'center
+      (apply control-column key 'sm
         (cons title
           (append (if (eq? kind 'loading) (list (skeleton 'progress 12)) '())
                   (if action (list (tree:stack 'action 'center 'center action)) '()))))))

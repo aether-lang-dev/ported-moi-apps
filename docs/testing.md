@@ -163,6 +163,8 @@ The [Stability workflow](../.github/workflows/stability.yml) runs the Windows pa
 
 `moi test` exercises the [control regressions](../tests/controls.ss) with pointer, touch and keyboard events on the host. Run `moi test examples/daybreak` for the optional validator integration.
 
+Start with [the static control gallery](../tests/control-gallery.moi). Copy it into a disposable project as `main.moi` and build a desktop release. It needs no packages or app styling. Choose a page with `PLAIN_PAGE` (`basic`, `plain`, `choices`, `messages`, `menu` or `popover`) and set `PLAIN_W` and `PLAIN_H` in logical units. Start with the default theme, then repeat with `PLAIN_STYLE` set to `day`, `large`, `contrast` and `rtl`. Use the executable’s `--smoke` argument for PNG captures. Check the first frame for sizing and use the interactive probe for settled motion, focus and input.
+
 For a release probe, create a disposable project with `moi new Booking`, run `moi add moi-forms@0.3.0 --project Booking` and replace its `main.moi` with [the booking fixture](../tests/control-form.moi). Run `moi build Booking --target windows --release`. Repeat with `x86_64` or `arm64-v8a` and the [Android signing settings](#release-packages).
 
 On a narrow screen, open the City picker, choose Paris, hide the software keyboard if it appears and scroll down to Book. Submit with the first two fields empty. Check that the viewport reveals Name and displays both errors. Type a name, press Tab, type 3 and press Enter. Wait for Saved. Try an outside tap on the More menu, then open it again with the keyboard and dismiss with Escape. On a wide screen, confirm the chips fit on a single line and the controls keep their values after resizing.

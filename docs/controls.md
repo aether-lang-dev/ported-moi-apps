@@ -21,7 +21,7 @@ Start with the [small form](../examples/form.moi) for a single required field. T
 1. Keep input strings in the model. `ui/number-field` requests a numeric keyboard. Parse and validate the string on submission so an empty field or a partially typed value remains editable. For a bounded quantity, `ui/stepper` takes numbers and sends the next value. Its buttons stop at the limits.
 2. Handle both Enter and the button in the same event. Single-line fields inherit `on-submit` from the form unless they have their own handler. A text area keeps Enter for newlines.
 3. Return at most one nonempty error string per key. For example, `'((tickets . "Enter 1 to 12"))` attaches to `(key :tickets)`. Give validated fields distinct, stable keys within the form. Nested forms manage their own fields. Clear a stale error when the user corrects that field.
-4. Change `attempt` to a fresh integer on each failed submission. moi reveals and focuses the first enabled invalid field in screen order, regardless of the order of the errors. Leaving the value unchanged lets the user move elsewhere. Use `#f` to display errors without moving focus.
+4. Change `attempt` to a fresh integer on each failed submission. moi reveals and focuses the first enabled invalid field in screen order, regardless of the order of the errors. Leaving the value unchanged lets the user move elsewhere. Short messages can wrap across up to three lines. Longer text can be shortened visually, so put the correction first. The full message remains available to assistive clients. Use `#f` to display errors without moving focus.
 5. Set `pending` while a save runs and guard the submit event in your reducer against repeated requests. The form disables interaction until the result arrives. On failure, return the errors with a non-false attempt when clearing pending. On success, clear the errors and show the result.
 
 The form owns a vertical viewport. Give it a bounded area and put the fields in its child. Overlay scrollbars leave the content width unchanged. To reproduce this workflow on a device, see [testing the controls](testing.md#application-controls).
@@ -30,7 +30,7 @@ The form owns a vertical viewport. Give it a bounded area and put the fields in 
 
 Use key and label pairs such as `'((aisle . "Aisle") (window . "Window"))`. Keys must be distinct symbols, strings or fixnums. Labels can change with the language. Keep selection, query text and disclosure in the model. A callback such as `(state/event-fn :seat)` constructs a message, so keep it free of side effects.
 
-- `ui/segmented` shows a short, mutually exclusive set. Arrow keys move and select. Use `ui/chip` for individual filters that toggle independently.
+- `ui/segmented` shows a short, mutually exclusive set. When there is room, the segments share a row according to label width. On a narrow screen they stack without losing selection or focus. Arrow keys move and select. Use `ui/chip` for individual filters that toggle independently.
 - `ui/list-tile` provides a full-row action with optional secondary text. `ui/selectable-list` accepts one key, a list of selected keys or `#f`. Arrow keys move focus and Enter activates a choice. The reducer decides which keys remain selected. For a large collection, use tiles inside `ui/lazy-column`.
 - `ui/autocomplete` filters labels by case-insensitive substring. `ui/combobox` adds an explicit toggle to browse matches. Open on edit, handle `on-select` by updating the text and closing the list, and handle `on-dismiss` to close on Escape. Down moves into the results. Closing them returns focus to the input.
 
@@ -42,11 +42,11 @@ Use key and label pairs such as `'((aisle . "Aisle") (window . "Window"))`. Keys
 
 ## Show more detail
 
-Use `ui/menu` for commands or `ui/popover` for custom content. Wrap the page and pass the key of a unique visible trigger as `anchor`. A panel can flip above the trigger and stays within the available area. Close a menu by setting `expanded` to `#f`, or a popover by setting `content` to `#f`. Handle `on-dismiss` for Escape and outside taps. Use `(dismiss-on-outside #f)` to require an explicit action. Focus returns to the previous control when the overlay closes.
+Use `ui/menu` for commands or `ui/popover` for custom content. Wrap the page and pass the key of a unique visible trigger as `anchor`. An unsized popover measures its content height and uses up to 280 units of width. A panel can flip above the trigger and stays within the available area. A root overlay dims the whole window, including safe-area margins. A nested overlay stays inside its parent. Close a menu by setting `expanded` to `#f`, or a popover by setting `content` to `#f`. Handle `on-dismiss` for Escape and outside taps. Use `(dismiss-on-outside #f)` to require an explicit action. Focus returns to the previous control when the overlay closes.
 
 Use `ui/section` for independent disclosures. For one open panel at a time, `ui/accordion` calls `render` only for the selected key and proposes `#f` when it collapses.
 
-Place chips in `(ui/wrap (options (gap :sm) (item-width 132)) …)` so they move onto another line on narrow screens. Choose widths that fit translated labels at the intended text size. A `ui/divider` separates groups. Give `ui/avatar` a full accessible name alongside the initials and keep a `ui/badge` short. Use `ui/status` with `:empty`, `:loading` or `:error` and offer an action when there is a next step, for example `(ui/status "Offline" (kind :error) (action (ui/button "Retry" (on-click '(retry)))))`.
+Place chips in `(ui/wrap …)` to let longer labels use extra space before wrapping. Set `item-width` only when you want a common slot width. A `ui/divider` separates groups. Give `ui/avatar` a full accessible name alongside the initials and keep a `ui/badge` short. Use `ui/status` with `:empty`, `:loading` or `:error` and offer an action when there is a next step, for example `(ui/status "Offline" (kind :error) (action (ui/button "Retry" (on-click '(retry)))))`.
 
 ## Connect a value to a view
 

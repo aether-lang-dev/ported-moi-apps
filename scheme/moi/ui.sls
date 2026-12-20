@@ -6,7 +6,7 @@
           wrap segmented chip list-tile selectable-list autocomplete combobox
           popover menu section accordion number-field stepper divider
           badge avatar status form)
-  (import (chezscheme) (moi private instrument) (prefix (moi view tree) u:)
+  (import (chezscheme) (moi private instrument) (prefix (moi private element) el:) (prefix (moi view tree) u:)
           (prefix (moi controls) controls:) (for (moi private ui-properties) expand))
 
   ;; Keep property names contextual. Only the values enter the user's
@@ -194,7 +194,8 @@
                (children (if (eq? who 'row) #'u:row #'u:column)
                          key (get 'gap #''sm) (get 'align #''center) pos lookup build))]
           [(wrap)
-           (children #'u:wrap key (get 'gap #''sm) (get 'item-width #'112) pos lookup build)]
+           (let ([group (children #'u:wrap key (get 'gap #''sm) (get 'item-width #'112) pos lookup build)])
+             (if (assq 'item-width props) group #`(el:with #,group 'fit-chips #t)))]
           [(segmented selectable-list)
            #`(#,(if (eq? who 'segmented) #'controls:segmented #'controls:selectable-list)
               #,key #,(car pos) #,(get 'value) #,(get 'on-change))]

@@ -1,6 +1,6 @@
 (library (moi private field)
   (export paint-field keyboard-area hit move action paint-menu)
-  (import (chezscheme) (moi view tree)
+  (import (chezscheme) (moi view tree) (moi private control-metrics)
           (prefix (moi private editor) e:) (prefix (moi private shaping) s:)
           (prefix (moi text) txt:) (prefix (moi theme) t:)
           (prefix (moi canvas) c:) (prefix (moi layout) l:))
@@ -285,9 +285,10 @@
           (cond
             [(not empty?) (c:label x (+ y (/ (- step (line-height row)) 2)) size (color 'text) text font)]
             [(and (= 1 (vector-length rows)) (positive? (string-length (node-name n))))
-             (let ([m (c:measure-text size (node-name n) font)])
+             (let* ([hint (c:fit-text (node-name n) size font (l:width b))]
+                    [m (c:measure-text size hint font)])
                (c:label (if (line-rtl? row) (- x (l:width m)) x)
-                        (+ y (/ (- step (l:height m)) 2)) size (color 'muted) (node-name n) font))]))))
+                        (+ y (/ (- step (l:height m)) 2)) size (color 'muted) hint font))]))))
     (c:clip b
       (lambda ()
         (do ([i 0 (+ i 1)]) ((= i (vector-length rows))) (draw-row i))
@@ -297,5 +298,13 @@
       (handle v (car r) knob)
       (handle v (cdr r) knob))
     (when (node-error n)
-      (c:label (l:x b) (+ (l:y b) (l:height b)) (t:type-size theme 'caption)
-               (color 'danger) (node-error n) font))))
+      (let* ([size (t:type-size theme 'caption)] [outer (node-bounds n)]
+             [box (l:inset outer (t:space theme 'lg) 0 (t:space theme 'lg) 0)]
+             [rows (validation-lines (node-error n) theme (l:width outer))])
+        (let loop ([rows rows] [y (+ (l:y b) (l:height b))])
+          (when (and (pair? rows) (<= (+ y size) (+ (l:y outer) (l:height outer))))
+            (let* ([text (c:fit-text (car rows) size font (l:width box))]
+                   [dx (if (eq? (node-direction n) 'rtl)
+                           (- (l:width box) (l:width (c:measure-text size text font))) 0)])
+              (c:label (+ (l:x box) dx) y size (color 'danger) text font)
+              (loop (cdr rows) (+ y (validation-step theme))))))))))

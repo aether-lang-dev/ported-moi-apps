@@ -50,7 +50,7 @@ repeated, missing or conflicting properties and checks the number of arguments.
 | Layout | How to use it |
 | --- | --- |
 | `ui/row`, `ui/column` | Put group properties before children in `(options (gap :sm) (align :center))`. These are the defaults. |
-| `ui/wrap` | Use `(options (item-width 112) (gap :sm))` to set the default width and spacing. Children wrap in reading order. |
+| `ui/wrap` | Children wrap in reading order. Width defaults to 112 units and grows for chip labels. Set `(options (item-width 132) (gap :sm))` for uniform slots. A child’s own width takes precedence. |
 | `ui/stack` | Layer children in paint order. `(options (horizontal :center) (vertical :center))` shows the defaults. |
 | `ui/inset`, `ui/card` | Pass one child. Insets require `padding`. Cards default to `:lg` padding and accept `finish` (`:solid` or `:glass`) and `corner-radius`. |
 | `ui/spacer` | Share available space with other flexible children. |

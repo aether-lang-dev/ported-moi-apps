@@ -100,7 +100,7 @@
          [(detail) '("text" "Show secondary text below the title. Pass #f to omit it." "(detail subtitle)")]
          [(empty-text) '("text" "Use a localized label when there are no matching suggestions." "(empty-text no-results)")]
          [(on-select) '("choose" "Build an event from the selected option key. Update the displayed text and close suggestions in your model." "(on-select choose-city)")]
-         [(item-width) '("width" "Set the default width of a wrapped child in logical units. Defaults to 112. A fixed child width overrides it." "(item-width 132)")]
+         [(item-width) '("width" "Set the default width of a wrapped child in logical units. The default is 112 and allows wider chips. Supply item-width for a uniform width. A child size takes precedence." "(item-width 132)")]
          [(action) '("element" "Insert an optional action below the status message." "(action retry-button)")]
          [(kind) '("state" "Choose :empty, :loading or :error for the status presentation." "(kind :error)")]
          [(size) '("width height" "Constrain both dimensions in logical units. Use #f for the natural constraint or pass a layout flex value." "(size #f 48)")]

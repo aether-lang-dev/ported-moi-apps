@@ -18,7 +18,9 @@
           make-tree reconcile! nodes semantics focused hovered pressed composition cursor input!
           node-id node-key node-role node-name node-value node-bounds
           node-enabled? node-selected? node-painter native-view native-dock native-views?)
-  (import (chezscheme) (prefix (moi private insets) edge:) (moi view tree) (only (moi private preferences) glass-allowed?) (only (moi private instrument) with-paint-node) (only (moi private loop) run-ui)
+  (import (chezscheme) (only (moi private control-metrics) measure-width)
+          (only (moi private element) root-viewport)
+          (prefix (moi private insets) edge:) (moi view tree) (only (moi private preferences) glass-allowed?) (only (moi private instrument) with-paint-node) (only (moi private loop) run-ui)
           (prefix (moi private session) session:) (prefix (moi private trace) trace:)
           (prefix (moi private reactive) r:)
           (prefix (moi private embedded) embedded:)
@@ -118,6 +120,8 @@
         [(cancel blur) (list tag)]
         [else (list 'key tag)])))
 
+  (define (host-width text size font weight)
+    (l:width (c:measure-text size text font weight)))
   (define (text-size n) (node-font-size n))
   (define (measure n text) (c:measure-text (text-size n) text (t:font (node-theme n)) (node-font-weight n)))
   (define (line n box left color text)
@@ -125,6 +129,40 @@
       (c:label (or left (+ (l:x box) (/ (- (l:width box) (l:width metrics)) 2)))
                (+ (l:y box) (/ (- (l:height box) (l:height metrics)) 2))
                (text-size n) color text (t:font (node-theme n)) (node-font-weight n))))
+
+  ;; Keep single-line labels inside the face, including the round ends
+  ;; of pills. Reuse the first measurement when the full string fits.
+  (define (fitted-line text size font weight box center-y align color amount)
+    (define width (l:width box))
+    (define (metrics s) (c:measure-text size s font weight))
+    (let* ([full (and (<= (string-length text) 8192) (metrics text))]
+           [fits? (and full (<= (l:width full) width))]
+           [shown
+            (cond [fits? text]
+                  ;; Preserve the stepper count even when the name is long.
+                  [amount
+                   (let* ([number (number->string amount)] [tail (string-append "  " number)]
+                          [room (- width (l:width (metrics tail)))]
+                          [name (substring text 0 (- (string-length text) (string-length tail)))]
+                          [prefix (c:fit-text name size font room weight)])
+                     (if (string=? prefix "")
+                         (c:fit-text number size font width weight)
+                         (string-append prefix tail)))]
+                  [else (c:fit-text text size font width weight)])])
+      (unless (string=? shown "")
+        (let* ([m (if fits? full (metrics shown))] [extra (- width (l:width m))]
+               [dx (case align [(left) 0] [(right) extra] [else (/ extra 2)])])
+          (c:label (+ (l:x box) dx) (- center-y (/ (l:height m) 2))
+                   size color shown font weight)))))
+  (define (centered n b color)
+    (define inset
+      (if (eq? (node-role n) 'button)
+          (+ (t:space (node-theme n) 'ring) (min 8 (/ (node-radius n) 2)))
+          0))
+    (fitted-line (node-name n) (text-size n) (t:font (node-theme n)) (node-font-weight n)
+                 (if (zero? inset) b (l:inset b inset 0 inset 0))
+                 (+ (l:y b) (/ (l:height b) 2)) 'center color
+                 (and (eq? (node-role n) 'label) (node-value n))))
 
   (define (sync-keyboard tree)
     (let ([n (focused tree)])
@@ -231,11 +269,15 @@
 
   (define (paint-choice n b)
     (define (color k) (t:color (node-theme n) k))
-    (let* ([right (+ (l:x b) (l:width b))] [x (- right 25)]
-           [y (+ (l:y b) (/ (l:height b) 2))])
-      (c:clip (l:bounds (l:x b) (l:y b) (max 0 (- (l:width b) 44)) (l:height b))
-        (lambda () (line n b (+ (l:x b) 16) (color 'text)
-                         (string-append (node-name n) "   " (node-value n)))))
+    (let* ([rtl? (eq? (node-direction n) 'rtl)]
+           [x (+ (l:x b) (if rtl? 25 (- (l:width b) 25)))]
+           [y (+ (l:y b) (/ (l:height b) 2))]
+           [value (node-value n)]
+           [text (if (string=? value "") (node-name n)
+                     (string-append (node-name n) "   " value))])
+      (fitted-line text (text-size n) (t:font (node-theme n)) (node-font-weight n)
+                   (if rtl? (l:inset b 44 0 16 0) (l:inset b 16 0 44 0))
+                   y (if rtl? 'right 'left) (color 'text) #f)
       (c:translate x y (lambda ()
         (c:rotate (if (node-selected? n) 3.141592653589793 0)
           (lambda () (c:fill-path '((-6 -3) (6 -3) (0 4)) (color 'accent))))))))
@@ -245,10 +287,8 @@
     (define detail (node-value n))
     (define inner (l:inset b (t:space theme 'lg) 0 (t:space theme 'lg) 0))
     (define (draw text size weight color y)
-      (let* ([font (t:font theme)] [m (c:measure-text size text font weight)]
-             [x (if (eq? (node-direction n) 'rtl)
-                    (- (l:width inner) (l:width m)) 0)])
-        (c:label (+ (l:x inner) x) (- y (/ (l:height m) 2)) size color text font weight)))
+      (fitted-line text size (t:font theme) weight inner y
+                   (if (eq? (node-direction n) 'rtl) 'right 'left) color #f))
     (let ([y (+ (l:y b) (/ (l:height b) 2))]
           [small (t:type-size theme 'caption)] [large (node-font-size n)])
       (c:clip inner
@@ -275,7 +315,7 @@
          (if (node-value n)
              (c:opacity (* .42 (backdrop-level n)) (lambda () (c:rectangle b #x080d18)))
              (c:rectangle b (color 'background)))]
-        [(label) (line n b #f (node-text-color n) name)]
+        [(label) (centered n b (node-text-color n))]
         [(progress) (paint-range n b)]
         [(button checkbox field switch radio slider choice)
          (let* ([ring (t:space theme 'ring)] [r (node-radius n)]
@@ -294,7 +334,7 @@
             (let ([tint (color (if primary? 'on-accent 'text))])
               (cond [(node-icon n) (paint-icon (node-icon n) b tint)]
                     [(node-tile? n) (paint-tile n b tint)]
-                    [else (line n b #f tint name)]))]
+                    [else (centered n b tint)]))]
            [(checkbox) (paint-check n b)]
            [(switch radio) (paint-toggle n b)]
            [(slider) (paint-range n b)]
@@ -416,7 +456,9 @@
         (cond [(or changed? resized? (not (= revision (r:epoch))))
           (let ([description (trace:measure 'view (r:peek view-cell))])
             (trace:measure 'layout
-              (reconcile! tree description (if (eq? mode 'viewport) screen safe))))
+              (if (eq? mode 'viewport)
+                  (reconcile! tree description screen)
+                  (reconcile! tree (root-viewport description screen) safe))))
           (set! revision (r:epoch))
           (session:observe! tree view-cell)
           (set! area dimensions)]
@@ -518,7 +560,14 @@
         (values (or (= code 2) message (not (equal? before (interaction)))) message)))
     (c:responsive!)
     (enable!)
-    (run-ui initial update display-view on-error route))
+    ;; run-ui installs a startup thunk. Scope host measurements to its
+    ;; callbacks, including input that causes immediate re-layout.
+    (run-ui initial update
+      (lambda (model wall)
+        (parameterize ([measure-width host-width]) (display-view model wall)))
+      on-error
+      (lambda (code now)
+        (parameterize ([measure-width host-width]) (route code now)))))
 
   (define (start initial update view on-error mode)
     (session:attach mount initial update view on-error mode))

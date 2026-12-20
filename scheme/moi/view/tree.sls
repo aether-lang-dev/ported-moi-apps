@@ -20,18 +20,10 @@
           node-enabled? node-selected? node-painter node-children native-view native-dock native-visible?
           transition enter-from slide shared offset animate animated animation-time marquee make-frame-painter advance! animating? reduced-motion? set-reduced-motion!
           autofocus on-submit on-back on-wheel back-message input!)
-  (import (chezscheme) (moi private instrument) (prefix (moi private trace) trace:) (prefix (moi private reactive) r:) (prefix (moi private editor) e:) (prefix (moi text) txt:)
+  (import (chezscheme) (moi private element) (moi private control-metrics) (moi private instrument) (prefix (moi private trace) trace:) (prefix (moi private reactive) r:) (prefix (moi private editor) e:) (prefix (moi text) txt:)
           (prefix (moi layout) l:) (prefix (moi motion) m:)
           (prefix (moi theme) t:) (prefix (moi private scroll) s:) (prefix (moi private heights) h:)
           (prefix (moi private motion-lab) lab:))
-
-  ;; Elements are values. Modifiers return a new description so a shared
-  ;; subtree can be used in several places without sharing interaction state.
-  (define-record-type (element new-element element?)
-    (fields key kind options children dynamic?))
-  (define (make-element key kind options children)
-    (new-element key kind options children
-      (or (eq? kind 'memo) (exists element-dynamic? children))))
 
   ;; A deferred component occupies the same slot as the element it returns.
   ;; The cache belongs to one mounted tree and follows keyed sibling moves.
@@ -114,11 +106,6 @@
                         "expected required arguments followed by [argument default] pairs"
                         form (car args))]))))])))
 
-  (define (option el key default)
-    (let ([entry (assq key (element-options el))]) (if entry (cdr entry) default)))
-  (define (with el key value)
-    (make-element (element-key el) (element-kind el)
-      (cons (cons key value) (element-options el)) (element-children el)))
   (define (size w h el) (with (with el 'width w) 'height h))
   (define (keyed key el)
     (unless (or (string? key) (symbol? key) (and (integer? key) (exact? key)))
@@ -620,7 +607,21 @@
       (sync-editor! tree n #t)))
 
   (define (spacing theme n) (if (symbol? n) (t:space theme n) n))
-  (define (default-height el theme)
+  (define (avatar-size initials theme)
+    (max 48 (min 96 (+ 12 (label-width initials theme (t:type-size theme 'control) 'bold)))))
+  (define (preferred-width el theme)
+    (cond
+      [(assq 'width (element-options el)) => cdr]
+      [(option el 'icon #f) (t:space theme 'control)]
+      [(option el 'badge #f)
+       => (lambda (text)
+            (max 36 (min 240 (+ 20 (label-width text theme (t:type-size theme 'caption) 'semibold)))))]
+      [(option el 'avatar #f) => (lambda (text) (avatar-size text theme))]
+      [else #f]))
+  (define (error-height el theme width)
+    (let ([error (option el 'error #f)])
+      (if error (* (validation-step theme) (length (validation-lines error theme width))) 0)))
+  (define (default-height el theme width)
     (define (line-height) (ceiling (* 1.5 (element-font-size el theme))))
     (case (element-kind el)
       [(label) (max 32 (line-height))]
@@ -630,21 +631,37 @@
                (+ (* (if (option el 'multiline #f) 5 1) (line-height)) (* 2 (t:space theme 'ring))
                   (if (and (option el 'tile #f) (option el 'value #f))
                       (+ 8 (ceiling (* 1.5 (t:type-size theme 'caption)))) 0)))
-          (if (option el 'error #f) (ceiling (* 1.6 (t:type-size theme 'caption))) 0))]
+          (error-height el theme width))]
+      [(surface) (and (option el 'avatar #f) (avatar-size (option el 'avatar #f) theme))]
       [else #f]))
   ;; Eager viewports measure along the scrolling axis only. Explicit sizes
   ;; win. Unconstrained spacers use the leftover part of the viewport.
   (define (wrap-items el theme width)
-    (let ([default (cadr (option el 'args #f))])
+    (let ([default (cadr (option el 'args #f))] [auto? (option el 'fit-chips #f)])
       (map (lambda (child)
-             (let* ([w (option child 'width #f)]
-                    [w (min width (if (length-value? w) w default))]
+             (let* ([style (option child 'theme theme)]
+                    [w (preferred-width child style)]
+                    [w (min width
+                         (cond [(length-value? w) w]
+                               [(and auto? (option child 'chip #f))
+                                (max default (+ 28 (control-text-width child style)))]
+                               [else default]))]
                     [h (measure-content child theme #f w)])
                (l:item (element-key child) w (if (positive? h) h (t:space theme 'control)))))
            (element-children el))))
+  (define (control-text-width el theme)
+    (label-width (option el 'name "") theme (element-font-size el theme)
+                 (option el 'font-weight 'normal)))
+  ;; Retain one row while the labels fit. At narrow widths stack the
+  ;; same keyed controls in reading order, preserving focus and input.
+  (define (segment-widths el theme)
+    (map (lambda (child) (max 44 (min 16384 (+ 24 (control-text-width child theme)))))
+         (element-children el)))
+  (define (stack-segments? widths gap width)
+    (> (+ (apply + widths) (* gap (- (length widths) 1))) width))
   (define (measure-content el inherited horizontal? width)
     (let* ([theme (option el 'theme inherited)] [kind (element-kind el)]
-           [explicit (option el (if horizontal? 'width 'height) #f)]
+           [explicit (if horizontal? (preferred-width el theme) (option el 'height #f))]
            [args (option el 'args '())]
            [w (option el 'width #f)]
            [width (if (length-value? w) (min width w) width)]
@@ -654,7 +671,10 @@
       (cond [(length-value? explicit) explicit]
             [(and (eq? kind 'wrap) (not horizontal?))
              (apply l:wrap-height width (spacing theme (car args)) (wrap-items el theme width))]
-            [(and (not horizontal?) (default-height el theme)) => values]
+            [(and (not horizontal?) (default-height el theme width)) => values]
+            [(and (not horizontal?) (eq? kind 'row) (option el 'segments #f)
+                  (stack-segments? (segment-widths el theme) (car args) width))
+             (let ([xs (sizes)]) (+ (apply + xs) (* (- (length xs) 1) (car args))))]
             [(memq kind '(inset surface)) (+ (* 2 (spacing theme (car args))) (car (sizes)))]
             [(eq? kind (if horizontal? 'row 'column))
              (let ([xs (sizes)])
@@ -818,16 +838,17 @@
         (if changed? (loop)
             (vector a range index (map (lambda (i) (hashtable-ref ready i #f)) rows))))))
 
-  (define (constraint el inherited)
+  (define (constraint el inherited width)
     (let ([theme (option el 'theme inherited)] [height (assq 'height (element-options el))])
-      (l:item (element-key el) (option el 'width (and (option el 'icon #f) (t:space theme 'control)))
-              (if height (cdr height) (default-height el theme)))))
+      (l:item (element-key el) (preferred-width el theme)
+              (if height (cdr height) (default-height el theme width)))))
   ;; Use the same inner rectangle for editing, IME placement and slot layout.
   ;; Shrink accessories together if necessary to leave room for the caret.
   (define (field-layout el box theme dir)
     (define edge (+ (t:space theme 'ring) 1))
-    (define error-height (if (option el 'error #f) (ceiling (* 1.6 (t:type-size theme 'caption))) 0))
-    (define inner (l:inset box edge edge edge (+ edge error-height)))
+    (define reserved (min (error-height el theme (l:width box))
+                          (max 0 (- (l:height box) (* 2 edge) (element-font-size el theme)))))
+    (define inner (l:inset box edge edge edge (+ edge reserved)))
     (define pad (max 0 (- (t:space theme 'md) edge)))
     (define (side key)
       (let ([slot (find (lambda (c) (eq? key (element-key c))) (element-children el))])
@@ -847,16 +868,23 @@
       (case value
         [(left) 'start] [(right) 'end]
         [else (if (eq? dir 'rtl) (case value [(start) 'end] [(end) 'start] [else value]) value)]))
+    (define (compact? child) (option child 'compact #f))
     (define (child-constraint child)
       (let* ([axis (and (pair? parents) (if (horizontal? (car parents)) 'row 'column))]
              [field (if (eq? axis 'row) 'width 'height)])
-        (if (and (not (option child field #f))
-                 (or (and (eq? axis (element-kind el))
-                          (memq (element-kind child) '(inset surface row column stack wrap)))
-                     (and (eq? (element-kind el) 'column) (eq? (element-kind child) 'wrap))))
-            (let ([n (measure-content child theme (eq? axis 'row) (l:width bounds))])
-              (constraint (if (positive? n) (with child field n) child) theme))
-            (constraint child theme))))
+        (cond
+          [(and (not (assq 'height (element-options child)))
+                (or (compact? child)
+                    (and (eq? (element-kind child) 'row)
+                         (exists compact? (element-children child)))))
+           (constraint (with child 'height (measure-content child theme #f (l:width bounds))) theme (l:width bounds))]
+          [(and (not (option child field #f))
+                (or (and (eq? axis (element-kind el))
+                         (memq (element-kind child) '(inset surface row column stack wrap)))
+                    (and (eq? (element-kind el) 'column) (eq? (element-kind child) 'wrap))))
+           (let ([n (measure-content child theme (eq? axis 'row) (l:width bounds))])
+             (constraint (if (positive? n) (with child field n) child) theme (l:width bounds)))]
+          [else (constraint child theme (l:width bounds))])))
     (let ([args (option el 'args '())]
           [items (if (eq? (element-kind el) 'wrap)
                        (wrap-items el theme (l:width bounds))
@@ -865,10 +893,23 @@
         [(inset surface)
          (apply l:stack (l:inset bounds (spacing theme (car args))) 'center 'center items)]
         [(row column)
-         (apply (if (eq? (element-kind el) 'row) l:row l:column)
-                bounds (spacing theme (car args))
-                (if (eq? 'column (element-kind el)) (aligned (cadr args)) (cadr args))
-                (if (and (eq? dir 'rtl) (eq? 'row (element-kind el))) (reverse items) items))]
+         (cond
+           [(option el 'segments #f)
+            (let* ([widths (segment-widths el theme)] [gap (car args)]
+                   [h (default-height (car (element-children el)) theme (l:width bounds))]
+                   [stack? (and (stack-segments? widths gap (l:width bounds))
+                                (>= (l:height bounds) (* 44 (length items))))])
+              (if stack?
+                  (apply l:column bounds gap 'center items)
+                  (let ([buttons (map (lambda (child w)
+                                        (l:item (element-key child) (l:flex 1 w #f) h))
+                                      (element-children el) widths)])
+                    (apply l:row bounds gap 'center (if (eq? dir 'rtl) (reverse buttons) buttons)))))]
+           [else
+            (apply (if (eq? (element-kind el) 'row) l:row l:column)
+                   bounds (spacing theme (car args))
+                   (if (eq? 'column (element-kind el)) (aligned (cadr args)) (cadr args))
+                   (if (and (eq? dir 'rtl) (eq? 'row (element-kind el))) (reverse items) items))])]
         [(field) (field-layout el bounds theme dir)]
         [(wrap) (apply l:wrap bounds (spacing theme (car args)) dir items)]
         [(matrix) (apply l:grid bounds (car args) (cadr args) dir items)]
@@ -1122,7 +1163,14 @@
     (if (not (or open? leaving?))
         (begin (when (and old origin) (restore! origin)) el)
         (let* ([source (if open? (caddr children) (option (node-el (caddr old)) 'modal-source #f))]
-               [layout (l:stack box 'center 'center (constraint source theme))]
+               [source (if (option el 'anchor #f)
+                           (let* ([w (or (option source 'width #f) (min 280 (l:width box)))]
+                                  [h (or (option source 'height #f)
+                                         (measure-content source theme #f
+                                           (if (length-value? w) (min w (l:width box)) (l:width box))))])
+                             (size w (if (and (length-value? h) (zero? h)) #f h) source))
+                           source)]
+               [layout (l:stack box 'center 'center (constraint source theme (l:width box)))]
                [size (l:bounds-of layout 'panel)]
                [dx (case style [(left) (- (l:width size))] [(right) (l:width size)] [else 0])]
                [dy (case style [(sheet) (l:height size)] [(dialog) 24] [else 0])]
@@ -1220,11 +1268,17 @@
               (define (place child area)
                 ;; A slide moves as one surface. Explicit child transitions
                 ;; can still animate within it, independent of its position.
-                (build child (if slide (l:bounds (- (l:x area) (l:x box)) (- (l:y area) (l:y box))
-                                                (l:width area) (l:height area)) area)
-                       (hashtable-ref previous (element-key child) #f)
-                       enabled? inert? (and (not slide) curve) theme chain dir
-                       (and (not slide) entry) (if slide n frame) child-clip))
+                ;; A top-level modal owns the whole window for dimming and
+                ;; dismissal. Its page and panel still respect the safe area.
+                (let ([screen (and (eq? (element-key child) 'scrim)
+                                   (option el 'modal #f) (option el 'root-viewport #f))])
+                  (build child (cond [screen screen]
+                                     [slide (l:bounds (- (l:x area) (l:x box)) (- (l:y area) (l:y box))
+                                                      (l:width area) (l:height area))]
+                                     [else area])
+                         (hashtable-ref previous (element-key child) #f)
+                         enabled? inert? (and (not slide) curve) theme chain dir
+                         (and (not slide) entry) (if slide n frame) (if screen clip child-clip))))
               (when same
                 (for-each (lambda (n) (hashtable-set! previous (node-key n) n))
                           (node-children same)))
@@ -1281,7 +1335,7 @@
                 (restore! (node-id (car (node-children n)))))
               n))))
     (define (flatten n rest) (cons n (fold-right flatten rest (node-children n))))
-    (constraint el t:night)
+    (constraint el t:night (l:width area))
     (let ([root (build el area (tree-root tree) #t #f #f t:night '() 'auto #f #f #f)])
       (tree-root-set! tree root)
       (tree-flat-set! tree (flatten root '()))
@@ -1796,4 +1850,4 @@
                     (map cdr (filter (lambda (p) (eq? (car p) key)) (element-options (node-el n))))
                     (option (node-el n) key #f)))
               (lambda (el) (and (element? el) (option el 'origin #f)))
-              (lambda (n) (constraint (node-el n) (node-theme n)))))
+              (lambda (n) (constraint (node-el n) (node-theme n) (l:width (node-bounds n))))))

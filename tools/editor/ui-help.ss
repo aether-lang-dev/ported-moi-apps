@@ -292,7 +292,7 @@
     "A scrolling form element." "(@ :profile fields issues revision busy? '(save))")
    (list-tile "Present a button with a leading title and optional detail. The whole row is a single action."
     "A list row with button semantics." "(@ :sound \"Sound\" \"On\" '(sound))")
-   (popover "Place sized content beside a unique visible anchor in the base. The panel flips above the anchor when space runs out. Pass #f when closed."
+   (popover "Place content beside a unique visible anchor. The panel fits its content height unless given a size. The panel flips above the anchor when space runs out. Pass #f when closed."
     "A modal host with focus restoration." "(@ :tools page :more panel '(close) #t)")
    (divider "Draw a thin theme outline. A horizontal rule spans its container. Use a vertical rule between row children."
     "A decorative separator outside the tab order." "(@ :rule :vertical)")
@@ -302,7 +302,7 @@
     "A boolean." "(@ node)")))
 
 (document! "controls"
- '((segmented "Choose one key from a list of key and label pairs. Arrow keys move and select within the group."
+ '((segmented "Choose one key from key and label pairs. The options stack when they need more space. Arrow keys move and select within the group."
     "A segmented single-choice control." "(@ :unit units unit choose-unit)")
    (chip "Show a compact pill button. Keep its selected flag in the model."
     "A button element." "(@ :work \"Work\" active? '(work))")
@@ -320,9 +320,9 @@
     "A column of disclosure sections." "(@ :topics topics current topic-body choose)")
    (stepper "Adjust a finite value within inclusive limits. Supply a positive step. End buttons disable at the bounds."
     "Two actions with a value label." "(@ :copies \"Copies\" copies 1 10 1 set-count)")
-   (badge "Show a short text label inside a themed pill. Constrain its width in a row when necessary."
+   (badge "Show a short text label in a pill that fits its text. Set size to override the default."
     "A noninteractive badge." "(@ :status \"New\")")
-   (avatar "Show initials in a rounded 48-unit surface and expose the full name for accessibility."
+   (avatar "Show initials in a rounded surface and expose the full name for accessibility. The default grows from 48 units for larger type."
     "An initials avatar." "(@ :owner \"MK\" \"Mina K\")")
    (status "Show an empty, loading or error message. Add an optional action such as retry. Loading adds a skeleton."
     "A status column." "(@ :network :error \"Offline\" retry-button)")))

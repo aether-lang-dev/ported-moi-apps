@@ -2,7 +2,6 @@
 (import
   moi/ui
   moi/view
-  moi/theme
   moi/state
   moi-forms:forms)
 
@@ -66,8 +65,8 @@
         (ui/row
           (ui/avatar "MK" (name "Mina K"))
           (ui/text "Trip" (type-style :title))
-          (ui/badge "New" (size 56 40))
-          (ui/button "More" (key :more) (on-click '(menu)) (size 80 48)))
+          (ui/badge "New")
+          (ui/button "More" (key :more) (on-click '(menu))))
         (ui/divider)
         (ui/field "Name" (key :name) (value m.name) (on-change (state/event-fn :name)))
         (ui/number-field "Tickets" (key :tickets) (value m.tickets) (on-change (state/event-fn :tickets)))
@@ -76,7 +75,7 @@
           (on-toggle '(suggest)) (on-dismiss '(dismiss)))
         (ui/segmented '((aisle . "Aisle") (window . "Window"))
           (value m.seat) (on-change (state/event-fn :seat)))
-        (ui/wrap (options (item-width 148))
+        (ui/wrap
           (ui/chip "Extras" (selected m.extras) (on-click '(extra)))
           (ui/chip "Details" (selected m.note?) (on-click '(notes))))
         (ui/stepper "Bags" (value m.count) (min 0) (max 4) (on-change (state/event-fn :count)))
@@ -88,7 +87,6 @@
       (content-padding 12) (on-submit '(submit)) (pending m.pending?)
       (attempt m.attempt) (errors m.errors))
     (anchor :more) (items '((reset . "Reset") (cancel . "Cancel")))
-    (expanded m.menu?) (on-change (state/event-fn :command)) (on-dismiss '(dismiss))
-    (theme theme/day)))
+    (expanded m.menu?) (on-change (state/event-fn :command)) (on-dismiss '(dismiss))))
 
 (view/run (Booking-new) update booking)
