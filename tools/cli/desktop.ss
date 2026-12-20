@@ -110,7 +110,7 @@
         (apply cat (map (lambda (kv) (format "<key>~a</key><string>~a</string>\n" (car kv) (xml (cdr kv))))
           (append (list (cons "CFBundleExecutable" exe) (cons "CFBundleDisplayName" (cfg "name"))
                         (cons "CFBundleName" (cfg "name")) (cons "CFBundleIdentifier" (cfg "id"))
-                        (cons "CFBundleShortVersionString" (car (split (core-version version) "-")))
+                        (cons "CFBundleShortVersionString" (release-triplet version))
                         (cons "CFBundleVersion" (number->string (cfg "versionCode" 1)))
                         '("CFBundlePackageType" . "APPL") '("CFBundleIconFile" . "AppIcon")
                         '("NSPrincipalClass" . "NSApplication"))

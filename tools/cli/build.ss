@@ -115,7 +115,7 @@
   (when (and release? (not (eq? action 'prepare)))
     (ensure project "Use a project directory for a release build.")
     (ensure (not (or (enabled? "MOI_RENDER_BENCHMARK") (enabled? "MOI_SERVICE_PROBE"))) "Disable test probes for release builds.")
-    (set! version (cfg "version" (if desktop? "0.1.0" (sdk-version root))))
+    (set! version (cfg "version" "0.1.0"))
     (unless variant (select-work! (release-key (cfg "id"))))
     (set! release-dir (under root (apply path "build/release" (cfg "id") (opt flavor flavor))))
     (unless desktop? (prepare-signing!))

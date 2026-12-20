@@ -157,13 +157,17 @@ The [Windows installer](../install.ps1) or [Unix installer](../install.sh) reads
 
 Rerun the [installation command](../README.md#installation) to upgrade the launcher. Each launcher uses the SDK location selected during installation. Set `MOI_NO_PATH=1` before installing to manage PATH yourself. On Unix, omit the final `&& . …` or `&& source …` in that case.
 
-Set `MOI_VERSION` to a stable version such as `0.71.0` before running the installer to select an exact release. Fresh Windows x64 installs use `moi-sdk-windows-x64.zip` when listed in the release checksums. The installer checks the SHA-256 digest before extraction. It includes the pinned Chez source, Windows compiler, Android cross-compilers and common release libraries for all three targets. Existing Chez installations stay in place. To compile from source, choose an empty `MOI_SDK` directory and set `MOI_FROM_SOURCE=1`. Linux and macOS build Chez from source.
+The installer defaults to GitHub’s latest stable release. To choose another published SDK, set `MOI_VERSION` before installation to its exact SemVer without `v`. A candidate such as `1.0.0-rc.1` requires explicit selection. Include any build metadata. The installer checks the extracted [VERSION](../VERSION) against that identity.
+
+Fresh Windows x64 installs use `moi-sdk-windows-x64.zip` when listed in the release checksums. The installer checks the SHA-256 digest before extraction. It includes the pinned Chez source, Windows compiler, Android cross-compilers and common release libraries for all three targets. Existing Chez installations stay in place. To compile from source, choose an empty `MOI_SDK` directory and set `MOI_FROM_SOURCE=1`. Linux and macOS build Chez from source.
 
 To warm common libraries from a checkout, run `moi prepare --release --target arm64-v8a`. The [Windows SDK packer](../tools/cli/distribute.ss) runs this step against a clean source release for each target, using a prepared SDK and its verified Chez source archive.
 
 ### Pin a project to an SDK
 
-Commit a file named `.moi-version` alongside `moi.json` containing one stable version, for example `0.71.0`. This is separate from the application version. When you pass the project to the installed CLI, it selects that version from the local SDK directory. The portable CLI selects SDKs from 0.44.0 onward. For earlier projects, use the matching checkout. If a compatible SDK is missing, set `MOI_VERSION` and run the installer once. A source checkout checks the pin and reports a mismatch. Projects without a pin use the active SDK. The editor language server uses the SDK that started it.
+Commit a file named `.moi-version` alongside `moi.json` containing one exact SDK version, for example `0.72.0`. This is separate from the application version. When you pass the project to the installed CLI, it selects that version from the local SDK directory. The portable CLI selects SDKs from 0.44.0 onward. For earlier projects, use the matching checkout. If the exact SDK is missing, set `MOI_VERSION` and run the installer once. A source checkout checks the pin and reports a mismatch. Projects without a pin use the active SDK. The editor language server uses the SDK that started it.
+
+The SDK reads its version from `VERSION` at the framework root. For older installations the launcher also understands both historical Android layouts. App releases default to `0.1.0` and Android code `1`. Older projects that omitted these fields could inherit the Android demo version. Before updating a published app, set both values explicitly in `moi.json` and increase the code beyond the last distributed build.
 
 ## Building from source
 

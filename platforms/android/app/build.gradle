@@ -50,10 +50,12 @@ android {
         }
         minSdk plan?.minSdk ?: 26
         targetSdk metadata?.androidTargetSdk ?: 35
-        versionCode 76
-        versionName '0.71.0'
-        if (metadata?.version) versionName metadata.version
-        if (metadata?.versionCode) versionCode metadata.versionCode
+        versionCode 77
+        versionName file('../../../VERSION').text.trim()
+        if (metadata) {
+            versionCode (metadata.versionCode ?: 1)
+            versionName (metadata.version ?: '0.1.0')
+        }
         ndk { abiFilters targetAbi }
         externalNativeBuild {
             cmake {

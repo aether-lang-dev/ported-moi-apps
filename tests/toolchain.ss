@@ -128,7 +128,33 @@
         (expect (not (exists (lambda (n) (starts? n "android")) (select host)))))) )
     '(("windows" "x64") ("linux" "x64") ("macos" "x64") ("macos" "arm64")))
   (for-each (lambda (p) (expect (= 2 (length (packages-for p "windows" "x64"))))) '("moi16k" "moiarm" "moi30")))
-(test "project identity, SemVer and stable SDK pins"
+(test "SemVer precedence, numeric identifiers and exact build identities"
+  (define ordered '("0.71.0" "1.0.0-alpha" "1.0.0-alpha.1" "1.0.0-alpha.beta"
+                    "1.0.0-beta" "1.0.0-beta.2" "1.0.0-beta.11" "1.0.0-rc.1"
+                    "1.0.0-rc.10" "1.0.0-rc.z" "1.0.0" "1.0.1" "1.2.0" "1.10.0" "2.0.0"))
+  (expect (list-sort version<? (reverse ordered)) => ordered)
+  (expect (version<? "1.0.0-rc.2+07" "1.0.0-rc.2+08") => #f)
+  (expect (version<? "1.0.0+build-2" "1.0.0") => #f)
+  (expect (version<? "1.0.0" "1.0.0+build-2") => #f)
+  (expect (stable? "1.0.0+build-2"))
+  (expect (stable? "1.0.0-rc.1+build-2") => #f)
+  (expect (next-major "1.0.0-rc.1") => "2.0.0")
+  (expect (next-major "0.72.0+local") => "1.0.0")
+  (for-each (lambda (v) (reject! (lambda () (version<? v "1.0.0"))))
+            '("1.0.0-0.01" "1.0.0-rc_1" "1.0.0-rc+foo+bar" "1.0.0-a." "1.2.3+" "1.0.0\n" "۱.0.0")))
+(test "SDK identity comes from VERSION with a read-only legacy fallback"
+  (scratch (under root "build/scratch") (lambda (d)
+    (save (path d "android/app/build.gradle") "versionName '0.49.0'")
+    (expect (sdk-version d) => "0.49.0")
+    (save (path d "platforms/android/app/build.gradle") "versionName '0.71.0'")
+    (expect (sdk-version d) => "0.71.0")
+    (save (path d "tools/cli/versions.ss") "")
+    (reject! (lambda () (sdk-version d)))
+    (save (path d "VERSION") "broken")
+    (reject! (lambda () (sdk-version d)))
+    (save (path d "VERSION") "1.0.0-rc.1+exp.01\n")
+    (expect (sdk-version d) => "1.0.0-rc.1+exp.01"))))
+(test "project identity, SemVer and exact SDK pins"
   (for-each (lambda (v) (reject! (lambda () (semver! v)))) '("1" "1.2" "01.1.1" "0.2.0-01" "1.1.1+" "1.0.0-rc..4" 7))
   (semver! "1.2.3-beta.1+build.2")
   (for-each (lambda (s) (reject! (lambda () (executable! s)))) '("../abc" "NUL" "a.exe" "COM1" "..." "a/b" "a.b" "" 3))

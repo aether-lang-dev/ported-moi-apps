@@ -13,9 +13,13 @@ install_moi() (
     if [ -z "$version" ]; then
         url=$(curl -fsSL --retry 3 -o /dev/null -w '%{url_effective}' https://github.com/moi-meta/moi/releases/latest)
         version=${url##*/v}
+        case ${version%%+*} in *-*) echo 'Expected a stable moi release.' >&2; exit 1 ;; esac
     fi
-    case $version in *[!0-9.]*|'') echo 'Expected a stable moi version.' >&2; exit 1 ;; esac
-    echo "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || exit 1
+    case $version in *[!0-9A-Za-z.+-]*|'') echo 'Invalid MOI_VERSION.' >&2; exit 1 ;; esac
+    number='(0|[1-9][0-9]*)'
+    id="($number|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+    printf '%s\n' "$version" | LC_ALL=C grep -Eq "^$number\.$number\.$number(-$id(\.$id)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$" ||
+        { echo 'Set MOI_VERSION to one exact SemVer release.' >&2; exit 1; }
     export MOI_SDK="${MOI_SDK:-$HOME/.moi/sdk}"
     mkdir -p "$MOI_SDK/moi"
     MOI_SDK=$(cd "$MOI_SDK" && pwd -P)
@@ -30,10 +34,16 @@ install_moi() (
     curl -fsSL --retry 3 "$release/SHA256SUMS.txt" -o "$tmp/sums"
     sha=$(awk '$2 == "moi-source.zip" {print $1}' "$tmp/sums")
     [ "${#sha}" -eq 64 ] && echo "$sha" | grep -Eq '^[0-9a-fA-F]+$' || { echo 'Missing SDK checksum.' >&2; exit 1; }
+    check_identity() {
+        if [ -f "$1/VERSION" ] || [ -f "$1/tools/cli/versions.ss" ]; then
+            [ "$(tr -d '\r' < "$1/VERSION")" = "$version" ] || { echo 'SDK version mismatch.' >&2; exit 1; }
+        fi
+    }
     if [ -e "$dest" ]; then
         [ ! -L "$dest" ] && [ -f "$dest/tools/moi.ss" ] && [ "$(cat "$dest/.source-sha256")" = "$sha" ] || {
             echo "Unrecognized installation at $dest" >&2; exit 1;
         }
+        check_identity "$dest"
     else
         curl -fsSL --retry 3 "$release/moi-source.zip" -o "$tmp/moi-source.zip"
         (
@@ -46,6 +56,7 @@ install_moi() (
             unzip -q moi-source.zip
         )
         src="$tmp/moi-$version"
+        check_identity "$src"
         [ -f "$src/tools/moi.ss" ] || { echo 'This installer requires moi 0.43.0 or later.' >&2; exit 1; }
         chmod +x "$src/moi"
         printf '%s' "$sha" > "$src/.source-sha256"

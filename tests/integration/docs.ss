@@ -13,7 +13,7 @@
     (bad "Unknown guide" "docs" "missing")
     (bad "without options" "docs" "ui" "--target" "windows")
     (put ".moi-version" "invalid")
-    (bad "stable SDK version" "docs" "language")))
+    (bad "SemVer SDK version" "docs" "language")))
 
 ;; A loose file has no authority over its parent's project instructions.
 (moi "new" (tmp "Sketch.moi"))

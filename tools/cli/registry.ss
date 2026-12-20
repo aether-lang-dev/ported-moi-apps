@@ -86,7 +86,6 @@
             [else (ensure (and (string? src) (starts? src "https://"))
                           "Use HTTPS for package sources. Local registries can also reference adjacent package ZIPs.")
                   (https! src) e]))) (array index "packages")))
-(define (core-version v) (car (split v "+")))
 (define (newer? a b)
   (let ([x (core-version (ref a "version"))] [y (core-version (ref b "version"))])
     (cond [(not (stable? x)) #f] [(not (stable? y)) #t] [else (version<? y x)])))

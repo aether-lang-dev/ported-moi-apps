@@ -28,9 +28,7 @@
       (ensure (and store (cadr values) (caddr values)) "Supply ~a, ~a and ~a together." (car names) (cadr names) (caddr names))
       (ensure (and (file? store) (equal? (absolute store) (slashes store))) "Set MOI_KEYSTORE to the absolute path of your app key store.")
       (set! signing values)))
-  (unless (cfg "versionCode")
-    (let ([line (find (lambda (s) (starts? (trim s) "versionCode ")) (lines "platforms/android/app/build.gradle"))])
-      (set! config (with config "versionCode" (string->number (cadr (split (trim line) " ")))))))
+  (unless (cfg "versionCode") (set! config (with config "versionCode" 1)))
   (set! config (with config "version" version)))
 (define (sign! file ext)
   (let ([dest (path work (cat "signed." ext))] [store (car signing)] [alias (cadr signing)]

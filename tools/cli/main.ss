@@ -5,7 +5,7 @@
   (validate-options)
   (let ([src (and input (absolute input))])
     (pin! (case action
-            [(docs) cwd]
+            [(docs search info) cwd]
             [(add update remove) (absolute (option 'project cwd))]
             [(fmt lint) (or src cwd)]
             [(check test package build run dev profile migrate deps publish) src]

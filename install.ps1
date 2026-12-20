@@ -4,10 +4,15 @@
     $version = $env:MOI_VERSION
     if (!$version) {
         $latest = Invoke-RestMethod -Uri 'https://api.github.com/repos/moi-meta/moi/releases/latest'
-        if ($latest.tag_name -notmatch '^v(\d+\.\d+\.\d+)\z') { throw 'Expected a stable moi release.' }
+        if ($latest.tag_name -cnotmatch '^v([0-9.]+(?:\+[0-9A-Za-z.-]+)?)\z') { throw 'Expected a stable moi release.' }
         $version = $Matches[1]
     }
-    if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') { throw 'Set MOI_VERSION to a stable version such as 0.33.0.' }
+    # Validate before putting untrusted input into a path, URL or launcher.
+    $number = '(?:0|[1-9][0-9]*)'
+    $id = "(?:$number|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+    if ($version -cnotmatch "^$number\.$number\.$number(?:-$id(?:\.$id)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z") {
+        throw 'Set MOI_VERSION to one exact SemVer release.'
+    }
     $release = "https://github.com/moi-meta/moi/releases/download/v$version"
     if ($env:OS -ne 'Windows_NT') { throw 'Use install.sh on Unix.' }
     $sdk = if ($env:MOI_SDK) { $env:MOI_SDK } else { "$HOME/.moi/sdk" }
@@ -60,6 +65,9 @@
             if (!(Test-Path -LiteralPath "$source/tools/moi.ss")) { throw 'Unexpected SDK archive layout.' }
             [IO.File]::WriteAllText("$source/.source-sha256", $sha)
             $framework = $source
+        }
+        if ((Test-Path -LiteralPath "$framework/VERSION") -or (Test-Path -LiteralPath "$framework/tools/cli/versions.ss")) {
+            if ([IO.File]::ReadAllText("$framework/VERSION").Trim() -cne $version) { throw 'SDK version mismatch.' }
         }
         $env:MOI_SDK = $sdk
         $binary = [regex]::Match([IO.File]::ReadAllText($manifest), '(?m)^([a-fA-F0-9]{64})  moi-sdk-windows-x64\.zip\r?$')

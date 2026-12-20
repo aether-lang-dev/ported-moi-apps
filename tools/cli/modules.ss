@@ -1,6 +1,7 @@
 (include "tools/cli/base.ss")
 (include "tools/cli/options.ss")
 (include "tools/cli/file-types.ss")
+(include "tools/cli/versions.ss")
 (include "tools/cli/project.ss")
 (include "tools/cli/flavors.ss")
 (include "tools/cli/clean.ss")
