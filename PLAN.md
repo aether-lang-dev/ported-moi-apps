@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.74.0](https://github.com/moi-meta/moi/releases/tag/v0.74.0) brings [named properties](docs/views.md) to layouts, lists, fields and overlays. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.75.0](https://github.com/moi-meta/moi/releases/tag/v0.75.0) adds [forms and application controls](docs/controls.md#complete-a-form). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,7 +10,6 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.75.0](#0750--complete-application-controls) | Everyday controls and forms | Complete a responsive form by touch, mouse and keyboard. |
 | [0.76.0](#0760--text-and-internationalization) | Text and internationalization | Edit mixed scripts and compose text with real input methods. |
 | [0.77.0](#0770--accessibility-and-interaction) | Accessibility and interaction | Complete core workflows with Narrator and TalkBack. |
 | [0.78.0](#0780--runtime-resilience) | Runtime resilience | Recover from interruption, failed storage and late work. |
@@ -615,13 +614,13 @@ The [named-property library](scheme/moi/ui.sls) grew from 11 forms to 30. A revi
 
 ### 0.75.0 · Complete application controls
 
-A developer should be able to build a data-entry screen without implementing basic interaction, validation and keyboard behavior repeatedly. Review [existing controls](docs/controls.md) and real app workarounds before adding new public names.
+The [booking screen](tests/control-form.moi) demonstrates one way to enter, validate and submit data. Applications own the values and validation policy. The framework handles interaction, focus and layout.
 
-- [ ] Cover segmented controls, chips, list tiles, selectable lists, autocomplete, searchable comboboxes, anchored menus, popovers, expandable sections and accordions.
-- [ ] Support number fields and steppers, dividers, badges, avatars, wrapping layouts and consistent empty, loading and error states. Prefer composition when existing elements already supply the behavior.
-- [ ] Coordinate validation, submission, pending state, error messages, focus and scrolling to the first invalid field. Reuse the optional [forms package](https://github.com/moi-meta/moi-forms) for validation rules. Keep application policy in the app.
-- [ ] Test a complete form on narrow and wide layouts with touch, keyboard and mouse. Check interrupted transitions, dismissal, disabled controls and focus restoration. Preserve overlay scrollbars without reserving layout space.
-- [ ] Keep default styling distinctively moi and replaceable. Exercise custom themes, light and dark modes, high contrast, large type, reduced motion and reduced transparency.
+- [x] Add segments, chips, list tiles, selectable lists, autocomplete, searchable combo boxes, anchored menus and popovers, sections and accordions.
+- [x] Add numeric fields, steppers, dividers, badges, avatars, wrapping layouts and empty, loading and error states using the existing theme and input system.
+- [x] Coordinate submission, pending state and keyed messages. Reveal the first enabled invalid field once per failed attempt. Verify [moi-forms](https://github.com/moi-meta/moi-forms) in Daybreak and the standalone fixture without requiring it in core.
+- [x] Exercise keyboard, mouse and touch input at narrow and wide sizes, interrupted transitions, dismissal, disabled controls, focus restoration and overlay scrolling. Check a Windows x64 release render and Android 15 x86_64 emulator submission. Build the ARM64 release fixture.
+- [x] Exercise light, dark, high contrast and custom themes, large text, reduced motion and solid surfaces. Update the [examples](examples/README.md), [control guide](docs/controls.md) and shared VS Code and Zed language server.
 
 ### 0.76.0 · Text and internationalization
 

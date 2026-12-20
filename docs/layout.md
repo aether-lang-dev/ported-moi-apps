@@ -2,6 +2,8 @@
 
 In `.moi`, import `moi/layout`. In Scheme, import `(prefix (moi layout) layout/)`. Layout is pure Scheme and works in headless tests.
 
+For a row that can span multiple lines, use [`ui/wrap`](views.md#choose-a-form). For custom layout, `(layout/wrap-height width gap item …)` measures the required height. Pass the same gap and items to `(layout/wrap area gap :ltr item …)` to place them. Each line uses its tallest minimum height. An item wider than the area is capped at the available width. Use `:rtl` to mirror each line without changing the order of the items.
+
 ```scheme
 (defn toolbar [area]
   (layout/row (layout/inset area 12) 8 'center

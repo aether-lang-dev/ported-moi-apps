@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.75.0 · Complete application controls
+
+- Build a [form](https://github.com/moi-meta/moi/blob/v0.75.0/docs/controls.md#complete-a-form) with one submit event, pending state and field errors. The first enabled invalid field scrolls into view and receives focus. Bring your own validator or use the optional moi-forms package.
+- Choose from 18 new [named UI forms](https://github.com/moi-meta/moi/blob/v0.75.0/docs/views.md#choose-a-form), including searchable combo boxes, anchored menus, selectable lists, steppers, accordions and wrapping chip groups.
+- Try the [booking fixture](https://github.com/moi-meta/moi/blob/v0.75.0/tests/control-form.moi) and updated Form, Themes, Studio and Folio examples. VS Code and Zed clients 0.45.0 get completion, diagnostics and hover help through the SDK language server.
+
 ## 0.74.0 · Unified declarative UI
 
 - Compose screens with 30 [`moi/ui` forms](https://github.com/moi-meta/moi/blob/v0.74.0/docs/views.md), including stacks, scrolling, lazy lists, fields, pickers and modal overlays. Existing `view/` constructors, custom painters and events work alongside them.
