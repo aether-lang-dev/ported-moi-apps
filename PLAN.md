@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.73.0](https://github.com/moi-meta/moi/releases/tag/v0.73.0) standardizes native plugins on [ABI 2](docs/plugins.md#migrating-a-native-plugin). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.74.0](https://github.com/moi-meta/moi/releases/tag/v0.74.0) brings [named properties](docs/views.md) to layouts, lists, fields and overlays. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,7 +10,6 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.74.0](#0740--unified-declarative-ui) | Unified declarative UI | Express real screens with named properties and preserve behavior. |
 | [0.75.0](#0750--complete-application-controls) | Everyday controls and forms | Complete a responsive form by touch, mouse and keyboard. |
 | [0.76.0](#0760--text-and-internationalization) | Text and internationalization | Edit mixed scripts and compose text with real input methods. |
 | [0.77.0](#0770--accessibility-and-interaction) | Accessibility and interaction | Complete core workflows with Narrator and TalkBack. |
@@ -607,12 +606,12 @@ Spectrum was the last current native package using the original descriptor. With
 
 ### 0.74.0 · Unified declarative UI
 
-The [named-property library](scheme/moi/ui.sls) exports 11 forms in 0.71.0, while [moi/view](scheme/moi/view.sls) exports 128 bindings. A scan of Daybreak, Folio, Sona and Electronics Toolbox found no direct `ui/` calls in their application code. They rely heavily on `view/`, tree operations and custom painting. Distinguish intentional artwork from boilerplate by migrating ordinary screens first.
+The [named-property library](scheme/moi/ui.sls) grew from 11 forms to 30. A review of Daybreak, Folio, Sona and Electronics Toolbox showed that ordinary composition often needed the same positional wrappers as custom drawing.
 
-- [ ] Make `moi/ui` the natural entry point for composing screens. Document how `moi/view` runs and modifies them, how `moi/view/tree` supports low-level inspection and tests, and when [canvas](docs/canvas.md) painting is appropriate. Keep one element tree and one event model.
-- [ ] Extend named properties to stacks, scrolling, lazy lists, common controls, fields, overlays and reusable components. Make sizing, alignment, spacing, styling, focus, gestures, accessibility, motion and event callbacks consistent. Preserve automatic identity for static children and stable keys for dynamic collections.
-- [ ] Compare equivalent screens expressed both ways. Test single evaluation, macro hygiene, useful source locations, duplicate properties, focus across reorders and fine-grained invalidation. Measure compile time, allocations and rendering cost.
-- [ ] Migrate representative settings, task editing, search and library screens. Keep Sona's media surfaces, Daybreak's illustration and Electronics Toolbox's diagrams customizable. Publish before-and-after examples, update the starter and check hover, completion, formatting and diagnostics in both editors.
+- [x] Make [`moi/ui`](docs/views.md) the starting point for composition. Keep `moi/view` for runners and lower-level modifiers, `moi/view/tree` for inspection and tests, and `moi/canvas` for custom artwork. All share one tree and one event model.
+- [x] Add named properties for stacks, scrolling, lazy lists, controls, fields, overlays and reusable components. Preserve automatic static identity, keyed collections, accessibility, keyboard input, gestures and motion. Share the [property rules](scheme/moi/private/ui-properties.sls) with the language server.
+- [x] [Compare expansions](tests/views.ss) and test single evaluation, hygiene, source positions, property conflicts, focus across reorders, bounded lists and fine-grained invalidation. [Measure compilation, allocation, reconciliation and painting](docs/performance.md#named-properties-and-positional-constructors).
+- [x] Migrate [settings](examples/themes.moi), [task editing](examples/daybreak/day/editor.moi), [search](examples/folio/folio/view.moi), [media browsing](examples/sona/sona/collection.moi) and the [starter](tools/starter/main.moi). Preserve custom illustration, media and diagram painting. Publish [before-and-after code](docs/views.md#from-a-positional-field-to-named-properties) and test hover, completion, formatting and diagnostics through the shared server for VS Code and Zed.
 
 ### 0.75.0 · Complete application controls
 

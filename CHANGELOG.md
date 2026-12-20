@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.74.0 · Unified declarative UI
+
+- Compose screens with 30 [`moi/ui` forms](https://github.com/moi-meta/moi/blob/v0.74.0/docs/views.md), including stacks, scrolling, lazy lists, fields, pickers and modal overlays. Existing `view/` constructors, custom painters and events work alongside them.
+- Use automatic keys for static children and `item-key` for a lazy list. Catch missing, duplicate and conflicting properties during expansion. VS Code and Zed use the same property rules through the SDK language server. Client 0.45.0 works with this SDK.
+- See the [starter](https://github.com/moi-meta/moi/blob/v0.74.0/tools/starter/main.moi), Daybreak, Folio and Sona for migration examples. The [settings comparison](https://github.com/moi-meta/moi/blob/v0.74.0/docs/performance.md#named-properties-and-positional-constructors) reports a small compile-time cost and identical runtime allocations on Windows.
+
 ## 0.73.0 · Native plugin ABI 2
 
 - **Breaking change** for native plugin authors. The SDK now requires `native.abi` 2 and `MoiPluginV2`. It rejects older manifests before compilation and identifies the package to update. The ABI 1 header, adapter, playback role and direct host accessor have been removed. See the [migration guide](https://github.com/moi-meta/moi/blob/v0.73.0/docs/plugins.md#migrating-a-native-plugin).
