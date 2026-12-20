@@ -1,6 +1,6 @@
 (library (moi layout)
   (export bounds bounds? x y width height inset contains? clamp
-          item flex row column stack grid bounds-of hit-test interpolate)
+          item flex row column stack grid wrap wrap-height bounds-of hit-test interpolate)
   (import (chezscheme) (moi private instrument))
 
   (define-record-type (region make-bounds bounds?)
@@ -134,6 +134,30 @@
                (bounds (+ (x b) (offset horizontal (- (width b) w)))
                        (+ (y b) (offset vertical (- (height b) h))) w h)))
            children)))
+
+  ;; Width, gap and preferred child sizes determine every break. Measurement
+  ;; uses the same pass without allocating boxes or changing sibling keys.
+  (define (pack width gap children emit)
+    (unless (and (length? width) (length? gap)) (error 'wrap "expected nonnegative width and gap"))
+    (let loop ([xs children] [left 0] [top 0] [line 0])
+      (if (null? xs) (+ top line)
+          (let* ([child (car xs)] [w (fit (child-width child) width)]
+                 [h (share-low (child-height child))]
+                 [break? (and (> left 0) (> (+ left w) width))]
+                 [x0 (if break? 0 left)] [y0 (if break? (+ top line gap) top)])
+            (when emit (emit x0 y0 w h))
+            (loop (cdr xs) (+ x0 w gap) y0 (if break? h (max line h)))))))
+  (define (wrap-height width gap . children) (pack width gap children #f))
+  (define (wrap b gap direction . children)
+    (unless (memq direction '(ltr rtl auto)) (error 'wrap "expected a direction" direction))
+    (let ([boxes '()] [width (width b)] [height (height b)])
+      (pack width gap children
+        (lambda (left top w h)
+          (let ([dx (if (eq? direction 'rtl) (- width left w) left)])
+            (set! boxes
+              (cons (bounds (+ (x b) dx) (+ (y b) (min top height))
+                            w (max 0 (min h (- height top)))) boxes)))))
+      (place children (reverse boxes))))
 
   ;; Keep all cells in one sibling list. A column count change only
   ;; changes their positions, preserving keyed editors and transitions.

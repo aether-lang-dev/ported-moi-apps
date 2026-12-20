@@ -10,6 +10,12 @@
 
 ;; Layout and animation helpers often occur alongside UI constructors.
 (document! "layout"
+ '((wrap "Pack sized items in reading order. Break a line when the next width and gap exceed the available width. Clamp oversized items to the container."
+    "A keyed layout clipped to the given bounds." "(@ area 8 :rtl first second)")
+   (wrap-height "Measure the height needed to wrap items at a given width and gap. Use preferred heights or flex minima."
+    "A nonnegative height." "(@ width 8 first second)")))
+
+(document! "layout"
  '((clamp (("value" "low" "high")) "Limit a value to an inclusive interval. Reversed bounds raise an assertion."
     "The nearest value inside the interval." "(@ width 320 720)")
    (bounds (("left" "top" "width" "height")) "Position a rectangle by its top-left corner. Width and height must be nonnegative."

@@ -29,7 +29,7 @@
 
   ;; Bound native layout work for a long paragraph. Probe a run, fit the
   ;; last full grapheme by width, and prefer wrapping after whitespace.
-  (define (wrap text offset size font direction limit)
+  (define (wrap-lines text offset size font direction limit)
     (define breaks (list->vector (txt:grapheme-breaks text)))
     (define end (- (vector-length breaks) 1))
     (define (at i) (vector-ref breaks i))
@@ -91,7 +91,7 @@
             [(and (not multi?) (> len 120)) (slice)]
             [else
              (let* ([shape (and (not multi?) (> len 0) (s:shape-line text size font))]
-                    [result (cond [multi? (wrap text 0 size font dir (min (/ 8000 scale) width))]
+                    [result (cond [multi? (wrap-lines text 0 size font dir (min (/ 8000 scale) width))]
                                   [(and shape (or (> (* scale (s:width shape)) 8000)
                                                   (> (* scale scale (s:width shape) (s:height shape)) 2000000))) #f]
                                   [else (vector (make-row 0 text size dir shape))])])

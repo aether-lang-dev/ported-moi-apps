@@ -49,6 +49,44 @@
 ;; Entries are (name [call shapes] description result example). Procedures
 ;; use their declared parameters. Macros supply their public call syntax.
 (document! "ui"
+ '((wrap (("[(options ...)]" "children ...")) "Flow children onto new lines without reparenting them. Set gap and item-width inside options. Explicit sizes take precedence."
+    "A wrapping group." "(@ (options (gap :sm) (item-width 108)) (%chip \"Work\" (on-click '(work))))")
+   (form (("content" "properties ...")) "Group fields in a vertical viewport. Pass ordered errors from moi-forms and change attempt on failed submission to focus and reveal the first enabled invalid field. Pending disables input."
+    "A scrolling form element." "(@ fields (errors issues) (attempt revision) (pending busy?) (on-submit '(save)))")
+   (segmented (("items" "(value key)" "(on-change choose)" "properties ...")) "Choose one key from a list of key and label pairs. Arrow keys move and select within the group."
+    "A segmented single-choice control." "(@ units (value unit) (on-change choose-unit))")
+   (chip (("label" "(on-click message)" "properties ...")) "Show a compact pill button. Keep its selected flag in the model."
+    "A button element." "(@ \"Work\" (selected active?) (on-click '(work)))")
+   (list-tile (("title" "(on-click message)" "properties ...")) "Present a button with a leading title and optional detail. The whole row is a single action."
+    "A list row with button semantics." "(@ \"Sound\" (detail \"On\") (on-click '(sound)))")
+   (selectable-list (("items" "(value selection)" "(on-change choose)" "properties ...")) "Show choices as rows. Give a key, a list of keys or #f as selection. Arrows focus rows. Activation sends the chosen key to the message constructor. Use a lazy column for large collections."
+    "A column of selectable buttons." "(@ tags (value selected-tags) (on-change toggle-tag))")
+   (autocomplete (("label" "(items pairs)" "(value text)" "(expanded flag)" "(on-change edit)" "(on-select choose)" "(on-dismiss message)" "properties ...")) "Match labels by case-insensitive substring. Edit receives text, selection receives the matching key. Open on input in the model, then close on selection or Escape."
+    "An editable field with inline suggestions." "(@ \"City\" (items cities) (value query) (expanded open?) (on-change edit) (on-select pick) (on-dismiss '(close)))")
+   (combobox (("label" "(items pairs)" "(value text)" "(expanded flag)" "(on-toggle message)" "(on-change edit)" "(on-select choose)" "(on-dismiss message)" "properties ...")) "Filter options by typing or toggle the list with the field accessory. Down moves into results, Enter selects a key and Escape asks the model to close."
+    "A searchable field and a toggle with inline options." "(@ \"City\" (items cities) (value query) (expanded open?) (on-toggle '(toggle)) (on-change edit) (on-select pick) (on-dismiss '(close)))")
+   (popover (("base" "(anchor key)" "(content panel-or-false)" "(on-dismiss message)" "properties ...")) "Place sized content beside a unique visible anchor in the base. The panel flips above the anchor when space runs out. Pass #f when closed."
+    "A modal host with focus restoration." "(@ page (anchor :more) (content panel) (on-dismiss '(close)))")
+   (menu (("base" "(anchor key)" "(items pairs)" "(expanded flag)" "(on-change choose)" "(on-dismiss message)" "properties ...")) "Show a scrollable command menu at an anchor key. Handle selection and dismissal by clearing the expanded flag."
+    "An anchored modal menu." "(@ page (anchor :more) (items actions) (expanded open?) (on-change pick) (on-dismiss '(close)))")
+   (section (("title" "(expanded flag)" "(on-toggle message)" "(content element)" "properties ...")) "Expose a disclosure heading. Only an expanded section mounts its body. Pass #f while collapsed to skip building it."
+    "A heading and an optional body." "(@ \"Advanced\" (expanded open?) (on-toggle '(toggle)) (content (and open? body)))")
+   (accordion (("items" "(value key-or-false)" "(render builder)" "(on-change choose)" "properties ...")) "Expand one of the key and title pairs. Render receives only the expanded key. Toggle sends the next key or #f for collapse."
+    "A column of disclosure sections." "(@ topics (value current) (render topic-body) (on-change choose))")
+   (number-field (("label" "(value text)" "(on-change edit)" "properties ...")) "Request numeric input while keeping the raw string, including partial edits. Validate the text before converting it. Keyboard layout depends on the platform."
+    "A single-line field in number mode." "(@ \"Price\" (value amount) (on-change edit))")
+   (stepper (("label" "(value number)" "(min low)" "(max high)" "(on-change choose)" "properties ...")) "Adjust a finite value within inclusive limits. The positive step defaults to 1. End buttons disable at the bounds."
+    "Two actions with a value label." "(@ \"Copies\" (value copies) (min 1) (max 10) (on-change set-count))")
+   (divider (("properties ...")) "Draw a thin theme outline. A horizontal rule spans its container. Use a vertical rule between row children."
+    "A decorative separator outside the tab order." "(@ (axis :vertical))")
+   (badge (("text" "properties ...")) "Show a short text label inside a themed pill. Constrain its width in a row when necessary."
+    "A noninteractive badge." "(@ \"New\" (size 64 36))")
+   (avatar (("initials" "(name label)" "properties ...")) "Show initials in a rounded 48-unit surface and expose the full name for accessibility."
+    "An initials avatar." "(@ \"MK\" (name \"Mina K\"))")
+   (status (("text" "(kind state)" "properties ...")) "Show an empty, loading or error message. Add an optional action such as retry. Loading adds a skeleton."
+    "A status column." "(@ \"Offline\" (kind :error) (action (%button \"Retry\" (on-click '(retry)))))")))
+
+(document! "ui"
  '((text (("string" "properties ..."))
     "Display a string as a label. Use a numeric font size or a theme token and a weight such as `:medium` or `:bold`."
     "A text element." "(@ \"Today\" (font-size :title) (font-weight :bold))")

@@ -285,6 +285,48 @@
       (scroll-position "Read a mounted viewport's offset." "A distance in logical units.")
       (scroll-limit "Read the maximum scroll offset of a mounted viewport." "A distance in logical units."))))
 
+(document! "view/tree"
+ '((wrap "Flow children onto new lines without reparenting them. Explicit sizes take precedence."
+    "A wrapping group." "(@ :tags 8 108 first second)")
+   (form "Group fields in a vertical viewport. Pass ordered errors from moi-forms and change attempt on failed submission to focus and reveal the first enabled invalid field. Pending disables input."
+    "A scrolling form element." "(@ :profile fields issues revision busy? '(save))")
+   (list-tile "Present a button with a leading title and optional detail. The whole row is a single action."
+    "A list row with button semantics." "(@ :sound \"Sound\" \"On\" '(sound))")
+   (popover "Place sized content beside a unique visible anchor in the base. The panel flips above the anchor when space runs out. Pass #f when closed."
+    "A modal host with focus restoration." "(@ :tools page :more panel '(close) #t)")
+   (divider "Draw a thin theme outline. A horizontal rule spans its container. Use a vertical rule between row children."
+    "A decorative separator outside the tab order." "(@ :rule :vertical)")
+   (focus-group "Scope arrow keys to an element. Use :select to activate, :navigate to focus, or :suggest for results. Supply a dismissal event or #f."
+    "An element with local keyboard navigation." "(@ :navigate #f rows)")
+   (node-tile? "Check if the button uses leading list text. Its value holds the optional detail."
+    "A boolean." "(@ node)")))
+
+(document! "controls"
+ '((segmented "Choose one key from a list of key and label pairs. Arrow keys move and select within the group."
+    "A segmented single-choice control." "(@ :unit units unit choose-unit)")
+   (chip "Show a compact pill button. Keep its selected flag in the model."
+    "A button element." "(@ :work \"Work\" active? '(work))")
+   (selectable-list "Show choices as rows. Give a key, a list of keys or #f as selection. Arrows focus rows. Activation sends the chosen key to the message constructor. Use a lazy column for large collections."
+    "A column of selectable buttons." "(@ :tags tags selected-tags toggle-tag)")
+   (autocomplete "Match labels by case-insensitive substring. Edit receives text, selection receives the matching key. Open on input in the model, then close on selection or Escape."
+    "An editable field with inline suggestions." "(@ :city \"City\" cities query open? edit pick '(close) \"No matches\")")
+   (combobox "Filter options by typing or toggle the list with the field accessory. Down moves into results, Enter selects a key and Escape asks the model to close."
+    "A searchable field and a toggle with inline options." "(@ :city \"City\" cities query open? '(toggle) edit pick '(close) \"No matches\")")
+   (menu "Show a scrollable command menu at an anchor key. Handle selection and dismissal by clearing the expanded flag."
+    "An anchored modal menu." "(@ :tools page :more actions open? pick '(close) #t)")
+   (section "Expose a disclosure heading. Only an expanded section mounts its body. Pass #f while collapsed to skip building it."
+    "A heading and an optional body." "(@ :advanced \"Advanced\" open? '(toggle) body)")
+   (accordion "Expand one of the key and title pairs. Render receives only the expanded key. Toggle sends the next key or #f for collapse."
+    "A column of disclosure sections." "(@ :topics topics current topic-body choose)")
+   (stepper "Adjust a finite value within inclusive limits. Supply a positive step. End buttons disable at the bounds."
+    "Two actions with a value label." "(@ :copies \"Copies\" copies 1 10 1 set-count)")
+   (badge "Show a short text label inside a themed pill. Constrain its width in a row when necessary."
+    "A noninteractive badge." "(@ :status \"New\")")
+   (avatar "Show initials in a rounded 48-unit surface and expose the full name for accessibility."
+    "An initials avatar." "(@ :owner \"MK\" \"Mina K\")")
+   (status "Show an empty, loading or error message. Add an optional action such as retry. Loading adds a skeleton."
+    "A status column." "(@ :network :error \"Offline\" retry-button)")))
+
 (document! "controls"
  '((card "Put one child in a solid surface with optional padding. Defaults to `:md`."
     "A card element." "(@ :summary 16 content)")

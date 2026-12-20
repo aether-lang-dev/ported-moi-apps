@@ -159,6 +159,14 @@ The script reports milliseconds and bytes in `build/speed/<run>/results.json`. T
 
 The [Stability workflow](../.github/workflows/stability.yml) runs the Windows packaging job on pushes and pull requests. Release branches and manual runs also exercise the installer, Scheme tests and Android builds on Linux and macOS. The Linux job checks activation in Bash, Zsh and Fish. Emulator and physical device checks run separately.
 
+## Application controls
+
+`moi test` exercises the [control regressions](../tests/controls.ss) with pointer, touch and keyboard events on the host. Run `moi test examples/daybreak` for the optional validator integration.
+
+For a release probe, create a disposable project with `moi new Booking`, run `moi add moi-forms@0.3.0 --project Booking` and replace its `main.moi` with [the booking fixture](../tests/control-form.moi). Run `moi build Booking --target windows --release`. Repeat with `x86_64` or `arm64-v8a` and the [Android signing settings](#release-packages).
+
+On a narrow screen, open the City picker, choose Paris, hide the software keyboard if it appears and scroll down to Book. Submit with the first two fields empty. Check that the viewport reveals Name and displays both errors. Type a name, press Tab, type 3 and press Enter. Wait for Saved. Try an outside tap on the More menu, then open it again with the keyboard and dismiss with Escape. On a wide screen, confirm the chips fit on a single line and the controls keep their values after resizing.
+
 ## Windows integration
 
 | Command | Coverage |

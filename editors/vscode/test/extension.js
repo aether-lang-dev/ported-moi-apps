@@ -113,6 +113,12 @@ exports.run = async function () {
     const cells = await run("vscode.executeDefinitionProvider", signals.uri, at(signals, "@clicks", 2));
     assert.ok(cells.some(link => link.uri.fsPath === signals.uri.fsPath &&
         link.range.start.isEqual(at(signals, "defsignal clicks", "defsignal ".length))), "signal read");
+    const booking = await vscode.workspace.openTextDocument(path.resolve(__dirname, "../../../tests/control-form.moi"));
+    await vscode.window.showTextDocument(booking);
+    await checkHover(booking, "ui/form", 5, /moi-forms[\s\S]*invalid field/);
+    await checkHover(booking, "ui/combobox", 5, /on-select[\s\S]*Escape/);
+    const fieldProps = await run("vscode.executeCompletionItemProvider", booking.uri, at(booking, "on-select", 6));
+    assert.ok(fieldProps.items.some(x => x.label === "on-select"), "suggestion event completion");
     const cases = await vscode.workspace.openTextDocument(path.resolve(__dirname, "../../../examples/daybreak/tests/model.moi"));
     await vscode.window.showTextDocument(cases);
     await checkHover(cases, "screen/tap!", 8, /center of the keyed node/);

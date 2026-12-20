@@ -139,6 +139,8 @@ The tables implement [Unicode 17 extended grapheme boundaries](https://www.unico
 
 ## Controls and editing
 
+For new screens, start with the [named controls](views.md#choose-a-form). The [booking form](controls.md#complete-a-form) shows how fields share a submit event and move focus on validation. The [selection guide](controls.md#choose-and-filter) covers keyboard navigation, inline results and multiple selection.
+
 - `(view/button key name message)` sends the message once on release inside the button, keyboard activation or an accessibility action. Use `(view/selected flag element)` for a selected option and `(view/disabled flag element)` to disable interaction.
 - `(view/checkbox key name checked? message)` sends a message on activation. Update the boolean in your model to change the check.
 - `(view/field-content leading trailing field)` attaches elements to either side of the editor. Pass `#f` for an unused side. In `ui/field`, use `(leading element)` and `(trailing element)`. Their order follows the layout direction. Use a canvas for a purely decorative icon or a named button for an accessible action. Each side defaults to the theme control width and accepts an explicit `view/size` width. The keyboard, caret and selection share `view/field-text-bounds`. The field keeps its focus ring while a child has keyboard focus. A pointer tap on Clear keeps the active editor focused. See [Editor](../examples/editor.moi) and `controls/search-field`.

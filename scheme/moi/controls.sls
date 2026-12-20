@@ -1,7 +1,8 @@
 (library (moi controls)
   (export search-field dropdown date-picker time-picker card grid split-view
           tabs navigation-bar drawer dialog bottom-sheet safe-content sheet-panel
-          tooltip toast snackbar skeleton loading)
+          tooltip toast snackbar skeleton loading segmented chip selectable-list
+          autocomplete combobox menu section accordion stepper badge avatar status)
   (import (chezscheme) (prefix (moi view tree) tree:) (prefix (moi layout) l:)
           (only (moi navigation ui) drawer dialog bottom-sheet)
           (only (moi view tree) tooltip))
@@ -91,7 +92,7 @@
            (tree:icon-button 'clear 'close (string-append "Clear " name) (change "")))
       (tree:field key name text change)))
 
-  (define (options who items value)
+  (define (index-options who items)
     (let ([seen (make-hashtable equal-hash equal?)])
       (unless (and (list? items)
                    (for-all
@@ -101,10 +102,144 @@
                             (not (hashtable-contains? seen (car item)))
                             (string? (cdr item)) (positive? (string-length (cdr item)))
                             (begin (hashtable-set! seen (car item) (cdr item)) #t)))
-                     items)
-                   (hashtable-contains? seen value))
-        (error who "expected unique (key . label) entries including the current key" value))
-      (hashtable-ref seen value #f)))
+                     items))
+        (error who "expected unique (key . label) entries" items))
+      seen))
+  (define (options who items value)
+    (or (hashtable-ref (index-options who items) value #f)
+        (error who "expected a key from the available options" value)))
+
+  ;; Reuse the same event model and hit targets for every variant. Keep
+  ;; selection and disclosure in the application, never in the painter.
+  (define (segmented key items value choose)
+    (options 'segmented items value)
+    (tree:focus-group 'select #f
+      (tree:surface key 'solid 4
+        (apply tree:row 'segments 2 'center
+          (map (lambda (item)
+                 (tree:corner-radius 'pill
+                   (tree:selected (equal? (car item) value)
+                     (tree:text-button (car item) (cdr item) (choose (car item))))))
+               items)))))
+  (define (chip key title selected? message)
+    (tree:corner-radius 'pill (tree:selected selected? (tree:button key title message))))
+  (define (selectable-list key items value choose)
+    (let ([seen (index-options 'selectable-list items)])
+      (unless (for-all (lambda (k) (hashtable-contains? seen k))
+                       (cond [(list? value) value] [value (list value)] [else '()]))
+        (error 'selectable-list "expected selected keys from items" value))
+      (tree:focus-group 'navigate #f
+        (apply tree:column key 2 'center
+          (map (lambda (item)
+                 (tree:selected (if (list? value) (and (member (car item) value) #t)
+                                    (equal? value (car item)))
+                   (tree:list-tile (car item) (cdr item) #f (choose (car item)))))
+               items)))))
+
+  (define (matches? query label)
+    (let* ([text (string-foldcase label)] [n (string-length query)] [end (- (string-length text) n)])
+      (let loop ([i 0])
+        (and (<= i end)
+             (or (string=? query (substring text i (+ i n))) (loop (+ i 1)))))))
+  ;; The input keeps the public field key for form validation. Reserve
+  ;; private sibling slots so every valid application key still works.
+  (define suggestion-key (gensym "suggestions"))
+  (define empty-key (gensym "empty"))
+  (define (suggest key name items text expanded? toggle change choose dismiss empty-text)
+    (define input
+      (tree:field-content #f
+        (and toggle
+          (tree:accessible-name name (tree:text-button 'toggle (if expanded? "−" "+") toggle)))
+        (tree:field key name text change)))
+    (unless (and (boolean? expanded?) (procedure? choose) (string? empty-text))
+      (error 'autocomplete "expected an open flag, selection callback and empty text"))
+    (if (not expanded?)
+        (tree:column key 0 'center input)
+        (let* ([query (string-foldcase text)]
+               [matches (filter (lambda (p) (matches? query (cdr p))) items)])
+          (tree:focus-group 'suggest dismiss
+            (tree:column key 4 'center input
+              (tree:enter-from 0 -6 'quick
+                (if (null? matches)
+                    (tree:type-style 'caption (tree:label empty-key empty-text))
+                    (tree:size #f (min 244 (* 52 (length matches)))
+                      (tree:scroll-view suggestion-key
+                        (apply tree:column 'results 0 'center
+                          (map (lambda (p)
+                                 (tree:list-tile (car p) (cdr p) #f (choose (car p)))) matches)))))))))))
+  (define (autocomplete key name items text expanded? change choose dismiss empty-text)
+    (index-options 'autocomplete items)
+    (suggest key name items text expanded? #f change choose dismiss empty-text))
+  (define (combobox key name items text expanded? toggle change choose dismiss empty-text)
+    (index-options 'combobox items)
+    (suggest key name items text expanded? toggle change choose dismiss empty-text))
+
+  (define (menu key base anchor items expanded? choose dismiss outside?)
+    (index-options 'menu items)
+    (unless (and (pair? items) (boolean? expanded?) (procedure? choose))
+      (error 'menu "expected choices, an open flag and a message constructor"))
+    (tree:popover key base anchor
+      (and expanded?
+        (tree:size 244 (+ 16 (min 312 (* 52 (length items))))
+          (card 'menu 8
+            (tree:focus-group 'navigate #f
+              (tree:scroll-view 'commands
+                (apply tree:column 'options 0 'center
+                  (map (lambda (item)
+                         (let ([entry (tree:list-tile (car item) (cdr item) #f (choose (car item)))])
+                           (if (eq? item (car items)) (tree:autofocus entry) entry)))
+                       items)))))))
+      dismiss outside?))
+  (define (section key title expanded? toggle content)
+    (unless (boolean? expanded?) (error 'section "expected boolean expanded state"))
+    (let ([heading (tree:choice 'heading title "" expanded? toggle)])
+      (if expanded?
+          (tree:column key 4 'center heading
+            (tree:enter-from 0 -6 'quick (tree:inset 'content 4 content)))
+          (tree:column key 4 'center heading))))
+  (define (accordion key items value render choose)
+    (let ([seen (index-options 'accordion items)])
+      (unless (or (not value) (hashtable-contains? seen value))
+        (error 'accordion "expected #f or one expanded key" value))
+      (apply tree:column key 4 'center
+        (map (lambda (p)
+               (let* ([id (car p)] [open? (equal? id value)])
+                 (section id (cdr p) open? (choose (and (not open?) id))
+                          (and open? (render id)))))
+             items))))
+
+  (define (stepper key name value low high step change)
+    (define (side key symbol delta)
+      (let ([next (max low (min high (+ value delta)))])
+        (tree:size 52 #f
+          (tree:accessible-name (string-append symbol " " name)
+            (tree:disabled (= next value)
+              (tree:button key symbol (and (not (= next value)) (change next))))))))
+    (unless (and (for-all (lambda (n) (and (real? n) (finite? n))) (list value low high step))
+                 (<= low value high) (positive? step) (procedure? change))
+      (error 'stepper "expected a value in range, positive step and change callback"))
+    (tree:row key 4 'center
+      (side 'decrease "−" (- step))
+      (tree:label 'amount (format "~a  ~a" name value))
+      (side 'increase "+" step)))
+  (define (badge key text)
+    (tree:corner-radius 'pill
+      (tree:surface key 'solid 4
+        (tree:typography 'caption 'semibold 'primary (tree:label 'text text)))))
+  (define (avatar key initials name)
+    (tree:size 48 48 (tree:corner-radius 'pill
+      (tree:surface key 'solid 4
+        (tree:accessible-name name
+          (tree:typography 'control 'bold 'primary (tree:label 'initials initials)))))))
+  (define (status key kind text action)
+    (unless (memq kind '(empty loading error)) (error 'status "expected empty, loading or error"))
+    (let ([title (tree:typography 'body 'medium (if (eq? kind 'error) 'danger 'text)
+                   (tree:label 'message text))])
+      (apply tree:column key 'sm 'center
+        (cons title
+          (append (if (eq? kind 'loading) (list (skeleton 'progress 12)) '())
+                  (if action (list (tree:stack 'action 'center 'center action)) '()))))))
+
   (define (dropdown key name items value expanded? toggle choose)
     (define label (options 'dropdown items value))
     (define trigger (tree:choice 'trigger name label expanded? toggle))

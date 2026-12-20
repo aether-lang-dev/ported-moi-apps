@@ -240,6 +240,24 @@
         (c:rotate (if (node-selected? n) 3.141592653589793 0)
           (lambda () (c:fill-path '((-6 -3) (6 -3) (0 4)) (color 'accent))))))))
 
+  (define (paint-tile n b tint)
+    (define theme (node-theme n))
+    (define detail (node-value n))
+    (define inner (l:inset b (t:space theme 'lg) 0 (t:space theme 'lg) 0))
+    (define (draw text size weight color y)
+      (let* ([font (t:font theme)] [m (c:measure-text size text font weight)]
+             [x (if (eq? (node-direction n) 'rtl)
+                    (- (l:width inner) (l:width m)) 0)])
+        (c:label (+ (l:x inner) x) (- y (/ (l:height m) 2)) size color text font weight)))
+    (let ([y (+ (l:y b) (/ (l:height b) 2))]
+          [small (t:type-size theme 'caption)] [large (node-font-size n)])
+      (c:clip inner
+        (lambda ()
+          (draw (node-name n) large (node-font-weight n) tint (if detail (- y (* .7 small)) y))
+          (when detail
+            (draw detail small 'normal (if (node-selected? n) tint (t:color theme 'muted))
+                  (+ y (* .7 large))))))))
+
   (define (default-paint tree n)
     (define theme (node-theme n))
     (define (color key) (t:color theme key))
@@ -251,6 +269,7 @@
            [primary? (and (eq? role 'button) (node-selected? n))])
       (case role
         [(surface) (paint-surface n)]
+        [(divider) (c:rounded-rect b 0 (color 'outline))]
         [(skeleton) (c:rounded-rect b (t:radius theme 'mark) (color 'control))]
         [(backdrop)
          (if (node-value n)
@@ -273,7 +292,9 @@
          (case role
            [(button)
             (let ([tint (color (if primary? 'on-accent 'text))])
-              (if (node-icon n) (paint-icon (node-icon n) b tint) (line n b #f tint name)))]
+              (cond [(node-icon n) (paint-icon (node-icon n) b tint)]
+                    [(node-tile? n) (paint-tile n b tint)]
+                    [else (line n b #f tint name)]))]
            [(checkbox) (paint-check n b)]
            [(switch radio) (paint-toggle n b)]
            [(slider) (paint-range n b)]
@@ -315,7 +336,7 @@
                    (< (l:x box) (l:width screen)) (< (l:y box) (l:height screen))
                    (> (+ (l:x box) (l:width box)) 0) (> (+ (l:y box) (l:height box)) 0)
                    (not (hidden-source? tree n))
-                   (or (node-painter n) (memq (node-role n) '(label button field checkbox switch radio slider progress choice surface backdrop skeleton))))
+                   (or (node-painter n) (memq (node-role n) '(label button field checkbox switch radio slider progress choice surface backdrop skeleton divider))))
           (c:clip box (lambda ()
             (c:opacity (if (or (node-enabled? n) (eq? (node-role n) 'surface)) 1 .5)
               (lambda () (with-paint-node n ((or (node-painter n) default-paint) tree n)))))))))

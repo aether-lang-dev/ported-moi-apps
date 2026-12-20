@@ -155,3 +155,20 @@
 (expect (not (eq? (car settings-keys) (cadr settings-keys))))
 (expect (not (eq? (caddr settings-keys) (cadddr settings-keys))))
 (expect (list-ref settings-keys 4) => :level)
+
+(defview tag-list [label]
+  (ui/wrap (options (item-width 120))
+    (ui/chip label (on-click '(click)))
+    (ui/chip label (on-click '(click)))))
+(test "Forms focus one invalid field and wrapping groups have unique static slots"
+  (def page
+    (screen/mount
+      (ui/form
+        (ui/column
+          (tag-list "A")
+          (tag-list "B")
+          (ui/number-field "Copies" (key :copies) (value "") (on-change list)))
+        (attempt 1) (errors '((copies . "Required"))))
+      300 180))
+  (expect (screen/focused? page :copies))
+  (expect (tree/node-error (screen/node page :copies)) => "Required"))

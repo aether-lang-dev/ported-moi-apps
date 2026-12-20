@@ -2,7 +2,10 @@
   (export card inset row column stack each component scroll-view lazy-column canvas
           text spacer checkbox button text-button icon-button field text-area
           switch radio slider progress-bar choice search-field dropdown
-          date-picker time-picker dialog bottom-sheet drawer)
+          date-picker time-picker dialog bottom-sheet drawer
+          wrap segmented chip list-tile selectable-list autocomplete combobox
+          popover menu section accordion number-field stepper divider
+          badge avatar status form)
   (import (chezscheme) (moi private instrument) (prefix (moi view tree) u:)
           (prefix (moi controls) controls:) (for (moi private ui-properties) expand))
 
@@ -75,7 +78,10 @@
     (map (lambda (tag) (cons tag (make-vector 256 #f)))
          '(card inset row column stack scroll-view lazy-column text checkbox icon-button field
            text-area button text-button switch radio slider progress-bar choice canvas
-           search-field dropdown date-picker time-picker dialog bottom-sheet drawer spacer)))
+           search-field dropdown date-picker time-picker dialog bottom-sheet drawer spacer
+           wrap segmented chip list-tile selectable-list autocomplete combobox
+           popover menu section accordion number-field stepper divider
+           badge avatar status form)))
   (meta define (automatic tag index)
     (let* ([entry (assq tag defaults)] [offset (if index (+ index 1) 0)])
       (if (and entry (< offset (vector-length (cdr entry))))
@@ -187,6 +193,40 @@
                (children #'u:stack key (get 'horizontal #''center) (get 'vertical #''center) pos lookup build)
                (children (if (eq? who 'row) #'u:row #'u:column)
                          key (get 'gap #''sm) (get 'align #''center) pos lookup build))]
+          [(wrap)
+           (children #'u:wrap key (get 'gap #''sm) (get 'item-width #'112) pos lookup build)]
+          [(segmented selectable-list)
+           #`(#,(if (eq? who 'segmented) #'controls:segmented #'controls:selectable-list)
+              #,key #,(car pos) #,(get 'value) #,(get 'on-change))]
+          [(chip) #`(controls:chip #,key #,(car pos) #,(get 'selected #'#f) #,(get 'on-click))]
+          [(list-tile) #`(u:list-tile #,key #,(car pos) #,(get 'detail #'#f) #,(get 'on-click))]
+          [(autocomplete combobox)
+           (let ([combo? (eq? who 'combobox)])
+             #`(#,(if combo? #'controls:combobox #'controls:autocomplete)
+                #,key #,(car pos) #,(get 'items) #,(get 'value) #,(get 'expanded)
+                #,@(if combo? (list (get 'on-toggle)) '())
+                #,(get 'on-change) #,(get 'on-select) #,(get 'on-dismiss)
+                #,(get 'empty-text #'"No matches")))]
+          [(popover)
+           #`(u:popover #,key #,(car pos) #,(get 'anchor) #,(get 'content)
+               #,(get 'on-dismiss) #,(get 'dismiss-on-outside #'#t))]
+          [(menu)
+           #`(controls:menu #,key #,(car pos) #,(get 'anchor) #,(get 'items) #,(get 'expanded)
+               #,(get 'on-change) #,(get 'on-dismiss) #,(get 'dismiss-on-outside #'#t))]
+          [(section)
+           #`(controls:section #,key #,(car pos) #,(get 'expanded) #,(get 'on-toggle) #,(get 'content))]
+          [(accordion)
+           #`(controls:accordion #,key #,(car pos) #,(get 'value) #,(get 'render) #,(get 'on-change))]
+          [(stepper)
+           #`(controls:stepper #,key #,(car pos) #,(get 'value) #,(get 'min) #,(get 'max)
+               #,(get 'step #'1) #,(get 'on-change))]
+          [(divider) #`(u:divider #,key #,(get 'axis #''horizontal))]
+          [(badge) #`(controls:badge #,key #,(car pos))]
+          [(avatar) #`(controls:avatar #,key #,(car pos) #,(get 'name))]
+          [(status) #`(controls:status #,key #,(get 'kind) #,(car pos) #,(get 'action #'#f))]
+          [(form)
+           #`(u:form #,key #,(car pos) #,(get 'errors #''()) #,(get 'attempt #'#f)
+               #,(get 'pending #'#f) #,(get 'on-submit #'#f))]
           [(scroll-view) #`(u:scroll-view #,key #,(get 'axis #''vertical) #,(car pos))]
           [(lazy-column)
            #`(u:lazy-column #,key #,(car pos) #,(get 'item-key) #,(get 'render) #,(get 'row-height #'56))]
@@ -218,9 +258,10 @@
           [(date-picker)
            #`(controls:date-picker #,key #,(car pos) #,(get 'value) #,(get 'on-change) #,(get 'week-start #'0))]
           [(time-picker) #`(controls:time-picker #,key #,(car pos) #,(get 'value) #,(get 'on-change))]
-          [(field text-area)
-           (let ([input #`(#,(if (eq? who 'field) #'u:field #'u:text-area)
-                           #,key #,(car pos) #,(get 'value) #,(get 'on-change))])
+          [(field text-area number-field)
+           (let* ([base #`(#,(if (eq? who 'text-area) #'u:text-area #'u:field)
+                            #,key #,(car pos) #,(get 'value) #,(get 'on-change))]
+                  [input (if (eq? who 'number-field) #`(u:input-mode 'number #,base) base)])
              (if (or (assq 'leading props) (assq 'trailing props))
                  #`(u:field-content #,(get 'leading #'#f) #,(get 'trailing #'#f) #,input)
                  input))]
@@ -239,7 +280,8 @@
           [else #`(let ([element #,el]) (if #,value (#,op element) element))]))
       (define (modify el spec)
         (let* ([tag (car spec)] [op (cdr spec)] [args (assq tag props)])
-          (cond [(not args) el]
+          (cond [(or (not args) (and (eq? tag 'selected) (eq? who 'chip))
+                     (and (eq? tag 'on-submit) (eq? who 'form))) el]
                 [(memq tag '(autofocus clip-children)) (flag op (cadr args) el)]
                 [(eq? tag 'animate) #`(u:transition #,(motion-value (cadr args)) #,el)]
                 [else #`(#,op #,@(cdr args) #,el)])))
@@ -249,6 +291,24 @@
     (lambda (form)
       (lambda (lookup)
         (build tag form lookup (lambda (kind) (automatic kind #f)) values))))
+  (define-syntax wrap (transform 'wrap))
+  (define-syntax segmented (transform 'segmented))
+  (define-syntax chip (transform 'chip))
+  (define-syntax list-tile (transform 'list-tile))
+  (define-syntax selectable-list (transform 'selectable-list))
+  (define-syntax autocomplete (transform 'autocomplete))
+  (define-syntax combobox (transform 'combobox))
+  (define-syntax popover (transform 'popover))
+  (define-syntax menu (transform 'menu))
+  (define-syntax section (transform 'section))
+  (define-syntax accordion (transform 'accordion))
+  (define-syntax number-field (transform 'number-field))
+  (define-syntax stepper (transform 'stepper))
+  (define-syntax divider (transform 'divider))
+  (define-syntax badge (transform 'badge))
+  (define-syntax avatar (transform 'avatar))
+  (define-syntax status (transform 'status))
+  (define-syntax form (transform 'form))
   (define-syntax card (transform 'card))
   (define-syntax inset (transform 'inset))
   (define-syntax row (transform 'row))
@@ -286,4 +346,7 @@
       [(_ id ...) (begin (define-property id u:define-component 'id) ...)]))
   (register card inset row column stack scroll-view lazy-column canvas text spacer
             checkbox button text-button icon-button field text-area switch radio slider
-            progress-bar choice search-field dropdown date-picker time-picker dialog bottom-sheet drawer component))
+            progress-bar choice search-field dropdown date-picker time-picker dialog bottom-sheet drawer component
+            wrap segmented chip list-tile selectable-list autocomplete combobox
+            popover menu section accordion number-field stepper divider
+            badge avatar status form))

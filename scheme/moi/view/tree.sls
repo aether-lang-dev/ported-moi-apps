@@ -5,7 +5,7 @@
           node-input-mode node-error node-multiline? node-direction
           field-hit field-move tree-editor hidden-source? backdrop modal-layer modal-closing? backdrop-level inherit-actions constrain-like
           switch radio slider slider-preview progress-bar choice matrix tooltip active-tooltip placeholder node-range slider-track accessible-name node-accessible-name
-          row column stack inset size label button text-button node-text-button? checkbox field canvas spacer
+          row column stack wrap form popover focus-group list-tile node-tile? divider inset size label button text-button node-text-button? checkbox field canvas spacer
           field-content field-text-bounds focus-within?
           scroll-view lazy-column estimated-height content-padding scroll-indicators scroll-to scroll-by scroll-position scroll-limit
           scroll-to! scroll-by! node-visible-bounds
@@ -142,7 +142,13 @@
                el '(back wheel)))
   (define (root-option tree key)
     (and (tree-root tree) (option (node-el (tree-root tree)) key #f)))
-  (define (back-message tree) (and (not (modal-closing? tree)) (root-option tree 'back)))
+  (define (group-dismiss tree)
+    (let ([n (focused tree)])
+      (and (available? n)
+           (let ([group (navigation-group tree n)])
+             (and group (cdr (option (node-el group) 'navigation #f)))))))
+  (define (back-message tree)
+    (and (not (modal-closing? tree)) (or (group-dismiss tree) (root-option tree 'back))))
   (define (themed theme el)
     (unless (t:theme? theme) (error 'themed "expected a theme" theme))
     (with el 'theme theme))
@@ -235,6 +241,10 @@
     (make-element key role (list (cons 'args args)) children))
   (define-control (row key gap align . children) (group key 'row (list gap align) children))
   (define-control (column key gap align . children) (group key 'column (list gap align) children))
+  (define-control (wrap key gap item-width . children)
+    (unless (and (length-value? item-width) (positive? item-width))
+      (error 'wrap "expected a positive default item width" item-width))
+    (group key 'wrap (list gap item-width) children))
   (define-control (matrix key columns gap children)
     (group key 'matrix (list columns gap) children))
   (define-control (stack key horizontal vertical . children)
@@ -257,6 +267,18 @@
     (size 0 0 (platform-element key provider settings #t)))
   (define-control (label key name) (leaf key 'label name #f #f))
   (define-control (button key name message) (leaf key 'button name #f message))
+  ;; A tile stays one button in the keyboard and accessibility trees.
+  (define-control (list-tile key title detail message)
+    (unless (or (not detail) (string? detail))
+      (error 'list-tile "expected supporting text or #f" detail))
+    (with (leaf key 'button title detail message) 'tile #t))
+  (define-control (divider key axis)
+    (let ([line (make-element key 'divider '() '())])
+      (case axis
+        [(horizontal) (size #f 1 line)]
+        [(vertical) (size 1 #f line)]
+        [else (error 'divider "expected horizontal or vertical" axis)])))
+  (define (node-tile? n) (option (node-el n) 'tile #f))
   (define-control (text-button key name message)
     (with (button key name message) 'text-button #t))
   (define (node-text-button? n) (option (node-el n) 'text-button #f))
@@ -384,6 +406,42 @@
                       (and (estimate? extent) extent)
                       (and (estimate? extent) (logbit? 2 (procedure-arity-mask render))
                            (not (logbit? 1 (procedure-arity-mask render))))))]))
+  ;; Apply errors after memo expansion and before measuring the scroll lane.
+  ;; Nested forms own their fields. Preserve unchanged subtrees.
+  (define (form key content errors attempt pending? submit)
+    (unless (and (boolean? pending?) (list? errors))
+      (error 'form "expected an error association list and boolean pending flag"))
+    (let ([messages (make-hashtable equal-hash equal?)])
+      (for-each
+        (lambda (entry)
+          (unless (and (pair? entry) (string? (cdr entry)) (positive? (string-length (cdr entry)))
+                       (not (hashtable-contains? messages (car entry))))
+            (error 'form "expected unique (key . nonempty-message) errors" entry))
+          (hashtable-set! messages (car entry) (cdr entry)))
+        errors)
+      (with (scroll-view key content) 'form (vector attempt pending? messages submit))))
+  (define (form-content el spec)
+    (define (visit el)
+      (let ([parts (element-children el)])
+        (cond
+          [(option el 'form #f) el]
+          [(eq? (element-kind el) 'field)
+           (let* ([error (hashtable-ref (vector-ref spec 2) (element-key el) #f)]
+                  [field (if error (validation-error error el) el)]
+                  [submit (vector-ref spec 3)])
+             (if (and submit (not (option el 'multiline #f)) (not (assq 'submit (element-options el))))
+                 (with (on-submit submit field) 'form-submit #t) field))]
+          [(null? parts) el]
+          [else
+           (let ([next (map visit parts)])
+             (if (for-all eq? next parts) el
+                 (make-element (element-key el) (element-kind el) (element-options el) next)))])))
+    (make-element (element-key el) (element-kind el) (element-options el)
+      (map visit (element-children el))))
+  (define (focus-group mode dismiss el)
+    (unless (memq mode '(select navigate suggest))
+      (error 'focus-group "expected select, navigate or suggest" mode))
+    (with el 'navigation (cons mode dismiss)))
   (define (request who amount token el)
     (unless (and (memq (element-kind el) '(scroll lazy-column))
                  (real? amount) (finite? (inexact amount)))
@@ -569,18 +627,33 @@
       [(slider) (max 64 (+ 40 (t:type-size theme 'body)))]
       [(button checkbox field switch radio choice progress)
        (+ (max (t:space theme (if (eq? (element-kind el) 'field) 'field 'control))
-               (+ (* (if (option el 'multiline #f) 5 1) (line-height)) (* 2 (t:space theme 'ring))))
+               (+ (* (if (option el 'multiline #f) 5 1) (line-height)) (* 2 (t:space theme 'ring))
+                  (if (and (option el 'tile #f) (option el 'value #f))
+                      (+ 8 (ceiling (* 1.5 (t:type-size theme 'caption)))) 0)))
           (if (option el 'error #f) (ceiling (* 1.6 (t:type-size theme 'caption))) 0))]
       [else #f]))
   ;; Eager viewports measure along the scrolling axis only. Explicit sizes
   ;; win. Unconstrained spacers use the leftover part of the viewport.
-  (define (measure-content el inherited horizontal?)
+  (define (wrap-items el theme width)
+    (let ([default (cadr (option el 'args #f))])
+      (map (lambda (child)
+             (let* ([w (option child 'width #f)]
+                    [w (min width (if (length-value? w) w default))]
+                    [h (measure-content child theme #f w)])
+               (l:item (element-key child) w (if (positive? h) h (t:space theme 'control)))))
+           (element-children el))))
+  (define (measure-content el inherited horizontal? width)
     (let* ([theme (option el 'theme inherited)] [kind (element-kind el)]
            [explicit (option el (if horizontal? 'width 'height) #f)]
            [args (option el 'args '())]
-           [sizes (lambda () (map (lambda (e) (measure-content e theme horizontal?))
+           [w (option el 'width #f)]
+           [width (if (length-value? w) (min width w) width)]
+           [inner (if (memq kind '(inset surface)) (max 0 (- width (* 2 (spacing theme (car args))))) width)]
+           [sizes (lambda () (map (lambda (e) (measure-content e theme horizontal? inner))
                                   (element-children el)))])
       (cond [(length-value? explicit) explicit]
+            [(and (eq? kind 'wrap) (not horizontal?))
+             (apply l:wrap-height width (spacing theme (car args)) (wrap-items el theme width))]
             [(and (not horizontal?) (default-height el theme)) => values]
             [(memq kind '(inset surface)) (+ (* 2 (spacing theme (car args))) (car (sizes)))]
             [(eq? kind (if horizontal? 'row 'column))
@@ -618,7 +691,7 @@
     (and (memq (element-kind el) '(scroll lazy-column))
       (let* ([src (option el 'source #f)] [x? (eq? 'horizontal (option el 'axis #f))]
              [length (if src (* (source-extent src) (source-length src))
-                         (measure-content (car (element-children el)) theme x?))]
+                         (measure-content (car (element-children el)) theme x? (content-width el box)))]
              [pad (padding el)]
              [extra (if x? (+ (car pad) (caddr pad)) (+ (cadr pad) (cadddr pad)))]
              [end (max 0 (- (+ length extra) (span box x?)))]
@@ -735,7 +808,7 @@
         (for-each
           (lambda (i)
             (unless (hashtable-contains? ready i)
-              (let* ([row (build i)] [actual (measure-content row theme #f)])
+              (let* ([row (build i)] [actual (measure-content row theme #f width)])
                 (unless (and (length-value? actual) (>= actual 1))
                   (error 'lazy-column "measured row needs a positive intrinsic height or view/size" i))
                 (hashtable-set! ready i row)
@@ -777,14 +850,17 @@
     (define (child-constraint child)
       (let* ([axis (and (pair? parents) (if (horizontal? (car parents)) 'row 'column))]
              [field (if (eq? axis 'row) 'width 'height)])
-        (if (and (eq? axis (element-kind el))
-                 (not (option child field #f))
-                 (memq (element-kind child) '(inset surface row column stack)))
-            (let ([n (measure-content child theme (eq? axis 'row))])
+        (if (and (not (option child field #f))
+                 (or (and (eq? axis (element-kind el))
+                          (memq (element-kind child) '(inset surface row column stack wrap)))
+                     (and (eq? (element-kind el) 'column) (eq? (element-kind child) 'wrap))))
+            (let ([n (measure-content child theme (eq? axis 'row) (l:width bounds))])
               (constraint (if (positive? n) (with child field n) child) theme))
             (constraint child theme))))
     (let ([args (option el 'args '())]
-          [items (map child-constraint (element-children el))])
+          [items (if (eq? (element-kind el) 'wrap)
+                       (wrap-items el theme (l:width bounds))
+                       (map child-constraint (element-children el)))])
       (case (element-kind el)
         [(inset surface)
          (apply l:stack (l:inset bounds (spacing theme (car args))) 'center 'center items)]
@@ -794,6 +870,7 @@
                 (if (eq? 'column (element-kind el)) (aligned (cadr args)) (cadr args))
                 (if (and (eq? dir 'rtl) (eq? 'row (element-kind el))) (reverse items) items))]
         [(field) (field-layout el bounds theme dir)]
+        [(wrap) (apply l:wrap bounds (spacing theme (car args)) dir items)]
         [(matrix) (apply l:grid bounds (car args) (cadr args) dir items)]
         [(stack) (apply l:stack bounds (aligned (car args)) (cadr args) items)]
         [else #f])))
@@ -1003,6 +1080,33 @@
               (stack key (if (memq style '(left right)) style 'center)
                 (if (eq? style 'sheet) 'end 'center) page))))
       'modal style))
+  (define (popover key base anchor content dismiss outside?)
+    (unless (or (string? anchor) (symbol? anchor) (and (integer? anchor) (exact? anchor)))
+      (error 'popover "expected an anchor key" anchor))
+    (with (modal-layer key base content dismiss 'dialog outside?) 'anchor anchor))
+
+  ;; Measure against the freshly arranged base, including any scroll offset.
+  ;; Align the logical leading edge and flip above the anchor when necessary.
+  (define (anchored-box host page key box panel)
+    (define match #f)
+    (define (visit n)
+      (when (and (equal? key (node-key n)) (visible? n))
+        (when match (error 'popover "ambiguous visible anchor" key))
+        (set! match n))
+      (for-each visit (node-children n)))
+    (for-each visit (node-children page))
+    (if (not match) panel
+        (let* ([outer (node-bounds host)] [anchor (node-visible-bounds match)]
+               [x (- (l:x anchor) (l:x outer))] [y (- (l:y anchor) (l:y outer))]
+               [w (l:width panel)] [h (l:height panel)]
+               [left (if (eq? (node-direction match) 'rtl) (+ x (- (l:width anchor) w)) x)]
+               [below (+ y (l:height anchor) 4)] [above (- y 4)]
+               [under (max 0 (- (l:height box) below))]
+               [down? (or (>= under h) (>= under above))]
+               [height (min h (max 0 (if down? under above)))])
+          (if (zero? height) panel
+              (l:bounds (+ (l:x box) (l:clamp left 0 (max 0 (- (l:width box) w))))
+                        (+ (l:y box) (if down? below (- above height))) w height)))))
   (define (modal-closing? tree)
     (exists (lambda (n) (option (node-el n) 'modal-exit #f)) (tree-moving tree)))
   (define (modal-layout el same style box theme reduced? focus restore!)
@@ -1032,6 +1136,7 @@
             (list page (layer scrim) (layer panel))))))
   (define (arrange-tree! tree el area scrolling?)
     (define restore #f)
+    (define failed #f)
     (define (restore! id) (set! restore id))
     (define last-id (tree-serial tree))
     (define prior-field
@@ -1068,7 +1173,9 @@
              [curve (option el 'transition (or inherited (and tag 'move)))]
              [entry (and (not same) (option el 'entry entry))]
              [box (shift box (option el 'offset #f))]
-             [enabled? (and enabled? (not (option el 'disabled #f)))]
+             [form-spec (and (eq? (element-kind el) 'scroll) (option el 'form #f))]
+             [enabled? (and enabled? (not (and form-spec (vector-ref form-spec 1)))
+                            (not (option el 'disabled #f)))]
              [inert? (or inert? (option el 'inert #f))])
         (if (and same (not scrolling?) (eq? el (node-el same)) (eq? enabled? (node-enabled? same))
                  (eq? frame (node-frame same))
@@ -1095,8 +1202,9 @@
                    [measured (and src (source-measure src)
                                   (measured-window el src same box theme dir interactive?))]
                    [index (and measured (vector-ref measured 2))]
+                   [viewport (if form-spec (form-content el form-spec) el)]
                    [lane (if measured (vector-ref measured 0)
-                             (make-scroll-lane el same box theme interactive?))]
+                             (make-scroll-lane viewport same box theme interactive?))]
                    [window (and src (if measured (vector-ref measured 1)
                                         (source-window el lane (l:height box) #f)))]
                    [n (make-node id el box enabled? inert? '() curve theme
@@ -1132,7 +1240,7 @@
                               (place child (l:bounds (l:x inner) (+ (l:y inner) y)
                                                      (l:width inner) size))))
                           elements rows))]
-                  [lane (list (place (car (element-children el)) (content-box n)))]
+                  [lane (list (place (car (element-children viewport)) (content-box n)))]
                   [else
                    (let* ([spec (option el 'presence #f)]
                           [style (option el 'modal #f)]
@@ -1142,11 +1250,35 @@
                                                       (tree-focus tree) restore!)]
                                  [else el])]
                           [layout (arrange container box theme parents dir)]
-                          [children (map (lambda (child) (place child (l:bounds-of layout (element-key child))))
-                                         (element-children container))])
+                          [parts (element-children container)]
+                          [anchor (and style (option el 'anchor #f))]
+                          [children
+                           (if (and anchor (pair? (cdr parts)))
+                               (let* ([page (place (car parts) (l:bounds-of layout 'page))]
+                                      [panel (anchored-box n page anchor box (l:bounds-of layout 'panel))])
+                                 (list page (place (cadr parts) (l:bounds-of layout 'scrim))
+                                       (place (caddr parts) panel)))
+                               (map (lambda (child) (place child (l:bounds-of layout (element-key child))))
+                                    parts))])
                      (if (and spec (pair? children) (option (node-el (car children)) 'departing #f)
                               (not (node-geometry (car children))))
                          '() children))]))
+              (when (and form-spec interactive? (vector-ref form-spec 0) (not failed))
+                (let ([prior (and same (option (node-el same) 'form #f))])
+                  (when (or (not prior) (vector-ref prior 1)
+                            (not (equal? (vector-ref form-spec 0) (vector-ref prior 0))))
+                    (set! failed
+                      (let first ([item n])
+                        (cond [(and (eq? 'field (node-role item)) (available? item) (node-error item)) item]
+                              [(and (not (eq? item n)) (option (node-el item) 'form #f)) #f]
+                              [else (exists first (node-children item))]))))))
+              ;; Closing a suggestion list should return the caret to its input.
+              (when (and same (tree-focus tree)
+                         (let ([group (option (node-el same) 'navigation #f)])
+                           (and group (eq? 'suggest (car group)) (cdr group)))
+                         (not (option el 'navigation #f))
+                         (focus-within? tree same) (pair? (node-children n)))
+                (restore! (node-id (car (node-children n)))))
               n))))
     (define (flatten n rest) (cons n (fold-right flatten rest (node-children n))))
     (constraint el t:night)
@@ -1185,6 +1317,9 @@
         (let ([owner (find-id tree (car (tree-thumb tree)))])
           (unless (and owner (rail owner)) (tree-thumb-set! tree #f))))
       (refresh-hover! tree))
+    (when failed
+      (focus! tree failed)
+      (reveal! tree failed))
     tree)
 
   (define (target tree x y)
@@ -1393,6 +1528,27 @@
           [(left) (by (- dir))] [(right) (by dir)]
           [(page-down) (by -10)] [(page-up) (by 10)]
           [else (by (if (= v high) -1 1))]))))
+  ;; Navigation is local to the nearest mounted group, even when two
+  ;; instances of the same component use identical child keys.
+  (define (navigation-group tree n)
+    (and (tree-root tree)
+      (let find ([item (tree-root tree)] [scope #f])
+        (let ([scope (if (option (node-el item) 'navigation #f) item scope)])
+          (if (eq? item n) scope
+              (exists (lambda (child) (find child scope)) (node-children item)))))))
+  (define (group-move tree group n key)
+    (define mode (car (option (node-el group) 'navigation #f)))
+    (define (collect item tail)
+      (cond [(and (not (eq? item group)) (option (node-el item) 'navigation #f)) tail]
+            [(and (control? item) (available? item)) (cons item tail)]
+            [else (fold-right collect tail (node-children item))]))
+    (let* ([back? (or (eq? key 'up) (eq? key (if (eq? (node-direction n) 'rtl) 'right 'left)))]
+           [items (collect group '())]
+           [order (if back? (reverse items) items)] [tail (memq n order)]
+           [next (and tail (if (pair? (cdr tail)) (cadr tail) (car order)))])
+      (and next (not (eq? next n))
+           (begin (focus! tree next) (reveal! tree next)
+                  (and (eq? mode 'select) (activate next))))))
   (define (radio-move tree n key)
     (let* ([group (option (node-el n) 'radio-group #f)]
            [choices (filter (lambda (item)
@@ -1418,7 +1574,7 @@
     (sync-editor! tree n #f)
     (cond
       [(and (memq key '(enter submit)) (or (eq? key 'submit) (not (node-multiline? n))))
-       (and (not (node-error n))
+       (and (or (not (node-error n)) (option (node-el n) 'form-submit #f))
             (begin (focus! tree #f) (option (node-el n) 'submit #f)))]
       [(eq? key 'select) (e:select! ed (car payload) (cadr payload))]
       [else
@@ -1607,7 +1763,7 @@
       [(key)
        (case (cadr event)
          [(tab backtab) (traverse! tree (eq? 'backtab (cadr event))) #f]
-         [(escape) (focus! tree #f) (back-message tree)]
+         [(escape) (or (group-dismiss tree) (begin (focus! tree #f) (back-message tree)))]
          [else
           (cond [(and (available? n) (eq? (node-role n) 'slider)
                       (memq (cadr event) '(left right up down page-up page-down home end enter space)))
@@ -1616,6 +1772,10 @@
                       (option (node-el n) 'radio-group #f)
                       (memq (cadr event) '(left right up down)))
                  (radio-move tree n (cadr event))]
+                [(and (available? n)
+                      (memq (cadr event) (if (eq? (node-role n) 'field) '(up down) '(left right up down)))
+                      (navigation-group tree n))
+                 => (lambda (group) (group-move tree group n (cadr event)))]
                 [(and (memq (cadr event) '(left right up down page-up page-down home end))
                       (or (not n) (not (eq? (node-role n) 'field))
                           (memq (cadr event) '(page-up page-down))))

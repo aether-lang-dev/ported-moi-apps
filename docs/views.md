@@ -50,6 +50,7 @@ repeated, missing or conflicting properties and checks the number of arguments.
 | Layout | How to use it |
 | --- | --- |
 | `ui/row`, `ui/column` | Put group properties before children in `(options (gap :sm) (align :center))`. These are the defaults. |
+| `ui/wrap` | Use `(options (item-width 112) (gap :sm))` to set the default width and spacing. Children wrap in reading order. |
 | `ui/stack` | Layer children in paint order. `(options (horizontal :center) (vertical :center))` shows the defaults. |
 | `ui/inset`, `ui/card` | Pass one child. Insets require `padding`. Cards default to `:lg` padding and accept `finish` (`:solid` or `:glass`) and `corner-radius`. |
 | `ui/spacer` | Share available space with other flexible children. |
@@ -72,6 +73,15 @@ repeated, missing or conflicting properties and checks the number of arguments.
 | `ui/choice` | Label, current display string in `value`, `expanded` flag and `on-click` message. |
 | `ui/dropdown` | Label, `items` as key/label pairs, selected key in `value`, `expanded` flag, `on-toggle` message and an `on-change` procedure taking a key. |
 | `ui/date-picker`, `ui/time-picker` | Label, `value` and `on-change` procedure. Use `(year month day)` or minutes since midnight (0–1439). Set `week-start` from Sunday (0) to Saturday (6) for dates. |
+| `ui/form` | One child. Set `errors`, `attempt`, `pending` and `on-submit` to [coordinate validation and focus](controls.md#complete-a-form). |
+| `ui/number-field`, `ui/stepper` | The field edits a string. The stepper accepts a numeric `value`, `min`, `max` and optional positive `step`. Both use `on-change`. |
+| `ui/segmented`, `ui/selectable-list` | Pass key/label pairs, `value` and `on-change`. The list also accepts multiple selected keys. |
+| `ui/chip`, `ui/list-tile` | Label and `on-click`. A chip accepts `selected` and a tile accepts a secondary `detail` string. |
+| `ui/autocomplete`, `ui/combobox` | Pass a label, `items`, text `value`, `expanded`, `on-change`, `on-select` and `on-dismiss`. Set `empty-text` to localize the fallback. The combo box also requires `on-toggle`. |
+| `ui/menu`, `ui/popover` | Pass the page, `anchor` key and `on-dismiss`. Menus use `items`, `expanded` and `on-change`. Popovers take `content` or `#f`. |
+| `ui/section`, `ui/accordion` | A section needs a title, `expanded`, `on-toggle` and `content`. An accordion needs pairs, an open key or `#f` in `value`, `render` and `on-change`. |
+| `ui/divider`, `ui/badge`, `ui/avatar` | A divider accepts `axis` (default `:horizontal`). Supply badge text or avatar initials and an accessible avatar `name`. |
+| `ui/status` | Pass a message, `kind` (`:empty`, `:loading` or `:error`) and an optional `action` element. |
 | `ui/dialog`, `ui/bottom-sheet`, `ui/drawer` | Base element, `content` and `on-dismiss` message. Drawers also require `side` (`:left` or `:right`). |
 
 ### From a positional field to named properties
