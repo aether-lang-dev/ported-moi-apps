@@ -4,7 +4,7 @@
 
 `moi test` covers [development history](development.md#inspect-and-rewind-state), including a headless edit with Folio’s model and a temporary asynchronous file writer. It checks exclusion, copy isolation, bounds, stale selections, one write across rewind and cancellation of old worker results. The live application suite runs the CLI, REPL and editor actions against the same app, verifies the displayed values and checks timer suspension, resumption and cancellation on a branch.
 
-Run `moi test` for automatic UI identity regressions, including a 2,048-child group. Run `moi test --suite identity` for the [host benchmark](performance.md#automatic-ui-keys). Use `moi test --suite live --target windows --application` to check inspector metadata and node reuse across reloads.
+Run `moi test` for automatic UI identity regressions, including a 2,048-child group. Run `moi test --suite identity` for the [host benchmark](performance.md#automatic-ui-keys) and the [named versus positional comparison](performance.md#named-properties-and-positional-constructors). Use `moi test --suite live --target windows --application` to check inspector metadata and node reuse across reloads.
 
 Use `moi test --suite list` to see the suites in your checkout. For a documentation change, compile complete samples with `moi check path/to/main.moi --target windows` on Windows or substitute the local desktop target. When a sample imports packages, use a project with those pins and run `moi deps` first. The [example directory](../examples/README.md) lists runnable projects and their model tests.
 

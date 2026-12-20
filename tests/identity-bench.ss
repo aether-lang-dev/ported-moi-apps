@@ -1,6 +1,6 @@
 ;; Run in a fresh Chez process. Pass "baseline" for SDKs before 0.67.
 (import (chezscheme) (prefix (moi view tree) tree/) (prefix (moi layout) layout/))
-(define env (environment '(chezscheme) '(prefix (moi ui) ui/)))
+(define env (environment '(chezscheme) '(prefix (moi ui) ui/) '(prefix (moi view tree) tree/)))
 (define area (layout/bounds 0 0 800 20000))
 (define (now)
   (let ([t (current-time 'time-monotonic)])
@@ -47,4 +47,14 @@
   (profile "Mixed" '(ui/row (ui/text s) (ui/spacer) (ui/button "Open" (on-click '(open)))))
   (profile "128 explicit" (wide #t))
   (unless (member "baseline" (command-line))
-    (profile "128 automatic" (wide #f))))
+    (profile "128 automatic" (wide #f))
+    ;; Read just the two screen bodies so the headless run needs no SDL.
+    (call-with-input-file "tests/ui-paint.ss"
+      (lambda (port)
+        (read port) ; imports
+        (for-each (lambda (kind)
+                    (let ([form (read port)])
+                      (unless (equal? (cadr form) (list kind 's))
+                        (error 'identity "expected a settings screen" kind))
+                      (profile (format "Settings ~a" kind) (caddr form))))
+                  '(positional named))))))

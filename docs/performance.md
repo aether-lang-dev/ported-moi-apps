@@ -2,6 +2,41 @@
 
 Use the [profiling guide](profile.md) to collect a new trace. The tables below describe individual runs and their configurations. Compare results with the same app, release profile, ABI, renderer and workload. A translated Android run, a desktop software renderer and a physical phone answer different questions.
 
+## Named properties and positional constructors
+
+The two [settings screens](../tests/ui-paint.ss) have the same explicit
+keys and nine nodes. The [expansion tests](../tests/views.ss) also compare
+the actual Chez expressions for a card and a settings layout. Properties
+are checked during expansion, with no runtime option map.
+
+On 20 December 2026, three fresh processes on Windows x64 with Chez 10.4.1
+and an Intel Xeon E-2176M produced the following medians. Times are in
+microseconds per operation. The host measurements use the procedure below.
+
+| Operation | Positional | Named |
+| --- | ---: | ---: |
+| Compile including expansion | 443.64 | 520.66 |
+| Build elements | 0.31 | 0.43 |
+| Build and reconcile | 20.06 | 13.09 |
+| Allocate while building | 1,968 bytes | 1,968 bytes |
+| Allocate while building and reconciling | 13,842 bytes | 13,842 bytes |
+| Submit default paint commands | 427.70 | 421.50 |
+
+The named screen took about 77 µs more to compile in this sample. Runtime
+allocations matched exactly. Reconciliation varied from 10.58 to 20.72 µs
+for positional calls and 10.40 to 13.62 µs for named calls. The overlapping
+ranges give no evidence of a consistent runtime advantage.
+
+Run `moi test --suite identity` for the host comparison. For painting, create
+a disposable project with `moi new Paint --id org.moi.uipaint`, replace its
+`main.moi` with [tests/ui-paint.ss](../tests/ui-paint.ss) named `main.ss`,
+then run `moi build Paint --target windows --release`. Extract the archive
+and launch `uipaint.exe --smoke` with `SDL_VIDEODRIVER=dummy` and
+`SDL_RENDER_DRIVER=software`. The probe warms both trees and alternates
+their order for 31 pairs in one frame. It times `view/default-paint` on
+each node, excluding layout, frame presentation and GPU execution. These
+numbers cannot predict device FPS.
+
 ## Automatic UI keys
 
 Run `moi test --suite identity` to compare a mixed row and 128 labels with
