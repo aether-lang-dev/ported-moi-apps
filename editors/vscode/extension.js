@@ -14,6 +14,12 @@ function serverOptions(context) {
     const cli = configured || local.cli;
     if (cli && !path.isAbsolute(cli)) throw new Error("moi.server.path must be absolute");
     const env = { ...process.env };
+    const folders = vscode.workspace.workspaceFolders;
+    if (folders?.length === 1 && folders[0].uri.scheme === "file") {
+        env.MOI_EDITOR_PROJECT = folders[0].uri.fsPath;
+    } else {
+        delete env.MOI_EDITOR_PROJECT;
+    }
     if (!configured && local.sdk) env.MOI_SDK = local.sdk;
     if (process.platform === "win32") {
         if (cli && /\.ps1$/i.test(cli)) {

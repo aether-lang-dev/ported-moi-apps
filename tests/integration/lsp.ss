@@ -60,6 +60,7 @@
   (ask "completion" key (lambda (r) (has (at (item r label) "documentation" "value") part))))
 (send "initialize" (obj (cons "capabilities" empty))
   (lambda (r)
+    (expect (at r "serverInfo" "version") => (sdk-version root))
     (expect (at r "capabilities" "definitionProvider") => #t)
     (expect (at r "capabilities" "codeActionProvider" "codeActionKinds" 0) => "refactor.rewrite")
     (expect (at r "capabilities" "executeCommandProvider" "commands") => '#("moi.replaceLive" "moi.undoLive" "moi.history" "moi.motion"))))
@@ -287,6 +288,10 @@
                      (ensure (not (ref r "error")) "Server error ~s" r)
                      ((caddr check) (ref r "result"))))))) (reverse checks))
     (ensure (eof-object? (get-u8 p)) "Unexpected trailing output"))))
+(put "Editor project/.moi-version" "invalid")
+(putenv "MOI_EDITOR_PROJECT" (tmp "Editor project"))
+(bad "SemVer SDK version" "lsp")
+(put "Editor project/.moi-version" (sdk-version root))
 (if windows?
     (let ([launcher (replace (path root "moi.cmd") "/" "\\")])
       (with-env "MOI_LAUNCHER" (cat "\"" launcher "\"")

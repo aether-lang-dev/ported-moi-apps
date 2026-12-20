@@ -4,7 +4,7 @@
   "icon": "moi.png",
   "description": "moi syntax, package-defined forms, navigation and diagnostics for applications and Scheme libraries.",
   "publisher": "Borderliner",
-  "version": "0.44.0",
+  "version": "0.45.0",
   "license": "MIT",
   "repository": {
     "type": "git",

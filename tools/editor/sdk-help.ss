@@ -3,8 +3,8 @@
     "A string, or #f for a base build." "(@)")
    (app-version (()) "Read the project version after flavor selection. Independent of Android versionCode."
     "A SemVer string or #f without an explicit project version." "(@)")
-   (sdk-version (()) "Read the version of moi used to compile this application, including an SDK pin."
-    "The SDK version string or #f outside a CLI build." "(@)")
+   (sdk-version (()) "Read the exact moi SDK selected at build time. An installed launcher honors .moi-version independently of the app version."
+    "A SemVer string including any prerelease and build metadata, or #f outside a CLI build." "(@)")
    (setting (("name")) "Look up a public client setting by string name. Values ship with the application."
     "The configured string or #f if absent." "(@ \"channel\")")))
 

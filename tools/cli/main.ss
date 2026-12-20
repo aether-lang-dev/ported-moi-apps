@@ -6,6 +6,7 @@
   (let ([src (and input (absolute input))])
     (pin! (case action
             [(docs search info) cwd]
+            [(lsp) (absolute (env "MOI_EDITOR_PROJECT" cwd))]
             [(add update remove) (absolute (option 'project cwd))]
             [(fmt lint) (or src cwd)]
             [(check test package build run dev profile migrate deps publish) src]
@@ -22,7 +23,9 @@
       [(new) (new-project src)]
       [(migrate) (migrate src)]
       [(fmt lint lsp)
-       (when (eq? action 'lsp) (putenv "MOI_SESSION_PREFIX" mailbox-prefix))
+       (when (eq? action 'lsp)
+         (putenv "MOI_SESSION_PREFIX" mailbox-prefix)
+         (putenv "MOI_EDITOR_SDK_VERSION" (sdk-version root)))
        (exit (apply status scheme "--libdirs" "scheme" "--script" "tools/editor.ss" (symbol->string action)
                     (if (eq? action 'lsp) '() (list (or src cwd) (if (option 'check) "check" "write")))))]
       [(info search) (show-registry)]

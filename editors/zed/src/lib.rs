@@ -20,6 +20,8 @@ impl zed::Extension for Moi {
                 env: None,
             });
         let mut env: zed::EnvVars = custom.env.unwrap_or_default().into_iter().collect();
+        env.retain(|(key, _)| key != "MOI_EDITOR_PROJECT");
+        env.push(("MOI_EDITOR_PROJECT".into(), tree.root_path()));
         let windows = zed::current_platform().0 == zed::Os::Windows;
         let cli = if let Some(path) = custom.path {
             path

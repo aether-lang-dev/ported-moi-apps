@@ -111,6 +111,14 @@
 (restore)
 (define saved (bytes file))
 (use rc)
+;; The two editors pass the project directory without changing the launcher
+;; command. Verify a real initialize reply across the extra launcher process.
+(with-env "MOI_EDITOR_PROJECT" app (lambda ()
+  (define payload "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
+  (define output (tmp "reply"))
+  (put "request" (format "Content-Length: ~d\r\n\r\n~a" (len payload) payload))
+  (expect (execute (command patch-release "lsp") output (tmp "request") #f) => 0)
+  (expect (at (json:parse (cadr (split (text output) "\r\n\r\n"))) "result" "serverInfo" "version") => rc)))
 (unchanged file (lambda ()
   (apply reject "story@0.1.0" (command patch-release "deps" app "--offline"))))
 (rollback "No compatible release" "update")

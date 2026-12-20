@@ -8,7 +8,8 @@
             "hoverProvider" #t "definitionProvider" #t "referencesProvider" #t
             "signatureHelpProvider" (obj "triggerCharacters" '#(" " "("))
             "documentFormattingProvider" #t)
-       "serverInfo" (obj "name" "moi")))
+       "serverInfo" (obj "name" "moi" "version" (or (getenv "MOI_EDITOR_SDK_VERSION")
+                                                  (call-with-input-file "VERSION" get-line)))))
 
 (define (serve input output)
   (define shutdown? #f)
