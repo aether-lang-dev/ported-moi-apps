@@ -13,7 +13,7 @@ Follow the [starter view](../tools/starter/main.moi) and [model](../tools/starte
 3. The [Scheme loop](../scheme/moi/private/loop.sls) calls the update function on the application thread. The reducer returns a count one higher. The same reducer runs in a [headless test](../tools/starter/tests/model.moi).
 4. The view describes the new screen. The runtime reconciles keyed nodes, resolves layout and paints through [SDL3](../native/rendering/). A stable key lets a row retain its identity when its position changes.
 
-`moi/ui` supplies named properties such as `(on-click …)`. `moi/view` owns the tree operations, runners and lower-level constructors. `moi/controls` builds additional controls on that foundation. They share keys, input routing and semantics. A [custom painter](canvas.md) can draw inside a node while the view still supplies its accessible name and action.
+`moi/ui` expands [named properties](views.md) directly into tree constructors, controls and modifiers. The expander and both editor clients use the same [property definitions](../scheme/moi/private/ui-properties.sls) through the SDK. No property dictionary is built at runtime. `moi/view` owns the tree operations, runners and lower-level constructors. `moi/controls` builds additional controls on that foundation. They share keys, input routing and semantics. A [custom painter](canvas.md) can draw inside a node while the view still supplies its accessible name and action.
 
 ## Choosing where state lives
 

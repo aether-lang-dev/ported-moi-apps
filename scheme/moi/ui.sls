@@ -1,21 +1,46 @@
 (library (moi ui)
-  (export card row column each component text spacer checkbox button icon-button field)
-  (import (chezscheme) (moi private instrument) (prefix (moi view tree) u:))
+  (export card inset row column stack each component scroll-view lazy-column canvas
+          text spacer checkbox button text-button icon-button field text-area
+          switch radio slider progress-bar choice search-field dropdown
+          date-picker time-picker dialog bottom-sheet drawer)
+  (import (chezscheme) (moi private instrument) (prefix (moi view tree) u:)
+          (prefix (moi controls) controls:) (for (moi private ui-properties) expand))
 
   ;; Keep property names contextual. Only the values enter the user's
   ;; expression environment. No dictionary or property parser at run time.
-  (meta define (properties who form allowed items)
+  (meta define (properties who form items)
+    (define required (ui-required who))
+    (define optional (ui-optional who))
     (let loop ([items items] [seen '()])
-      (if (null? items) seen
+      (if (null? items)
+          (begin
+            (for-each (lambda (key)
+              (unless (assq key seen)
+                (syntax-violation who (format "missing required property ~a" key) form))) required)
+            seen)
           (syntax-case (car items) ()
-            [(name value)
+            [(name value ...)
              (identifier? #'name)
-             (let ([key (syntax->datum #'name)])
-               (unless (memq key allowed)
+             (let* ([key (syntax->datum #'name)] [args (syntax->list #'(value ...))]
+                    [arity (ui-arities key)]
+                    [conflict (ui-conflicts key)])
+               (unless (or (memq key required) (memq key optional))
                  (syntax-violation who "unsupported property" form #'name))
                (when (assq key seen)
                  (syntax-violation who "duplicate property" form #'name))
-               (loop (cdr items) (cons (cons key #'value) seen)))]
+               (for-each (lambda (other)
+                 (when (assq other seen)
+                   (syntax-violation who (format "~a conflicts with ~a" key other) form #'name))) conflict)
+               (unless (memv (length args) arity)
+                 (syntax-violation who
+                   (case key
+                     [(at) "expected (at x y width height)"]
+                     [(size) "expected (size width height)"]
+                     [(offset) "expected (offset x y)"]
+                     [(scroll-to scroll-by) "expected (scroll-to offset revision) or (scroll-by delta revision)"]
+                     [(content-padding) "expected (content-padding all) or (content-padding start top end bottom)"]
+                     [else "expected (property value)"]) form (car items)))
+               (loop (cdr items) (cons (cons key args) seen)))]
             [_ (syntax-violation who "expected (property value)" form (car items))]))))
   (meta define (args who form)
     (syntax-case form ()
@@ -26,11 +51,11 @@
       [(tag . _) (eq? 'options (syntax->datum #'tag))]
       [_ #f]))
   (meta define (split who form items)
-    (case who
-      [(card text button icon-button field component)
+    (case (ui-shape who)
+      [(single)
        (when (null? items) (syntax-violation who "missing view argument" form))
        (values (list (car items)) (cdr items))]
-      [(row column)
+      [(group)
        (if (and (pair? items) (options? (car items)))
            (values (cdr items) (args who (car items)))
            (values items '()))]
@@ -48,7 +73,9 @@
   ;; the very same symbol, regardless of compilation order or process.
   (meta define defaults
     (map (lambda (tag) (cons tag (make-vector 256 #f)))
-         '(card row column checkbox text spacer button icon-button field)))
+         '(card inset row column stack scroll-view lazy-column text checkbox icon-button field
+           text-area button text-button switch radio slider progress-bar choice canvas
+           search-field dropdown date-picker time-picker dialog bottom-sheet drawer spacer)))
   (meta define (automatic tag index)
     (let* ([entry (assq tag defaults)] [offset (if index (+ index 1) 0)])
       (if (and entry (< offset (vector-length (cdr entry))))
@@ -111,22 +138,42 @@
     (syntax-case v (quote)
       [(quote token) (eq? 'spring (syntax->datum #'token)) #''bounce]
       [_ #`(curve #,v)]))
+  (meta define modifiers
+    (list
+      (cons 'type-style #'u:type-style)
+      (cons 'corner-radius #'u:corner-radius)
+      (cons 'selected #'u:selected)
+      (cons 'disabled #'u:disabled)
+      (cons 'inert #'u:inert)
+      (cons 'input-mode #'u:input-mode)
+      (cons 'validation-error #'u:validation-error)
+      (cons 'on-submit #'u:on-submit)
+      (cons 'on-preview #'u:slider-preview)
+      (cons 'scroll-indicators #'u:scroll-indicators)
+      (cons 'content-padding #'u:content-padding)
+      (cons 'scroll-to #'u:scroll-to)
+      (cons 'scroll-by #'u:scroll-by)
+      (cons 'accessible-name #'u:accessible-name)
+      (cons 'tooltip #'u:tooltip)
+      (cons 'direction #'u:direction)
+      (cons 'theme #'u:themed)
+      (cons 'paint #'u:paint)
+      (cons 'gestures #'u:gestures)
+      (cons 'on-back #'u:on-back)
+      (cons 'on-wheel #'u:on-wheel)
+      (cons 'autofocus #'u:autofocus)
+      (cons 'clip-children #'u:clip-children)
+      (cons 'size #'u:size)
+      (cons 'at #'u:at)
+      (cons 'offset #'u:offset)
+      (cons 'shared #'u:shared)
+      (cons 'animate #'u:transition)))
+
   (meta define (build who form lookup allocate child)
-    (define allowed
-      (case who
-        [(card) '(padding corner-radius finish)]
-        [(row column) '(gap align)]
-        [(text) '(font-size font-weight color)]
-        [(checkbox) '(name checked on-change disabled corner-radius)]
-        [(button) '(on-click selected disabled corner-radius)]
-        [(icon-button) '(name on-click selected disabled corner-radius)]
-        [(field) '(value on-change leading trailing disabled corner-radius)]
-        [(component) '(disabled selected corner-radius)]
-        [else '()]))
     (let-values ([(pos named) (split who form (args who form))])
-      (define props (properties who form (append '(key animate) allowed) named))
+      (define props (properties who form named))
       (define (get k . default)
-        (cond [(assq k props) => cdr]
+        (cond [(assq k props) => cadr]
               [(pair? default) (car default)]
               [else (syntax-violation who (format "missing required property ~a" k) form)]))
       (define key (if (or (eq? who 'component) (assq 'key props))
@@ -134,11 +181,19 @@
       (define base
         (case who
           [(card) #`(u:surface #,key #,(get 'finish #''solid) #,(get 'padding #''lg) #,(car pos))]
-          [(row column)
-           (children (if (eq? who 'row) #'u:row #'u:column)
-                     key (get 'gap #''sm) (get 'align #''center) pos lookup build)]
+          [(inset) #`(u:inset #,key #,(get 'padding) #,(car pos))]
+          [(row column stack)
+           (if (eq? who 'stack)
+               (children #'u:stack key (get 'horizontal #''center) (get 'vertical #''center) pos lookup build)
+               (children (if (eq? who 'row) #'u:row #'u:column)
+                         key (get 'gap #''sm) (get 'align #''center) pos lookup build))]
+          [(scroll-view) #`(u:scroll-view #,key #,(get 'axis #''vertical) #,(car pos))]
+          [(lazy-column)
+           #`(u:lazy-column #,key #,(car pos) #,(get 'item-key) #,(get 'render) #,(get 'row-height #'56))]
           [(checkbox)
-           #`(u:checkmark #,key #,(get 'name #'"Complete task") #,(get 'checked) #,(get 'on-change))]
+           (if (assq 'label props)
+               #`(u:checkbox #,key #,(get 'label) #,(get 'checked) #,(get 'on-change))
+               #`(u:checkmark #,key #,(get 'name #'"Complete task") #,(get 'checked) #,(get 'on-change)))]
           [(text)
            (let ([label #`(u:label #,key #,(car pos))])
              (if (exists (lambda (k) (assq k props)) '(font-size font-weight color))
@@ -146,36 +201,81 @@
                                  #,(get 'color #'#f) #,label)
                  label))]
           [(spacer) #`(u:spacer #,key)]
+          [(canvas) #`(u:canvas #,key #,(car pos))]
           [(icon-button) #`(u:icon-button #,key #,(car pos) #,(get 'name #'#f) #,(get 'on-click))]
-          [(button) #`(u:button #,key #,(car pos) #,(get 'on-click))]
-          [(field)
-           (let ([input #`(u:field #,key #,(car pos) #,(get 'value) #,(get 'on-change))])
+          [(button text-button)
+           #`(#,(if (eq? who 'button) #'u:button #'u:text-button) #,key #,(car pos) #,(get 'on-click))]
+          [(switch) #`(u:switch #,key #,(car pos) #,(get 'checked) #,(get 'on-change))]
+          [(radio) #`(u:radio #,key #,(car pos) #,(get 'checked) #,(get 'on-change) #,(get 'group #'#f))]
+          [(choice) #`(u:choice #,key #,(car pos) #,(get 'value) #,(get 'expanded) #,(get 'on-click))]
+          [(slider)
+           #`(u:slider #,key #,(car pos) #,(get 'value) #,(get 'min) #,(get 'max) #,(get 'step) #,(get 'on-change))]
+          [(progress-bar) #`(u:progress-bar #,key #,(car pos) #,(get 'value))]
+          [(search-field) #`(controls:search-field #,key #,(car pos) #,(get 'value) #,(get 'on-change))]
+          [(dropdown)
+           #`(controls:dropdown #,key #,(car pos) #,(get 'items) #,(get 'value)
+                               #,(get 'expanded) #,(get 'on-toggle) #,(get 'on-change))]
+          [(date-picker)
+           #`(controls:date-picker #,key #,(car pos) #,(get 'value) #,(get 'on-change) #,(get 'week-start #'0))]
+          [(time-picker) #`(controls:time-picker #,key #,(car pos) #,(get 'value) #,(get 'on-change))]
+          [(field text-area)
+           (let ([input #`(#,(if (eq? who 'field) #'u:field #'u:text-area)
+                           #,key #,(car pos) #,(get 'value) #,(get 'on-change))])
              (if (or (assq 'leading props) (assq 'trailing props))
                  #`(u:field-content #,(get 'leading #'#f) #,(get 'trailing #'#f) #,input)
                  input))]
+          [(dialog bottom-sheet drawer)
+           (let ([outside (get 'dismiss-on-outside #'#t)])
+             (if (eq? who 'drawer)
+                 #`(controls:drawer #,key #,(car pos) #,(get 'content) #,(get 'on-dismiss) #,(get 'side) #,outside)
+                 #`(#,(if (eq? who 'dialog) #'controls:dialog #'controls:bottom-sheet)
+                   #,key #,(car pos) #,(get 'content) #,(get 'on-dismiss) #,outside)))]
           [(component) (if (assq 'key props) #`(u:keyed #,key #,(car pos)) (child (car pos)))]))
-      (define (wrap tag op child)
-        (if (assq tag props) #`(#,op #,(get tag) #,child) child))
-      (let ([el (wrap 'disabled #'u:disabled
-                  (wrap 'selected #'u:selected
-                    (wrap 'corner-radius #'u:corner-radius base)))])
-        (mark-control form
-          (if (assq 'animate props)
-              #`(u:transition #,(motion-value (get 'animate)) #,el)
-              el)))))
+      ;; Use a canonical order independent of the order of properties in source.
+      ;; No run-time option map, rest list or traversal is needed.
+      (define (flag op value el)
+        (case (syntax->datum value)
+          [(#t) #`(#,op #,el)] [(#f) el]
+          [else #`(let ([element #,el]) (if #,value (#,op element) element))]))
+      (define (modify el spec)
+        (let* ([tag (car spec)] [op (cdr spec)] [args (assq tag props)])
+          (cond [(not args) el]
+                [(memq tag '(autofocus clip-children)) (flag op (cadr args) el)]
+                [(eq? tag 'animate) #`(u:transition #,(motion-value (cadr args)) #,el)]
+                [else #`(#,op #,@(cdr args) #,el)])))
+      (mark-control form (if (null? props) base (fold-left modify base modifiers)))))
 
   (meta define (transform tag)
     (lambda (form)
       (lambda (lookup)
         (build tag form lookup (lambda (kind) (automatic kind #f)) values))))
   (define-syntax card (transform 'card))
+  (define-syntax inset (transform 'inset))
   (define-syntax row (transform 'row))
   (define-syntax column (transform 'column))
+  (define-syntax stack (transform 'stack))
+  (define-syntax scroll-view (transform 'scroll-view))
+  (define-syntax lazy-column (transform 'lazy-column))
   (define-syntax text (transform 'text))
   (define-syntax checkbox (transform 'checkbox))
   (define-syntax icon-button (transform 'icon-button))
+  (define-syntax search-field (transform 'search-field))
+  (define-syntax dropdown (transform 'dropdown))
+  (define-syntax date-picker (transform 'date-picker))
+  (define-syntax time-picker (transform 'time-picker))
   (define-syntax field (transform 'field))
+  (define-syntax text-area (transform 'text-area))
   (define-syntax button (transform 'button))
+  (define-syntax text-button (transform 'text-button))
+  (define-syntax switch (transform 'switch))
+  (define-syntax radio (transform 'radio))
+  (define-syntax slider (transform 'slider))
+  (define-syntax progress-bar (transform 'progress-bar))
+  (define-syntax choice (transform 'choice))
+  (define-syntax canvas (transform 'canvas))
+  (define-syntax dialog (transform 'dialog))
+  (define-syntax bottom-sheet (transform 'bottom-sheet))
+  (define-syntax drawer (transform 'drawer))
   (define-syntax spacer (transform 'spacer))
   (define-syntax component (transform 'component))
 
@@ -184,4 +284,6 @@
   (define-syntax register
     (syntax-rules ()
       [(_ id ...) (begin (define-property id u:define-component 'id) ...)]))
-  (register card row column text checkbox icon-button field button spacer component))
+  (register card inset row column stack scroll-view lazy-column canvas text spacer
+            checkbox button text-button icon-button field text-area switch radio slider
+            progress-bar choice search-field dropdown date-picker time-picker dialog bottom-sheet drawer component))

@@ -1,8 +1,10 @@
 # Views with named properties
 
-Import `moi/ui` for concise view expressions. Use `moi/view` to run the
-app and to access the [layout and runtime API](ui.md). Both libraries build the same
-elements, so a view written with one can be a child of the other.
+Start a screen with `moi/ui`. Use `moi/view` to run the app, memoize parts
+of the screen or apply a [lower-level modifier](ui.md). Both libraries build
+the same elements and send the same events. Use `moi/view/tree` for headless
+inspection and tests. For custom artwork, put a [canvas](canvas.md) in the
+layout or give a control a `paint` procedure to keep its input and semantics.
 
 For an Android SDK widget, place a sized [`view/native-view`](native-views.md) directly among these children. Put `view/native-dock` in a root stack for a measured footer. Choose a fallback when `(view/native-views?)` is false.
 
@@ -26,51 +28,107 @@ available to existing apps and pinned packages. In Scheme libraries use
   (else => count))
 
 (defview view [count]
-  (view/inset :page 16
+  (ui/inset
     (ui/column (options (gap :md))
       (ui/spacer)
       (ui/text (format "Count ~a" count) (font-size :title) (color :primary))
       (ui/button "Add one" (on-click '(add)))
-      (ui/spacer))))
+      (ui/spacer))
+    (padding 16)))
 
 (view/run 0 update view)
 ```
 
-Each property takes one expression. Spelling errors, repeated properties and
-missing required properties fail during expansion. A property name is local
-to its form, so `(key task.id)` needs no imported `key` function. A value
-expression runs once when the view is built. Keep those expressions pure.
-Buttons and checkboxes take messages. The text field takes a procedure that
-constructs a message from the proposed text.
+A property belongs to the enclosing form. You need no `key`, `on-click` or
+`size` function in scope. Each supplied expression runs once per construction.
+Keep expressions pure. The expander applies modifiers in a fixed order, so
+reordering properties never changes their precedence. It reports unsupported,
+repeated, missing or conflicting properties and checks the number of arguments.
 
 ## Choose a form
 
-| Form | Arguments and properties |
+| Layout | How to use it |
 | --- | --- |
-| `ui/card` | One child, then optional `padding` (default `:lg`), `corner-radius` and `finish` (`:solid` or `:glass`). |
-| `ui/row`, `ui/column` | Children, optionally preceded by `(options (gap :sm) (align :center))`. The example shows both defaults. Put group properties in `options` so arbitrary child expressions stay unambiguous. |
-| `ui/text` | A string, then optional `font-size`, `font-weight` and `color`. |
-| `ui/spacer` | Takes the available space alongside other flexible children. |
-| `ui/checkbox` | Requires `checked` and `on-change`. Use `name` for an accessible label. The default is “Complete task”. |
-| `ui/button` | A visible label and a required `on-click`. |
-| `ui/icon-button` | A built-in symbol or SVG asset path and a required `on-click`. Supply `name` for an asset. `:star`, `:plus` and `:close` default to “Favorite”, “Add” and “Close”. |
-| `ui/field` | An accessible label, `value` and `on-change`. |
-| `ui/component` | One existing element. Apply properties to its root, without adding an extra node. |
+| `ui/row`, `ui/column` | Put group properties before children in `(options (gap :sm) (align :center))`. These are the defaults. |
+| `ui/stack` | Layer children in paint order. `(options (horizontal :center) (vertical :center))` shows the defaults. |
+| `ui/inset`, `ui/card` | Pass one child. Insets require `padding`. Cards default to `:lg` padding and accept `finish` (`:solid` or `:glass`) and `corner-radius`. |
+| `ui/spacer` | Share available space with other flexible children. |
+| `ui/scroll-view` | One child and an optional `axis`, either `:vertical` (default) or `:horizontal`. |
+| `ui/lazy-column` | Pass items, `item-key` and `render`. Use a vector to avoid copying a list. Set `row-height` to a positive extent (default 56) or a `view/estimated-height` description. |
+| `ui/component` | Apply properties to the root of an existing element, including a `view/memo`, without adding a node. |
+| `ui/canvas` | Pass a painter receiving the tree and node. Set the bounds with `size` or `at`. |
 
-All these forms accept `key` and `animate`. Controls and `ui/component`
-accept `disabled` and `corner-radius`. Buttons and `ui/component` also take
-`selected`. For repeated icon controls, include the item title in each name
-so assistive technology can tell the actions apart.
+| Control | Values and events |
+| --- | --- |
+| `ui/text` | String with optional `font-size`, `font-weight`, `color` and `type-style`. |
+| `ui/button`, `ui/text-button` | Label and an `on-click` message. Use `selected` for the active action. |
+| `ui/icon-button` | Built-in symbol or SVG path and an `on-click` message. Give assets a `name`. Include the item title when actions repeat. |
+| `ui/checkbox` | `checked` and an `on-change` message. Use `label` for visible text or `name` for a standalone checkmark. The default name is “Complete task”. |
+| `ui/switch`, `ui/radio` | Label, `checked` and an `on-change` message. Give radio peers the same `group` for keyboard navigation. |
+| `ui/field`, `ui/text-area` | Label, string `value` and `on-change` procedure. Optional `leading` and `trailing` elements, `validation-error` and `on-submit` message. A single-line field accepts `input-mode` (`:text`, `:password`, `:email` or `:number`). |
+| `ui/search-field` | Label, `value` and an `on-change` procedure. The clear action proposes an empty string. |
+| `ui/slider` | Label, numeric `value`, `min`, `max`, positive `step` and an `on-change` procedure. Use `on-preview` for provisional values during dragging. |
+| `ui/progress-bar` | Label and a `value` between 0 and 1 inclusive. |
+| `ui/choice` | Label, current display string in `value`, `expanded` flag and `on-click` message. |
+| `ui/dropdown` | Label, `items` as key/label pairs, selected key in `value`, `expanded` flag, `on-toggle` message and an `on-change` procedure taking a key. |
+| `ui/date-picker`, `ui/time-picker` | Label, `value` and `on-change` procedure. Use `(year month day)` or minutes since midnight (0–1439). Set `week-start` from Sunday (0) to Saturday (6) for dates. |
+| `ui/dialog`, `ui/bottom-sheet`, `ui/drawer` | Base element, `content` and `on-dismiss` message. Drawers also require `side` (`:left` or `:right`). |
 
-Use theme tokens for size, color, spacing and radius. `:primary` follows the
-theme accent. Local sizes and radii can also be numbers, and colors can be
-RGB integers. Font weights are `:normal`, `:medium`, `:semibold` and `:bold`.
-See [themes](themes.md) and [native text](canvas.md).
+### From a positional field to named properties
+
+These versions of [Daybreak’s title editor](../examples/daybreak/day/editor.moi)
+send identical messages. The change procedure builds an event from the next
+string. Submit sends a fixed message.
+
+```scheme
+(view/autofocus
+  (view/on-submit '(save)
+    (view/field :title "Task name" value (state/event-fn :title))))
+
+(ui/field "Task name" (key :title) (value value)
+  (on-change (state/event-fn :title)) (on-submit '(save)) (autofocus #t))
+```
+
+### Scroll a collection and show a sheet
+
+```scheme
+(defview library [tasks editor]
+  (ui/bottom-sheet
+    (ui/lazy-column tasks
+      (item-key Task-id)
+      (render (fn [task]
+          (ui/button task.title (on-click (list 'edit task.id)))))
+      (row-height 52) (content-padding 0 0 0 12))
+    (content editor)
+    (on-dismiss '(close))))
+```
+
+Keep the overlay mounted. Pass `#f` as `content` when closed so focus can
+return to the same base control. Outside taps dismiss by default.
+`(dismiss-on-outside #f)` leaves Android Back and Escape available.
+
+Scroll indicators overlay the content and fade after scrolling or edge
+hover. `(scroll-indicators :always)` and `:never` override `:auto`. Give
+`content-padding` one inset or four in start, top, end, bottom order.
+Use either `(scroll-to offset revision)` or `(scroll-by delta revision)`.
+Change the revision to issue a fresh request.
+
+### Common properties
+
+- **Layout** uses `(size width height)` and `(offset x y)`, or `(at x y width height)` by itself. `(clip-children #t)` limits descendants to their parent.
+- **Appearance** inherits `theme` and `direction`. Use theme tokens or numbers for sizes and spacing. `:primary` follows the theme accent. Font weights are `:normal`, `:medium`, `:semibold` and `:bold`. See [themes](themes.md).
+- **Input** includes `disabled`, `inert`, `gestures` and `on-wheel`. A root can handle `on-back`. Modal hosts use `on-dismiss`. Request `autofocus` on an enabled control when it mounts. See [interaction and gestures](ui.md).
+- **Accessibility** uses `accessible-name` to override a spoken label and `tooltip` for a short hint. Preserve visible labels where possible.
+- **Motion** uses `animate` and `shared`. Keep item keys stable so changes affect the intended element.
+
+See [settings](../examples/themes.moi), [Folio’s search and dialogs](../examples/folio/folio/view.moi)
+and [Sona’s library](../examples/sona/sona/collection.moi). Sona keeps its custom
+row painting and Daybreak keeps its illustrated header. A diagram can use
+`ui/canvas` alongside regular controls without giving up its drawing code.
 
 ## Keep identity stable
 
-In moi 0.67 and later, omit keys for static children of `ui/row` and
-`ui/column`. The compiler counts unkeyed occurrences of each constructor
+Omit keys for static children of `ui/row`, `ui/column` and `ui/stack`. The compiler counts unkeyed occurrences of each constructor
 within that parent. Renamed imports work too. Each key becomes a private
 symbol constant. No ID generator runs while drawing a frame.
 
@@ -102,12 +160,12 @@ among siblings are errors, including collisions between a list and a static chil
         (animate (and move? :spring))))))
 ```
 
-`ui/each` in a row or column splices a list of children. It requires a key
+`ui/each` in a row, column or stack splices a list of children. It requires a key
 expression and assigns that key to the root returned for each item. Use a
 persistent item ID. A list index changes meaning when an item moves.
 
 A `defview` whose body is one unkeyed `ui/` constructor can also repeat
-directly in a row or column. Its name identifies the kind of child.
+directly in a row, column or stack. Its name identifies the kind of child.
 `ui/component` forwards the child's identity unless you override it.
 Helpers that return an arbitrary element, memoized views and positional
 `view/` constructors keep their own keys. If two such results share a
@@ -134,6 +192,6 @@ starts from the current position. Reduced motion settles immediately.
 Named properties keep the title next to its style and give the omitted
 color a default. Explicit constructors expose every argument for code that
 builds elements programmatically. The [expansion test](../tests/views.ss)
-uses fixed inputs for an entire card, expands both forms in one Chez
+uses fixed inputs for a task card and a settings screen, expands both forms in one Chez
 environment and compares the results with `equal?`. Both produce the same
 calls, including the spring token, with no runtime property parser.

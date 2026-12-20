@@ -93,6 +93,8 @@ async function run() {
            ["v/required", "entity.name.function.call", "function"]]);
     check("(defn read [{Task [title as label]} count] label)",
           [["label", "variable.parameter", "variable"], args[0]], "read");
+    check('(ui/stack (options (horizontal :start)) (ui/lazy-column items (item-key Task-id) (render row)))',
+          ["ui/stack", "options", "horizontal", "ui/lazy-column", "item-key", "render"].map(s => [s, "entity.name.function.call", "function"]));
     check('(ui/row (ui/spacer) (ui/text "A") (ui/text "B") (ui/spacer))',
           ["ui/row", "ui/spacer", "ui/text"].map(s => [s, "entity.name.function.call", "function"]));
     check("(defstruct State [count 0])", [["State", "entity.name.type", "type"]], "State");

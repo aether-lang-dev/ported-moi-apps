@@ -1,4 +1,4 @@
-(import (chezscheme) (only (moi test) expect) (moi private braces) (prefix (moi json) json:))
+(import (chezscheme) (only (moi test) expect) (moi private braces) (moi private ui-properties) (prefix (moi json) json:))
 (include "tools/editor/source.ss")
 (include "tools/editor/frontend.ss")
 (include "tools/editor/index.ss")
@@ -426,3 +426,12 @@
     "(import) (let-values ([(list) (values 1)]) list)"
     "(import) (fn [list] list)"))
 (display "PASS public SDK and Chez editor help, diagnostics and idempotent, datum-preserving formatting\n")
+
+;; New exports and properties must be discoverable in both clients.
+(for-each
+  (lambda (tag)
+    (unless (ui-shape tag) (error 'ui "missing shape" tag))
+    (for-each (lambda (key)
+                (unless (property-info tag key) (error 'ui "missing property help" tag key)))
+      (append (ui-optional tag) (ui-required tag))))
+  (cdr (caddr (call-with-input-file (path+ sdk-root "scheme/moi/ui.sls") read))))

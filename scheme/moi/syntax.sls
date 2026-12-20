@@ -2,7 +2,8 @@
   (export def defn fn doc bind if-let when-let -> ->> as->
           defstruct defview defevent match defsignal defcomputed defmemo)
   (import (chezscheme) (only (moi private instrument) function-source)
-          (moi private records) (only (moi private patterns) match-value match-message)
+          (moi private records) (for (only (moi private ui-properties) ui-shape) expand)
+          (only (moi private patterns) match-value match-message)
           (only (moi view tree) define-component memo)
           (only (moi reactive) signal computed))
 
@@ -62,8 +63,8 @@
                 (not (exists (lambda (id) (bound-identifier=? #'op id))
                              (syntax->list #'(input ...)))))
            (let* ([tag (lookup #'op #'define-component)]
-                  [group? (memq tag '(row column))]
-                  [positional? (memq tag '(card text button icon-button field))]
+                  [group? (eq? (ui-shape tag) 'group)]
+                  [positional? (eq? (ui-shape tag) 'single)]
                   [args (syntax->list #'(arg ...))]
                   [options (and group? (pair? args)
                              (syntax-case (car args) ()

@@ -1,4 +1,4 @@
-(import (chezscheme) (only (moi test) expect expect-raises) (prefix (moi view tree) u:) (prefix (moi ui) v/)
+(import (chezscheme) (only (moi test) test expect expect-raises) (prefix (moi reactive) r:) (prefix (moi view tree) u:) (prefix (moi ui) v/)
         (prefix (rename (only (moi ui) text) (text title)) renamed/)
         (prefix (moi layout) l:) (prefix (moi theme) t:) (prefix (moi canvas) canvas/))
 
@@ -240,3 +240,103 @@
   (show (eval deep env))
   (expect (length (u:nodes tree)) => (+ 1 (* 64 3))))
 (display "PASS independent numbering across 64 nested groups\n")
+
+(test "Named settings expand to the positional screen with canonical modifier order"
+  (expect (expand
+    '(v/stack (options (key 'frame) (horizontal 'start))
+       (v/scroll-view
+         (v/column (options (key 'content) (gap 8))
+           (v/switch "Sound" (key 'sound) (on-change '(toggle)) (checked #t))
+           (v/field "User" (on-submit '(save)) (on-change list) (key 'user)
+             (value "Reza") (input-mode 'email) (size 120 48))
+           (v/slider "Gain" (key 'gain) (min 0) (max 10) (step 1)
+             (on-change list) (on-preview list) (value 5)))
+         (content-padding 12) (key 'scroll))) env)
+    => (expand
+    '(u:stack 'frame 'start 'center
+       (u:content-padding 12
+         (u:scroll-view 'scroll 'vertical
+           (u:column 'content 8 'center
+             (u:switch 'sound "Sound" #t '(toggle))
+             (u:size 120 48 (u:on-submit '(save)
+               (u:input-mode 'email (u:field 'user "User" "Reza" list))))
+             (u:slider-preview list (u:slider 'gain "Gain" 5 0 10 1 list)))))) env)))
+
+(test "Dynamic flags, field accessories and dimensions evaluate once without capturing bindings"
+  (set! calls 0)
+  (let ([element #t] [key 'entry] [u:field #f] [value "a@b"] [size 220])
+    (show (v/stack (options (clip-children (once #f)))
+            (v/field "Name" (key key) (value (once value)) (autofocus (once element))
+              (size (once size) (once 48)) (on-change (once list))
+              (trailing (once (v/text-button "Clear" (on-click '(clear)))))
+              (input-mode 'email) (validation-error "Enter a domain"))))
+    (expect calls => 7)
+    (expect (eq? (node key) (u:focused tree)))
+    (expect (u:node-input-mode (node key)) => 'email)
+    (expect (u:node-error (node key)) => "Enter a domain")
+    (expect (= size (l:width (u:node-bounds (node key)))))))
+
+(test "Lazy rows stay bounded and stable when the viewport is scrolled"
+  (let ([rendered 0] [items (list->vector (iota 10000))])
+    (define (page)
+      (v/lazy-column items (key 'rows) (item-key values)
+        (render (lambda (item)
+                  (set! rendered (+ rendered 1))
+                  (v/text (number->string item))))
+        (row-height 48) (content-padding 0 0 0 12) (scroll-to 4800 'first)))
+    (show (page))
+    (expect (= 4800 (u:scroll-position (node 'rows))))
+    (let ([saved (id 100)])
+      (show (page))
+      (expect (= saved (id 100)))
+      (expect (< 0 rendered 80)))))
+
+(test "Modal controls preserve the base and respect dismissal options"
+  (define (panel open?)
+    (v/dialog (v/button "Open" (key 'open) (on-click '(open)))
+      (content (and open? (v/text "Dialog" (size 120 90))))
+      (on-dismiss '(dismiss)) (dismiss-on-outside #f)))
+  (show (panel #f))
+  (let ([saved (id 'open)])
+    (show (panel #t))
+    (send '(down 5 5 1))
+    (expect (not (send '(up 5 5 1.1))))
+    (expect (send '(key escape)) => '(dismiss))
+    (show (panel #f))
+    (expect (= saved (id 'open))))
+  (show (v/drawer (v/spacer) (content (v/text "Menu" (size 120 #f)))
+          (side 'right) (on-dismiss '(menu))))
+  (expect (send '(key escape)) => '(menu))
+  (show (v/bottom-sheet (v/spacer) (content (v/text "Actions" (size #f 120)))
+          (on-dismiss '(sheet))))
+  (expect (send '(key escape)) => '(sheet)))
+
+(test "Named component modifiers retain fine-grained memo invalidation"
+  (let ([a (r:signal 0)] [b (r:signal 0)] [log '()])
+    (define (cell k signal)
+      (v/component (u:memo k '()
+                     (lambda ()
+                       (set! log (cons k log))
+                       (v/text (number->string (r:get signal)))))
+        (size 120 40)))
+    (define (page) (v/column (cell 'a a) (cell 'b b)))
+    (show (page))
+    (set! log '())
+    (r:set-value! b 1)
+    (show (page))
+    (expect log => '(b))
+    (expect (u:node-name (node 'b)) => "1")))
+
+(test "Named controls use the existing pickers, field and selection widgets"
+  (show (v/column
+          (v/search-field "Find" (value "") (on-change list))
+          (v/checkbox (label "Alerts") (checked #t) (on-change '(toggle)))
+          (v/radio "Yes" (group 'answer) (checked #t) (on-change '(answer)))
+          (v/choice "Order" (value "Name") (expanded #f) (on-click '(open)))
+          (v/progress-bar "Progress" (value 0.5))
+          (v/text-area "Notes" (key 'notes) (value "Start") (on-change list))
+          (v/dropdown "Order" (items '((a . "A"))) (value 'a) (expanded #f)
+            (on-toggle '(open)) (on-change list))))
+  (expect (u:node-multiline? (node 'notes)))
+  (show (v/date-picker "Start" (value '(2024 2 29)) (week-start 1) (on-change list)))
+  (show (v/time-picker "Start" (value 605) (on-change list))))

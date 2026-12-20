@@ -59,7 +59,7 @@
     "Use `:star`, `:plus`, `:close` or an SVG asset path. Supply `(name label)` for an asset. Activation sends the given event."
     "An icon button element." "(@ :star (name \"Favorite\") (on-click '(favorite)))")
    (checkbox (("(checked flag)" "(on-change message)" "properties ..."))
-    "Show the model's boolean value. Toggling sends a message to update the model. Use `name` for the accessible label."
+    "Show the model's boolean value. Toggling sends a message to update the model. Use `name` for a checkmark or `label` for visible checkbox text."
     "A checkmark element." "(@ (name \"Done\") (checked task.done?)\n   (on-change (list 'toggle task.id)))")
    (field (("label" "(value text)" "(on-change make-message)" "properties ..."))
     "Edit a single line of text. Supply the current string and a procedure that takes the proposed string and returns an event. Store the new value in your update function or return the unchanged model to reject the edit. Add (leading element) or (trailing element) for in-field actions."
@@ -79,8 +79,80 @@
    (component (("element" "properties ..."))
     "Apply properties to the root of an existing element, keeping its children and avoiding an extra layout node."
     "The modified element." "(@ (task-card task) (key task.id) (animate :spring))")
+   (stack (("[(options ...)]" "children ..."))
+    "Layer children in paint order. Alignment defaults to :center on both axes. Static children get automatic keys by kind and occurrence."
+    "A stack element."
+    "(@ (options (horizontal :start) (vertical :end))\n  (%text \"Now playing\") (%spacer))")
+   (inset (("child" "(padding space)" "properties ..."))
+    "Reserve equal padding around one child and center it. Use logical units or a spacing token."
+    "An inset element."
+    "(@ (%text \"Settings\") (padding :lg))")
+   (scroll-view (("child" "properties ..."))
+    "Scroll and clip one child along a single axis. Indicators overlay the contents. Use a lazy column for large collections."
+    "A scrollable viewport."
+    "(@ (%column (%text \"First\") (%text \"Last\")) (scroll-indicators :auto))")
+   (lazy-column (("items" "(item-key procedure)" "(render procedure)" "properties ..."))
+    "Build only visible rows and a small buffer. Supply a stable item-key. A vector avoids copying the input list. The default row height is 56."
+    "A virtualized column."
+    "(@ tasks (item-key Task-id)\n  (render (fn [task] (%text task.title))) (row-height 52))")
+   (canvas (("painter" "properties ..."))
+    "Draw a custom region with a painter receiving the tree and node. Size the region and provide separate controls for interactive actions."
+    "A canvas element."
+    "(@ draw-chart (size 300 180))")
+   (text-button (("label" "(on-click message)" "properties ..."))
+    "Activate a text-only action with a pointer or keyboard. Supply the event to send."
+    "A text button element."
+    "(@ \"Cancel\" (on-click '(cancel)))")
+   (switch (("label" "(checked flag)" "(on-change message)" "properties ..."))
+    "Present an on/off setting. Toggle the model in response to the message."
+    "A switch element."
+    "(@ \"Sounds\" (checked enabled?) (on-change '(toggle)))")
+   (radio (("label" "(checked flag)" "(on-change message)" "properties ..."))
+    "Select one option. Give peers a common group and keep their selection in the model."
+    "A radio button element."
+    "(@ \"Name\" (group :sort) (checked by-name?) (on-change '(sort name)))")
+   (slider (("label" "(value number)" "(min low)" "(max high)" "(step amount)" "(on-change make-message)" "properties ..."))
+    "Adjust a bounded numeric value. Supply a positive step and an event constructor. Add on-preview for transient drag feedback."
+    "A slider element."
+    "(@ \"Volume\" (value gain) (min 0) (max 1) (step 0.05)\n  (on-change (fn [v] (list 'gain v))))")
+   (progress-bar (("label" "(value fraction)" "properties ..."))
+    "Display determinate progress with a finite fraction between 0 and 1."
+    "A read-only progress element."
+    "(@ \"Upload\" (value 0.6))")
+   (choice (("label" "(value text)" "(expanded flag)" "(on-click message)" "properties ..."))
+    "Display the selected string and expanded state. Handle the activation event to open your list of choices."
+    "A choice element."
+    "(@ \"Sort\" (value \"Name\") (expanded open?) (on-click '(choose)))")
+   (text-area (("label" "(value text)" "(on-change make-message)" "properties ..."))
+    "Edit multiple lines of text. The change procedure receives the proposed string and returns an event."
+    "A multiline field element."
+    "(@ \"Notes\" (value notes) (on-change (fn [s] (list 'edit s))))")
+   (dialog (("base" "(content element-or-false)" "(on-dismiss message)" "properties ..."))
+    "Show a centered dialog above the base. Pass #f as content when closed. Back and outside taps request dismissal. Keep the host mounted to restore focus."
+    "A modal host element."
+    "(@ page (content (and open? panel)) (on-dismiss '(close)))")
+   (bottom-sheet (("base" "(content element-or-false)" "(on-dismiss message)" "properties ..."))
+    "Show a bottom sheet above the base. Pass #f as content when closed. Back and outside taps request dismissal. Keep the host mounted to restore focus."
+    "A modal host element."
+    "(@ page (content (and open? panel)) (on-dismiss '(close)))")
+   (drawer (("base" "(content element-or-false)" "(on-dismiss message)" "(side edge)" "properties ..."))
+    "Show a left or right drawer above the base. Pass #f as content when closed. Back and outside taps request dismissal. Keep the host mounted to restore focus."
+    "A modal host element."
+    "(@ page (content (and open? panel)) (on-dismiss '(close)) (side :right))")
+   (search-field (("label" "(value text)" "(on-change make-message)" "properties ..."))
+    "Edit a search query. The built-in clear action proposes an empty string. Keep the event constructor pure."
+    "A field with a clear action." "(@ \"Search\" (value query) (on-change edit))")
+   (dropdown (("label" "(items pairs)" "(value key)" "(expanded flag)" "(on-toggle message)" "(on-change make-message)" "properties ..."))
+    "Show a selected value with a scrollable list of options when expanded. Each option pairs a stable key with a label."
+    "A dropdown element." "(@ \"Sort\" (items sorts) (value current) (expanded open?) (on-toggle '(toggle)) (on-change choose))")
+   (date-picker (("label" "(value date)" "(on-change make-message)" "properties ..."))
+    "Pick a civil date as (year month day). Set week-start from 0 (Sunday) to 6 (Saturday)."
+    "A calendar element." "(@ \"Due\" (value '(2026 12 20)) (on-change choose) (week-start 1))")
+   (time-picker (("label" "(value minutes)" "(on-change make-message)" "properties ..."))
+    "Choose a time as 0 through 1439 minutes since midnight. Keep timezone conversion in the model."
+    "A time picker element." "(@ \"Start\" (value 540) (on-change choose))")
    (each (("[item items]" "(key id)" "child"))
-    "Build one child per list item inside a row or column. A key is required. Use a stable, unique item ID so focus and animations follow items when reordered."
+    "Build one child per list item inside a row, column or stack. A key is required. Use a stable, unique item ID so focus and animations follow items when reordered."
     "A list of keyed children, spliced into the parent." "(@ [task tasks] (key task.id)\n  (%text task.title))")))
 
 (document! "syntax"

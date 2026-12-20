@@ -89,29 +89,53 @@
 (define view-file (path+ scheme-root "moi/ui.sls"))
 (define (view-form d)
   (and d (equal? (origin d) view-file) (decl-original d)))
-(define (view-options tag)
-  (case tag
-    [(row column) '(gap align key animate)]
-    [(card) '(padding corner-radius finish key animate)]
-    [(text) '(font-size font-weight color key animate)]
-    [(button) '(disabled selected corner-radius key animate)]
-    [(icon-button) '(name disabled selected corner-radius key animate)]
-    [(checkbox) '(name disabled corner-radius key animate)]
-    [(field) '(leading trailing disabled corner-radius key animate)]
-    [(component) '(disabled selected corner-radius key animate)]
-    [(spacer) '(key animate)]
-    [else '()]))
-(define (required-options tag)
-  (case tag
-    [(button icon-button) '(on-click)]
-    [(field) '(value on-change)]
-    [(checkbox) '(checked on-change)]
-    [(each) '(key)]
-    [else '()]))
 (define (property-info tag key)
-  (and (or (memq key (view-options tag)) (memq key (required-options tag))
-           (and (memq tag '(row column)) (eq? key 'options)))
+  (and (or (memq key (ui-optional tag)) (memq key (ui-required tag))
+           (and (eq? (ui-shape tag) 'group) (eq? key 'options)))
        (case key
+         [(size) '("width height" "Constrain both dimensions in logical units. Use #f for the natural constraint or pass a layout flex value." "(size #f 48)")]
+         [(offset) '("x y" "Move the element and its hit target relative to its layout position." "(offset 8 0)")]
+         [(at) '("x y width height" "Size and translate in one step. Mutually exclusive with size and offset." "(at 12 16 160 48)")]
+         [(theme) '("theme" "Apply a theme to this subtree. Tokens resolve against the inherited theme." "(theme theme/day)")]
+         [(direction) '("direction" "Choose :ltr, :rtl or :auto for this subtree." "(direction :rtl)")]
+         [(accessible-name) '("text" "Override the spoken name with a nonempty string without changing the displayed text." "(accessible-name \"Play audio\")")]
+         [(tooltip) '("text" "Show a nonempty hint on hover or focus and append it to the accessible name." "(tooltip \"Ctrl+S\")")]
+         [(inert) '("flag" "Block interaction with the subtree while retaining its normal appearance." "(inert closing?)")]
+         [(clip-children) '("flag" "Clip descendants to the bounds of this element when true." "(clip-children #t)")]
+         [(gestures) '("handler" "Receive gesture events and return an application message or #f to ignore one." "(gestures handle-drag)")]
+         [(on-wheel) '("handler" "Handle wheel deltas with the same callback as view/on-wheel." "(on-wheel zoom)")]
+         [(on-back) '("message" "Send a message when Back is requested on this root." "(on-back '(close))")]
+         [(paint) '("painter" "Replace the default painting of this element. Keep its input, focus and accessibility behavior." "(paint draw-row)")]
+         [(shared) '("id" "Use a shared motion identifier across a transition." "(shared item.id)")]
+         [(autofocus) '("flag" "Request focus on mount. A surviving keyed node keeps its current focus." "(autofocus #t)")]
+         [(horizontal) '("alignment" "Align children horizontally in the stack. Defaults to :center." "(horizontal :start)")]
+         [(vertical) '("alignment" "Align children vertically in the stack. Defaults to :center." "(vertical :end)")]
+         [(axis) '("direction" "Scroll along :vertical (default) or :horizontal." "(axis :horizontal)")]
+         [(content-padding) '("all | start top end bottom" "Scroll one or four nonnegative insets with the content. Start and end follow text direction." "(content-padding 0 0 0 24)")]
+         [(scroll-indicators) '("mode" "Use :auto, :always or :never. The thumb overlays content without reserving space." "(scroll-indicators :auto)")]
+         [(scroll-to) '("offset revision" "Set the absolute scroll position on mount or revision change. Do not combine with scroll-by." "(scroll-to 0 query)")]
+         [(scroll-by) '("delta revision" "Move by a relative amount on mount or revision change. Do not combine with scroll-to." "(scroll-by 60 request-id)")]
+         [(item-key) '("procedure" "Return a stable unique ID for each item. Use its identity across reorders, independent of position." "(item-key Task-id)")]
+         [(render) '("procedure" "Build one row for an item as it enters the visible buffer. Measured rows may accept available width too." "(render (fn [item] (ui/text item.title)))")]
+         [(row-height) '("extent" "Use a positive fixed extent (default 56) or view/estimated-height for measured rows." "(row-height 52)")]
+         [(label) '("text" "Show a checkbox with visible text. Omit name when using label." "(label \"Use sound\")")]
+         [(type-style) '("token" "Choose a theme type style for the element." "(type-style :title)")]
+         [(group) '("id" "Group related radio buttons for keyboard navigation." "(group :sort)")]
+         [(min) '("low" "Set the finite lower bound of the slider, below max." "(min 0)")]
+         [(max) '("high" "Set the finite upper bound of the slider, above min." "(max 100)")]
+         [(step) '("amount" "Use a positive increment for slider adjustments." "(step 1)")]
+         [(on-preview) '("make-message" "Build a preview message during a drag. Commit the final value through on-change." "(on-preview (fn [v] (list 'preview v)))")]
+         [(items) '("pairs" "Provide a list of unique keys paired with nonempty labels." "(items '((name . \"Name\") (size . \"Size\")))")]
+         [(week-start) '("day" "Choose the first weekday, from Sunday (0) through Saturday (6)." "(week-start 1)")]
+         [(on-toggle) '("message" "Send this event when the choice trigger is activated." "(on-toggle '(toggle))")]
+         [(expanded) '("flag" "Indicate whether the choices are open. The model controls visibility." "(expanded open?)")]
+         [(input-mode) '("mode" "Choose :text, :password, :number or :email for a single-line field." "(input-mode :email)")]
+         [(validation-error) '("text-or-false" "Expose a nonempty validation message or pass #f to clear it." "(validation-error error-message)")]
+         [(on-submit) '("message" "Send this event when the field is submitted." "(on-submit '(save))")]
+         [(content) '("element-or-false" "Pass the modal content while open and #f when closed. Keep the host mounted to restore focus." "(content (and open? panel))")]
+         [(on-dismiss) '("message" "Send this message on Back or an allowed outside tap. Clear the model’s open flag to dismiss." "(on-dismiss '(close))")]
+         [(dismiss-on-outside) '("flag" "Outside taps request dismissal by default. Pass #f to keep the overlay open. Back still works." "(dismiss-on-outside #f)")]
+         [(side) '("edge" "Open the drawer at :left or :right." "(side :right)")]
          [(key) '("id" "Override automatic identity with a stable symbol, string or exact integer unique among siblings. Required for each item in `ui/each`. Use a persistent ID for reorderable controls and named test targets." "(key task.id)")]
          [(animate) '("curve" "Animate layout changes with a motion token, curve or #f." "(animate :spring)")]
          [(font-size) '("size" "Set a numeric size from 1 to 1024 or a theme type token." "(font-size :title)")]
@@ -126,35 +150,62 @@
          [(checked) '("flag" "Supply the current boolean state from the model." "(checked task.completed?)")]
          [(on-click) '("message" "Send this event on activation. Pass a message such as a quoted list." "(on-click '(save))")]
          [(on-change)
-          (if (eq? tag 'field)
-              '("make-message" "Build an event from the proposed text. Return it to the update loop." "(on-change (fn [s] (list 'rename s)))")
-              '("message" "Send this event when the checkbox is toggled. Update the boolean in the model." "(on-change '(toggle))"))]
-         [(value) '("text" "Supply the field's current string from the model." "(value task.title)")]
-         [(padding) '("space" "Set inner spacing in logical units or use a theme token. Defaults to :lg." "(padding 16)")]
+          (case tag
+            [(date-picker) '("make-message" "Build an event from a civil date list (year month day)." "(on-change pick-date)")]
+            [(time-picker) '("make-message" "Build an event from minutes since midnight." "(on-change pick-time)")]
+            [(dropdown) '("make-message" "Build an event from the selected option key." "(on-change select-item)")]
+            [(field text-area search-field) '("make-message" "Build an event from the proposed text. Return it to the update loop." "(on-change (fn [s] (list 'rename s)))")]
+            [(slider) '("make-message" "Build an event from the proposed numeric value. With on-preview, commit once at release." "(on-change (fn [n] (list 'gain n)))")]
+            [else '("message" "Send this event when the control is toggled. Update the boolean in the model." "(on-change '(toggle))")])]
+         [(value)
+          (case tag
+            [(slider) '("number" "Current numeric value within the slider bounds." "(value gain)")]
+            [(progress-bar) '("fraction" "Current progress between 0 and 1." "(value 0.6)")]
+            [(date-picker) '("date" "Supply a valid civil date." "(value '(2026 12 20))")]
+            [(time-picker) '("minutes" "Supply 0 through 1439 minutes since midnight." "(value 540)")]
+            [(dropdown) '("key" "Select an existing option by its key." "(value :size)")]
+            [(choice) '("text" "Display this string as the current selection." "(value \"Name\")")]
+            [else '("text" "Supply the field's current string from the model." "(value task.title)")])]
+         [(padding) '("space" "Set inner spacing in logical units or use a theme token. Cards default to :lg." "(padding 16)")]
          [(finish) '("style" "Choose :solid (default) or :glass." "(finish :glass)")]
          [(options) '("properties ..." "Place group properties before the children." "(options (gap :md) (align :start))")]
          [(gap) '("space" "Set spacing between children in logical units or use a token. Defaults to :sm." "(gap 12)")]
          [(align) '("alignment" "Align children across the layout axis. Use :start, :center or :end." "(align :center)")]
          [else #f])))
 
-;; Property names have meaning only in their enclosing view, including
-;; (options ...) in a row or column. Never register them as global bindings.
-(define (property-at b forms)
-  (let* ([token (nth forms 0)] [form (nth forms 1)] [key (head form)] [parent (nth forms 2)]
+;; Identify a property by its lexical owner, never by its spelling alone.
+;; The same path handles partially typed names and aliases for editor requests.
+(define (property-context b forms)
+  (let* ([token (nth forms 0)] [form (nth forms 1)] [parent (nth forms 2)]
          [group? (eq? (head parent) 'options)]
          [owner (if group? (nth forms 3) parent)]
          [op (nth (children owner) 0)]
          [tag (and (eq? token (nth (children form) 0)) (id op)
                    (view-form (lookup (at-bindings b (start op)) (id op))))])
     (and tag
-         (case tag
-           [(row column)
-            (if group? (and (not (eq? key 'options)) (eq? parent (nth (children owner) 1)))
-                (and (eq? key 'options) (eq? form (nth (children owner) 1))))]
-           [(each) (and (not group?) (eq? form (nth (children owner) 2)))]
-           [(checkbox spacer) (not group?)]
-           [else (and (not group?) (not (eq? form (nth (children owner) 1))))])
-         (property-info tag key))))
+         (case (ui-shape tag)
+           [(group)
+            (and (eq? (if group? parent form) (nth (children owner) 1))
+                 (if group? (cons tag (cdr (children parent))) (list tag 'options)))]
+           [(splice) (and (not group?) (eq? form (nth (children owner) 2)) (list tag))]
+           [(empty) (and (not group?) (cons tag (cdr (children owner))))]
+           [(single) (and (not group?) (not (eq? form (nth (children owner) 1)))
+                          (cons tag (cddr (children owner))))]
+           [else #f]))))
+(define (property-at b forms)
+  (let* ([ctx (property-context b forms)] [key (head (nth forms 1))])
+    (and ctx (eq? (equal? (cdr ctx) '(options)) (eq? key 'options))
+         (property-info (car ctx) key))))
+(define (property-completions b forms)
+  (let ([ctx (property-context b forms)])
+    (if (not ctx) '()
+        (let* ([tag (car ctx)] [options? (equal? (cdr ctx) '(options))]
+               [keys (if options? '(options) (append (ui-required tag) (ui-optional tag)))]
+               [used (if options? '() (map head (remq (nth forms 1) (cdr ctx))))])
+          (filter-map (lambda (k)
+            (and (not (memq k used))
+                 (not (exists (lambda (x) (memq x used)) (ui-conflicts k)))
+                 (cons (symbol->string k) (property-info tag k)))) keys)))))
 (include "tools/editor/reference.ss")
 (include "tools/editor/ui-help.ss")
 (include "tools/editor/sdk-help.ss")

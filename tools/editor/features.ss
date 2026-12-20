@@ -203,14 +203,14 @@
   (define d (help-origin binding))
   (define g (guide-for d))
   (define tag (view-form d))
-  (define options (view-options tag))
+  (define options (ui-optional tag))
   (cond
     [(and (not (eq? d binding)) (not (equal? "" (docstring binding)))) (docstring binding)]
     [(not g) (docstring d)]
     [else
       (string-append (guide-summary g)
         (if (null? options) ""
-            (string-append "\n\n**Optional" (if (memq tag '(row column)) " in `options`" " properties") "**  "
+            (string-append "\n\n**Optional" (if (eq? (ui-shape tag) 'group) " in `options`" " properties") "**  "
               (join (map (lambda (key) (format "`~a`" key)) options) ", ")))
         (case (decl-original d)
           [(def defn defevent defview defstruct defsignal defcomputed defmemo define-component define-model
@@ -346,8 +346,19 @@
            (hashtable-set! seen name #t)
            (obj "label" name "kind" kind "detail" info "documentation" doc
                 "textEdit" (obj "range" range "newText" name)))))
+  ;; In an empty pair the innermost form is the pair itself. Supply
+  ;; the missing head token for the same lookup as a partial property.
+  (define keys
+    (property-completions b
+      (if (and (pair? forms) (null? (raw (car forms)))) (cons #f forms) forms)))
+  (define (property-items)
+    (filter-map (lambda (p)
+      (let ([name (car p)] [info (cdr p)])
+        (and info (item name 10 (label name (list (car info))) (markdown (cadr info)))))) keys))
   (cond
     [(exists literal? forms) '#()]
+    [(and (pair? keys) (not (equal? (caar keys) "options")))
+     (list->vector (property-items))]
     [(extension-clauses b forms)
      => (lambda (clauses)
           (list->vector
@@ -366,15 +377,17 @@
        (filter-map (lambda (f) (and (id f) (item (id f) 5 (id (decl-token type)) ""))) (decl-fields type)))]
     [(pair? (cdr parts)) '#()]
     [else
+     ;; The first group child can also be a normal expression.
      (list->vector
-       (filter-map
-         (lambda (p)
-           (let ([name (car p)] [d (cdr p)])
-             (and (starts? name prefix)
-                  (item name (cond [(type? d) 22] [(pair? (parameters d)) 3] [else 6])
-                        (detail name d) (markdown (documentation name d))))))
-         (append (map (lambda (k) (cons (symbol->string k) (header-binding b form k))) headers)
-                 xs)))]))
+       (append (property-items)
+         (filter-map
+           (lambda (p)
+             (let ([name (car p)] [d (cdr p)])
+               (and (starts? name prefix)
+                    (item name (cond [(type? d) 22] [(pair? (parameters d)) 3] [else 6])
+                          (detail name d) (markdown (documentation name d))))))
+           (append (map (lambda (k) (cons (symbol->string k) (header-binding b form k))) headers)
+                   xs))))]))
 
 (define (same-decl? d other)
   (and d other (decl-source d) (decl-source other) (equal? (origin d) (origin other))

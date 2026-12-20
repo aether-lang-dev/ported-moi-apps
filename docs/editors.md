@@ -30,7 +30,9 @@ In a `defview` or `defmemo`, open **Code Actions → moi: Inspect live animation
 
 ### Explore the API
 
-Hover over `ui/row`, `ui/column` or `ui/spacer` to see how [automatic keys](views.md#keep-identity-stable) work. Hover over `key` in a `ui/each` form for item identity.
+Hover over `ui/row`, `ui/column`, `ui/stack` or `ui/spacer` to see how [automatic keys](views.md#keep-identity-stable) work. Hover over `key` in a `ui/each` form for item identity.
+
+With SDK 0.74.0, try typing `(item-k` after the collection in `(ui/lazy-column tasks …)`. Both editors suggest `item-key` and describe the stable ID it needs. In a stack, type `(horiz` inside `options`. Property suggestions follow the imported name, omit properties already supplied and exclude conflicting choices. Hover over `on-change` on a field and on a slider to see the different payloads. Repeat a property to see its diagnostic.
 
 Hover over `async/flush` for shutdown ordering, `async/watch` for polling under load and `view/field` for how to reject an edit. In [Sona](../examples/sona/sona/), hover over exported helpers or follow them to their declarations.
 
@@ -213,3 +215,7 @@ task.missing
 ```
 
 The diagnostic should underline `missing`. Change it to `title` and confirm that the diagnostic clears.
+
+In the same scratch file, import `moi/ui`. Check completion and hover on `horizontal` in
+`(ui/stack (options (horizontal :start)) (ui/text "Title"))`. Repeat the
+property, check the duplicate diagnostic, remove the duplicate and format the document.

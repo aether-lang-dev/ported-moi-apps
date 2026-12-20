@@ -141,3 +141,17 @@
 (def forwarded (screen/mount (forward (fn [s] (tree/label :custom s))) 160 60))
 (expect (tree/node-key (car (tree/nodes forwarded))) => :custom)
 (display "PASS imported, renamed, destructured and first-class static views\n")
+
+(defview layer [title]
+  (ui/stack (options (horizontal :start)) (ui/text title)))
+(defview toggle [title]
+  (ui/switch title (checked #f) (on-change '(toggle))))
+(def settings
+  (screen/mount
+    (ui/column (layer "A") (layer "B") (toggle "C") (toggle "D")
+      (ui/slider "Level" (key :level) (min 0) (max 10) (step 1) (value 5) (on-change list)))
+    400 600))
+(def settings-keys (map tree/node-key (tree/node-children (car (tree/nodes settings)))))
+(expect (not (eq? (car settings-keys) (cadr settings-keys))))
+(expect (not (eq? (caddr settings-keys) (cadddr settings-keys))))
+(expect (list-ref settings-keys 4) => :level)
