@@ -34,8 +34,6 @@
 
 (defview view [model]
   (def name model.name)
-  (defview choice [key title]
-    (ui/button title (key key) (selected (eq? key model.palette)) (on-click (list 'palette key))))
   (defview preview []
     (ui/column
       (ui/text (if (string=? name "") "Hello, moi!" (format "Hello, ~a!" name)) (type-style :title))
@@ -47,8 +45,8 @@
       (ui/column (options (gap :md) (size (layout/flex 1 0 460) #f) (animate :move))
         (ui/spacer)
         (ui/text "Theme studio" (type-style :display))
-        (ui/row (options (gap :xs))
-          (choice :night "Night") (choice :day "Day") (choice :contrast "Contrast"))
+        (ui/segmented '((night . "Night") (day . "Day") (contrast . "Contrast"))
+          (value model.palette) (on-change (state/event-fn :palette)) (size #f 64))
         (ui/card (preview) (finish :glass) (size #f (if model.large? 286 260)))
         (ui/button "Reset preview" (key :reset) (on-click '(reset)))
         (ui/spacer)))

@@ -3,7 +3,10 @@
   (open day/model)
   (open day/store)
   (open day/editor)
-  moi/test/screen)
+  moi/test/screen
+  moi/ui
+  moi/view/tree
+  moi-forms:forms)
 
 (test "Daybreak tasks, filters, recovery and scrolling"
   (def now (day-key 2024 2 29))
@@ -96,3 +99,17 @@
     (expect (not saved.relative))
     (expect (= (Task-id (list-ref (visible-tasks saved) saved.offset)) saved.highlight))
     (expect (encode base) => (encode again))))
+
+(test "The form accepts keyed errors from moi-forms without coupling validation to the UI"
+  (def issues
+    (forms/validate-fields
+      [title "Walk" (forms/required "Title required")]
+      [time "bad" (forms/satisfies parse-clock "Use 24-hour time")]))
+  (def page
+    (screen/mount
+      (ui/form
+        (ui/column (title-field "Walk") (time-field "bad") (save-action #f))
+        (errors issues) (attempt 1))
+      320 96))
+  (expect (screen/focused? page :time))
+  (expect (tree/node-error (screen/node page :time)) => "Use 24-hour time"))

@@ -24,7 +24,7 @@ On a Mac use `./moi run examples/relay --target macos`. For a phone, use `moi ru
 | --- | --- |
 | [Minimal](minimal.moi) and [Signals](signals.moi) | A counter driven by model updates and a second counter with a memoized reader |
 | [Mascot](hello.moi) and [themes](themes.moi) | Animation, touch, device feedback and replacing a theme |
-| [Form](form.moi) and [editor](editor.moi) | Focus order, validation, input methods and text selection |
+| [Form](form.moi) and [editor](editor.moi) | Form submission, first-error focus, pending state, input methods and text selection |
 | [Reading log](reading.moi) and [list](list.moi) | Controlled inputs and virtualization of 10,000 rows |
 | [Studio](studio.moi) | Responsive panes, a drawer and modal layers |
 | [Camera](camera.moi) | Permission requests, preview and capture on a supported device |

@@ -62,8 +62,8 @@
   (defview choices [locale key options selected action]
     (apply view/row key 1 'center
       (map (fn [item]
-          (view/selected (equal? item selected)
-            (view/type-style 'caption (view/button item (folder-label locale item) (action item)))))
+          (ui/chip (folder-label locale item) (key item) (type-style :caption)
+            (selected (equal? item selected)) (on-click (action item))))
         (ordered locale options))))
   (defview library-view [m visit]
     (let* ([search? (eq? 'search (navigation/name visit))]

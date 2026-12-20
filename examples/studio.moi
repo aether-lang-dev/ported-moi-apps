@@ -3,6 +3,7 @@
 (import
   (open moi/state)
   moi/view
+  moi/ui
   moi/controls
   moi/layout
   moi/theme)
@@ -60,9 +61,8 @@
 (defview room-grid [m width]
   (controls/grid 'rooms width 146 104 8
     (map (fn [room]
-        (view/size #f #f
-          (view/selected (eq? m.room (car room))
-            (view/button (car room) (cdr room) (list 'room (car room))))))
+        (ui/list-tile (cdr room) (key (car room)) (size #f #f)
+          (selected (eq? m.room (car room))) (on-click (list 'room (car room)))))
       rooms)))
 
 (defview view [m screen safe]

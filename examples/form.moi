@@ -3,29 +3,42 @@
   moi/view
   moi/ui)
 
-(defstruct Form [name ""] [excited? #f])
+(defstruct Form [name ""] [excited? #f] [attempt #f] [errors '()] [pending? #f])
 
 (defevent update [model event]
   (on (rename text)
-    => (Form-update model [name text]))
+    => (Form-update model [name text] [errors '()]))
   (on (toggle)
     => (Form-update model [excited? (not model.excited?)]))
+  ;; Enter sends the form event. Simulate a short save without blocking input.
+  (on (submit)
+    when (not model.pending?)
+    => (if (for-all char-whitespace? (string->list model.name))
+         (Form-update model [attempt (+ 1 (or model.attempt 0))]
+           [errors '((name . "Enter your name"))])
+         (state/with-effects
+           (Form-update model [pending? #t] [errors '()])
+           (state/after :save 0.6))))
+  (on (timer :save _)
+    => (Form-update model [pending? #f]))
   (on (reset)
     => (Form-new))
   (else => model))
 
 (defview view [model]
   (let ([empty? (string=? model.name "")])
-    (view/inset :page 20
+    (ui/form
       (ui/column (options (gap 10))
         (ui/spacer)
         (ui/text (format "Hello, ~a~a" (if empty? "moi" model.name)
             (if model.excited? "!" ".")))
         (ui/field "Your name" (key :name) (value model.name)
           (on-change (state/event-fn :rename)))
-        (view/checkbox :excited "Add excitement" model.excited? '(toggle))
+        (ui/checkbox (key :excited) (label "Add excitement") (checked model.excited?) (on-change '(toggle)))
         (ui/button "Reset" (disabled (and empty? (not model.excited?)))
           (on-click '(reset)))
-        (ui/spacer)))))
+        (if model.pending? (ui/status "Saving" (kind :loading)) (ui/spacer)))
+      (key :page) (content-padding 20) (on-submit '(submit))
+      (errors model.errors) (attempt model.attempt) (pending model.pending?))))
 
 (view/run (Form-new) update view)
