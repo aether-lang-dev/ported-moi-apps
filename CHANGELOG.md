@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.75.1 · Default control layout and focus
+
+- Keep badges, steppers and compound controls compact in a plain column. Segments and chips adapt to their labels. Validation messages wrap, long single-line labels use an ellipsis and the stepper keeps its value visible.
+- Fit popovers to their content and mirror disclosure arrows in right-to-left layouts. Root modal backdrops cover the window and respond to taps in the margins. Nested overlays stay local.
+- Keep Android keyboard focus feedback on the active control. Check the [control gallery and interactive form](https://github.com/moi-meta/moi/blob/v0.75.1/docs/testing.md#application-controls) without custom styling.
+
 ## 0.75.0 · Complete application controls
 
 - Build a [form](https://github.com/moi-meta/moi/blob/v0.75.0/docs/controls.md#complete-a-form) with one submit event, pending state and field errors. The first enabled invalid field scrolls into view and receives focus. Bring your own validator or use the optional moi-forms package.

@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.75.0](https://github.com/moi-meta/moi/releases/tag/v0.75.0) adds [forms and application controls](docs/controls.md#complete-a-form). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.75.1](https://github.com/moi-meta/moi/releases/tag/v0.75.1) improves [default control sizing and focus](docs/testing.md#application-controls). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -621,6 +621,11 @@ The [booking screen](tests/control-form.moi) demonstrates one way to enter, vali
 - [x] Coordinate submission, pending state and keyed messages. Reveal the first enabled invalid field once per failed attempt. Verify [moi-forms](https://github.com/moi-meta/moi-forms) in Daybreak and the standalone fixture without requiring it in core.
 - [x] Exercise keyboard, mouse and touch input at narrow and wide sizes, interrupted transitions, dismissal, disabled controls, focus restoration and overlay scrolling. Check a Windows x64 release render and Android 15 x86_64 emulator submission. Build the ARM64 release fixture.
 - [x] Exercise light, dark, high contrast and custom themes, large text, reduced motion and solid surfaces. Update the [examples](examples/README.md), [control guide](docs/controls.md) and shared VS Code and Zed language server.
+
+### 0.75.1 · Default control layout and focus
+
+- [x] Check [unstyled controls](tests/control-gallery.moi) on narrow and wide Windows layouts. Fit labels, numbers and validation messages to the available space and keep compound controls at their natural height.
+- [x] Verify the default booking form on Android with touch, the software keyboard and Tab. Keep the system focus tint off the SDL surface. Extend root modal backdrops and outside taps through safe-area margins.
 
 ### 0.76.0 · Text and internationalization
 
