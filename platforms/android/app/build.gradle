@@ -50,7 +50,7 @@ android {
         }
         minSdk plan?.minSdk ?: 26
         targetSdk metadata?.androidTargetSdk ?: 35
-        versionCode 77
+        versionCode 78
         versionName file('../../../VERSION').text.trim()
         if (metadata) {
             versionCode (metadata.versionCode ?: 1)

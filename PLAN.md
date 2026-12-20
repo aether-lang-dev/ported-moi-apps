@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.72.0](https://github.com/moi-meta/moi/releases/tag/v0.72.0) adds [exact SDK selection and package upgrade checks](docs/libraries.md#upgrade-a-pinned-project). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.73.0](https://github.com/moi-meta/moi/releases/tag/v0.73.0) standardizes native plugins on [ABI 2](docs/plugins.md#migrating-a-native-plugin). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,18 +10,18 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.73.0](#0730--unified-declarative-ui) | Unified declarative UI | Express real screens with named properties and preserve behavior. |
-| [0.74.0](#0740--complete-application-controls) | Everyday controls and forms | Complete a responsive form by touch, mouse and keyboard. |
-| [0.75.0](#0750--text-and-internationalization) | Text and internationalization | Edit mixed scripts and compose text with real input methods. |
-| [0.76.0](#0760--accessibility-and-interaction) | Accessibility and interaction | Complete core workflows with Narrator and TalkBack. |
-| [0.77.0](#0770--runtime-resilience) | Runtime resilience | Recover from interruption, failed storage and late work. |
-| [0.78.0](#0780--performance-and-build-speed) | Performance and build speed | Establish repeatable release budgets on reference hardware. |
-| [0.79.0](#0790--developer-experience-and-distribution) | Developer experience and distribution | Take a new project from installation to an independently runnable release. |
-| [0.80.0](#0800--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
+| [0.74.0](#0740--unified-declarative-ui) | Unified declarative UI | Express real screens with named properties and preserve behavior. |
+| [0.75.0](#0750--complete-application-controls) | Everyday controls and forms | Complete a responsive form by touch, mouse and keyboard. |
+| [0.76.0](#0760--text-and-internationalization) | Text and internationalization | Edit mixed scripts and compose text with real input methods. |
+| [0.77.0](#0770--accessibility-and-interaction) | Accessibility and interaction | Complete core workflows with Narrator and TalkBack. |
+| [0.78.0](#0780--runtime-resilience) | Runtime resilience | Recover from interruption, failed storage and late work. |
+| [0.79.0](#0790--performance-and-build-speed) | Performance and build speed | Establish repeatable release budgets on reference hardware. |
+| [0.80.0](#0800--developer-experience-and-distribution) | Developer experience and distribution | Take a new project from installation to an independently runnable release. |
+| [0.81.0](#0810--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
 | [Release candidates](#phase-3--release-candidates) | Production validation | Exercise clean installs, upgrades and real devices with the frozen API. |
 | [1.0.0](#100--stable-release) | Stable release | Meet the published acceptance criteria and begin the 1.x compatibility commitment. |
 
-Use the [application validation plan](#application-validation) throughout these milestones. After 0.80.0, move directly to release candidates, allowing extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
+Use the [application validation plan](#application-validation) throughout these milestones. After 0.81.0, move directly to release candidates, allowing extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
 
 ## Original prototype
 
@@ -595,9 +595,17 @@ The [0.71.0 registry](https://github.com/moi-meta/moi/blob/v0.71.0/registry/regi
 - [x] Implement [SemVer precedence and exact pins](tests/toolchain.ss), including numeric prereleases, stable ordering, metadata, malformed versions and range boundaries. Keep installers stable by default. Pass each [editor project root](docs/editors.md#use-the-project-sdk) to the same launcher.
 - [x] Generate native SDK bounds through the next major version. Verify native manifests, advertised targets, exact dependencies, shared and flavor pins, and legacy media selection. Identify incompatible pins and document [recovery](docs/libraries.md#upgrade-a-pinned-project).
 - [x] [Rehearse](tests/integration/upgrade.ss) a fresh catalog install, upgrade, failed edits, offline restore and rollback across SDK identities `0.71.0`, `1.0.0-rc.1`, `1.0.0` and `1.0.1`. Reopen the original project with the signed 0.71.0 sources. Future SDKs and native package manifests are fixtures.
-- [x] Preserve all published archives and hashes. [Inventory all 17 package lines](docs/sdk-upgrades.md) for the 0.80.0 migration, including ABI 1, ABI 2 and target checks. Actual 1.0 support requires new tested releases.
+- [x] Preserve all published archives and hashes. [Inventory all 17 package lines](docs/sdk-upgrades.md) for the 0.81.0 migration, including the plugin ABI and target checks. Actual 1.0 support requires new tested releases.
 
-### 0.73.0 · Unified declarative UI
+### 0.73.0 · One native plugin ABI
+
+Spectrum was the last current native package using the original descriptor. With all packages on ABI 2, the host can use one descriptor and one path for registering services.
+
+- [x] Move Spectrum to ABI 2 and update Swatches. Retire the seven dependent ABI 1 releases from the active catalog, preserving their original archives and hashes.
+- [x] Remove the old header, descriptor adapter, playback role and direct host accessor. Use named provider contracts for decoders. Keep provider revisions independent of the plugin ABI.
+- [x] Check [manifest rejection](tests/integration/registry.ss), release plugin registration, service discovery and teardown. Refresh Palette and Sona pins and document [how to upgrade](docs/libraries.md#upgrading-native-plugins).
+
+### 0.74.0 · Unified declarative UI
 
 The [named-property library](scheme/moi/ui.sls) exports 11 forms in 0.71.0, while [moi/view](scheme/moi/view.sls) exports 128 bindings. A scan of Daybreak, Folio, Sona and Electronics Toolbox found no direct `ui/` calls in their application code. They rely heavily on `view/`, tree operations and custom painting. Distinguish intentional artwork from boilerplate by migrating ordinary screens first.
 
@@ -606,7 +614,7 @@ The [named-property library](scheme/moi/ui.sls) exports 11 forms in 0.71.0, whil
 - [ ] Compare equivalent screens expressed both ways. Test single evaluation, macro hygiene, useful source locations, duplicate properties, focus across reorders and fine-grained invalidation. Measure compile time, allocations and rendering cost.
 - [ ] Migrate representative settings, task editing, search and library screens. Keep Sona's media surfaces, Daybreak's illustration and Electronics Toolbox's diagrams customizable. Publish before-and-after examples, update the starter and check hover, completion, formatting and diagnostics in both editors.
 
-### 0.74.0 · Complete application controls
+### 0.75.0 · Complete application controls
 
 A developer should be able to build a data-entry screen without implementing basic interaction, validation and keyboard behavior repeatedly. Review [existing controls](docs/controls.md) and real app workarounds before adding new public names.
 
@@ -616,7 +624,7 @@ A developer should be able to build a data-entry screen without implementing bas
 - [ ] Test a complete form on narrow and wide layouts with touch, keyboard and mouse. Check interrupted transitions, dismissal, disabled controls and focus restoration. Preserve overlay scrollbars without reserving layout space.
 - [ ] Keep default styling distinctively moi and replaceable. Exercise custom themes, light and dark modes, high contrast, large type, reduced motion and reduced transparency.
 
-### 0.75.0 · Text and internationalization
+### 0.76.0 · Text and internationalization
 
 Grapheme handling, shaping and composition already exist. The remaining risk is disagreement between what users see, where the caret moves and what the platform input method edits.
 
@@ -625,7 +633,7 @@ Grapheme handling, shaping and composition already exist. The remaining risk is 
 - [ ] Keep shaping, layout direction and editing in the framework. Expand [moi-i18n](https://github.com/moi-meta/moi-i18n) independently for locale fallback, plural rules and number and date formatting. Document supported locales and fallback behavior.
 - [ ] Run reference strings through unit tests and native editing sessions. Verify that Folio and bilingual forms preserve text through editing, saving, reopening, resizing and switching locales.
 
-### 0.76.0 · Accessibility and interaction
+### 0.77.0 · Accessibility and interaction
 
 The current [accessibility bridges](docs/ui.md#accessibility) expose a flat reading order. Windows uses MSAA and Android exposes virtual nodes. The [native interface](native/accessibility/access.h) needs richer semantics for groups, text editing and assistive actions.
 
@@ -636,7 +644,7 @@ The current [accessibility bridges](docs/ui.md#accessibility) expose a flat read
 
 ## Phase 2 · Production engineering
 
-### 0.77.0 · Runtime resilience
+### 0.78.0 · Runtime resilience
 
 Bounded queues, cancellation, transactional migrations and [navigation restoration](docs/navigation.md#restoration) give us a foundation. Test how they behave together when the OS interrupts an operation or storage fails.
 
@@ -646,7 +654,7 @@ Bounded queues, cancellation, transactional migrations and [navigation restorati
 - [ ] Exercise renderer reset, GPU resource recreation, rapid resize and display changes. Track memory, threads, handles, textures and subscriptions during sustained use and repeated open/close cycles.
 - [ ] Review [callback failure handling](docs/runtime.md#failures). Define where a failed operation can safely return an error to the model. Keep termination and diagnostics for unsafe partial frames. Test cleanup and preserve the original failure when cleanup also fails.
 
-### 0.78.0 · Performance and build speed
+### 0.79.0 · Performance and build speed
 
 Use [release workloads](docs/performance.md#release-workloads) and [build measurements](docs/build-speed.md#windows-and-android-build-times) to establish fresh baselines. The targets below are proposed engineering goals. Publish actual results and explain misses before adopting thresholds for CI.
 
@@ -666,7 +674,7 @@ Use [release workloads](docs/performance.md#release-workloads) and [build measur
 - [ ] Profile unchanged Android builds, Gradle work, native setup, Scheme compilation, cache reuse and packaging independently. Verify that changed dependencies invalidate cached outputs and offline rebuilds still work.
 - [ ] Automate regression checks on repeatable workloads. Record CPU, device, refresh rate, renderer, profile, sample counts and cache state. Keep debug probes, translated emulator runs, hosted runners and physical release measurements separate.
 
-### 0.79.0 · Developer experience and distribution
+### 0.80.0 · Developer experience and distribution
 
 A developer new to Scheme should be able to install moi, correct a mistake, upgrade an app and ship it using the documentation alone.
 
@@ -676,12 +684,12 @@ A developer new to Scheme should be able to install moi, correct a mistake, upgr
 - [ ] Check application identity, version codes, signing and certificate continuity, selected flavors, permissions, shrinker outputs, diagnostic symbols, assets, native libraries and notices. Explain what each [distribution artifact](docs/distribution.md) contains and how to install or update it.
 - [ ] Reproduce a release from saved sources in a clean checkout with pinned dependencies. Verify the standalone workflow in [ongoing quality and compatibility](#ongoing-quality-and-compatibility).
 
-### 0.80.0 · API stabilization and ecosystem migration
+### 0.81.0 · API stabilization and ecosystem migration
 
 The [public API policy](README.md#versioning) makes an incompatible change a major release after 1.0. Resolve redundant interfaces and ambiguous behavior while changes are still practical.
 
 - [ ] Classify the 47 non-private libraries present in 0.71.0 and subsequent additions as stable, experimental or compatibility-only. Explicitly decide the future of `moi/container`, `moi/container/tree` and `moi/ui/tree` alongside `moi/view` and `moi/view/tree`. Keep private libraries internal.
-- [ ] Document deprecation windows, replacements and migration steps. Review [native plugin ABI](native/include/moi_plugin.h) versions 1 and 2, provider revisions, callback lifetimes and advertised target ranges. Retire only approved redundancies after proving a migration path.
+- [ ] Document deprecation windows, replacements and migration steps. Review [native plugin ABI](native/include/moi_plugin.h) version 2, provider revisions, callback lifetimes and advertised target ranges. Retire only approved redundancies after proving a migration path.
 - [ ] Generate a versioned API manifest covering exports, arities, macros and grammar, records and constructors, events and effects, CLI commands and flags, `moi.json` settings, package schemas, native contracts and platform guarantees. Compare it in CI and pair signature checks with behavioral regressions.
 - [ ] Rehearse migration of [every active package](docs/sdk-upgrades.md), including previews and transitive dependencies, against candidate and stable SDK versions. Verify all advertised targets, scope and flavor rules, legacy pins, rollback and offline builds. Prepare new immutable releases and registry entries for the candidate.
 - [ ] Migrate the SDK examples, starter, Electronics Toolbox, documentation and both editors. Publish an upgrade guide from supported 0.x releases. Freeze the 1.0 feature set once the migration and API review pass.
@@ -726,9 +734,9 @@ Use real applications to find gaps before freezing an API. Keep application-spec
 
 An offline-first business application would exercise connected records, dense data and long keyboard workflows that the existing media and productivity examples cover less thoroughly. Build it incrementally as a validation project. Its product feature list can evolve independently of the SDK release.
 
-- [ ] During 0.73–0.76, create and edit customers, products and invoices. Exercise line-item validation, searchable tables, large datasets, desktop shortcuts, responsive mobile layouts, Persian and English, and accessible navigation.
-- [ ] During 0.77–0.78, model SQLite relationships and migrations. Interrupt writes, restore drafts, measure long lists and test import and export with realistic datasets. Try network synchronization with retries and conflicting edits while keeping local work available offline.
-- [ ] During 0.79–0.80, test printing and PDF export through optional integrations. Package and upgrade the app from a clean checkout. Feed reusable findings into the framework or independent packages.
+- [ ] During 0.74–0.77, create and edit customers, products and invoices. Exercise line-item validation, searchable tables, large datasets, desktop shortcuts, responsive mobile layouts, Persian and English, and accessible navigation.
+- [ ] During 0.78–0.79, model SQLite relationships and migrations. Interrupt writes, restore drafts, measure long lists and test import and export with realistic datasets. Try network synchronization with retries and conflicting edits while keeping local work available offline.
+- [ ] During 0.80–0.81, test printing and PDF export through optional integrations. Package and upgrade the app from a clean checkout. Feed reusable findings into the framework or independent packages.
 
 ### Ongoing quality and compatibility
 

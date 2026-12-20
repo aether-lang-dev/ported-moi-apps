@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.73.0 · Native plugin ABI 2
+
+- **Breaking change** for native plugin authors. The SDK now requires `native.abi` 2 and `MoiPluginV2`. It rejects older manifests before compilation and identifies the package to update. The ABI 1 header, adapter, playback role and direct host accessor have been removed. See the [migration guide](https://github.com/moi-meta/moi/blob/v0.73.0/docs/plugins.md#migrating-a-native-plugin).
+- [Upgrade Swatches or Spectrum](https://github.com/moi-meta/moi/blob/v0.73.0/docs/libraries.md#upgrading-native-plugins) with `moi update moi-swatches` or `moi update moi-spectrum` for a standalone pin. Swatches 4.1.0 uses Spectrum 2.2.0. The active catalog excludes seven older releases requiring ABI 1.
+- moi-mpv 3.2.2 pins moi-playback 0.3.0. Decoders discover the host through named providers. The playback service stays at revision 1. Palette and Sona use the new pins.
+- The [0.72.0 catalog](https://github.com/moi-meta/moi/blob/v0.72.0/registry/registry-v1.json), signed tags and original archives remain unchanged.
+
 ## 0.72.0 · SDK identity and package compatibility
 
 - [Pin an SDK](https://github.com/moi-meta/moi/blob/v0.72.0/docs/projects.md#pin-a-project-to-an-sdk) with an exact SemVer, including candidate and build identifiers. The installers default to stable releases. The CLI reads `VERSION` and still recognizes older installed SDKs.
