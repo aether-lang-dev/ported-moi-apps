@@ -4,11 +4,14 @@
   (let* ([pkg (path dir "fixture")] [n (if provider? "test-provider" "test-plugin")]
          [version (cat "1.0.0-test." (fresh))] [key (platform host)]
          [inputs (if mac? (obj '("sources" . #("macos/platform.m"))) empty)]
-         [native (obj '("abi" . 1) (cons "sdk" (obj '("min" . "0.36.0") '("before" . "1.0.0")))
+         [native (obj '("abi" . 2) (cons "sdk" (obj '("min" . "0.46.0") '("before" . "1.0.0")))
                       (cons "targets" (obj (cons key inputs))))])
     (write-json (path pkg "moi-package.json")
       (obj (cons "name" n) (cons "version" version)
-           (cons "native" (if provider? (with native "role" "playback") native))))
+           (cons "native" (if provider?
+             (with (with native "provides" (obj '("moi.playback" . 1)))
+                   "needs" (obj '("moi.playback.host" . 1)))
+             native))))
     (save (path pkg "LICENSE") "Test fixture\n")
     (if provider?
         (begin (copy "tests/services/provider.c" (path pkg "native/plugin.c"))
@@ -22,7 +25,8 @@
                      "#import <Foundation/Foundation.h>\nint add_two(int n) { return n + (int)[@\"ok\" length]; }\n")
               (save (path pkg "native/linux/platform.c") "int add_two(int n) { return n + 2; }\n"))))
     (invoke "package" pkg "--format" "library" "--output" dir)
-    (invoke "add" (path dir (cat n "-" version ".zip")) "--project" dir)))
+    (invoke "add" (path dir (cat n "-" version ".zip")) "--project" dir)
+    (unless provider? (invoke "add" "moi-swatches" "--project" dir "--target" host))))
 (define (desktop-probe d suite)
   (define id (cat "org.moi.tests." suite))
   (define base (path build "release" id (cat suite "-0.1.0-" (platform host))))

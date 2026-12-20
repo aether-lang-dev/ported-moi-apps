@@ -161,23 +161,23 @@
   (expect (range-subset? tested (range "0.71.0" "2.0.0")) => #f)
   (for-each (lambda (r) (reject! (lambda () (bounds! r platforms))))
     (list (range "1.0.0+abc" "1.0.0+def") (range "1.0.0" "1.0.0-rc.2") (range "1.0" "2.0.0"))))
-(test "legacy playback only selects tested stable packages in the bundled snapshot"
+(test "implicit playback selects the latest compatible stable release from the SDK snapshot"
   (define (entry v)
     (obj '("name" . "moi-playback") (cons "version" v) (cons "targets" (list->vector platforms))
          (cons "sdk" (obj (cons "min" (sdk-version root)) (cons "before" (next-major (sdk-version root)))))))
-  (define preferred (entry "0.1.0"))
-  (define fallback (entry "0.3.0"))
-  (define unsupported (with preferred "targets" '#("android-arm64-v8a")))
-  (define too-old (with preferred "sdk" (obj '("min" . "0.0.0") '("before" . "0.1.0"))))
+  (define older (entry "0.1.0"))
+  (define latest (entry "0.3.0"))
+  (define unsupported (with older "targets" '#("android-arm64-v8a")))
+  (define too-old (with older "sdk" (obj '("min" . "0.0.0") '("before" . "0.1.0"))))
   (define options (list unsupported too-old (entry "0.4.0-rc.2")))
   (define (pick entries key) (ref (media-pin entries "moi-playback" key) "version"))
-  (expect (pick (list fallback preferred) "windows-x64") => "0.1.0")
-  (expect (pick (list fallback (entry "0.2.0")) "macos-arm64") => "0.2.0")
-  (expect (pick (cons fallback options) "windows-x64") => "0.3.0")
+  (expect (pick (list older latest) "windows-x64") => "0.3.0")
+  (expect (pick (list latest (entry "0.2.0")) "macos-arm64") => "0.3.0")
+  (expect (pick (cons latest options) "windows-x64") => "0.3.0")
   (reject! (lambda () (pick options "windows-x64")))
   (expect (newer? (entry "0.3.0+b") (entry "0.3.0+a")) => #f)
-  (expect (ref (select-release (list (entry "0.3.0+b") fallback (entry "0.4.0-rc.2")) "moi-playback") "version") => "0.3.0")
-  (expect (ref (select-release (list fallback (entry "0.4.0-rc.2")) "moi-playback@0.4.0-rc.2") "version") => "0.4.0-rc.2"))
+  (expect (ref (select-release (list (entry "0.3.0+b") latest (entry "0.4.0-rc.2")) "moi-playback") "version") => "0.3.0")
+  (expect (ref (select-release (list latest (entry "0.4.0-rc.2")) "moi-playback@0.4.0-rc.2") "version") => "0.4.0-rc.2"))
 (test "SDK identity comes from VERSION with a read-only legacy fallback"
   (scratch (under root "build/scratch") (lambda (d)
     (save (path d "android/app/build.gradle") "versionName '0.49.0'")
@@ -220,7 +220,7 @@
            [raw (make-zip (list (cons "a.h" #vu8(42)) (cons "other" #vu8(1))) #t)]
            [sha (digest raw)] [java "android/java/demo/plugin/Bridge.java"]
            [android (obj (cons "sources" (vector java)))]
-           [base (obj '("abi" . 1) (cons "sdk" (obj '("min" . "0.22.0") '("before" . "1.0.0"))))]
+           [base (obj '("abi" . 2) (cons "sdk" (obj '("min" . "0.46.0") '("before" . "1.0.0"))))]
            [target (lambda (k t) (with base "targets" (obj (cons k t))))]
            [spec (lambda (n) (obj (cons "name" n) '("version" . "1.0.0")
                             (cons "native" (target "android-x86_64" android))))])
@@ -308,11 +308,12 @@
               '("http://insecure.example" "https://user:pw@example.org" "https://example.org?q=x"))))
 (test "native plugin paths, target constraints, permissions and ABI"
   (let* ([ts (obj (cons "windows-x64" empty))]
-         [n (obj '("abi" . 1) (cons "sdk" (obj '("min" . "0.22.0") '("before" . "1.0.0")))
-                 (cons "targets" ts) '("role" . "playback") '("permissions" . #("android.permission.VIBRATE")))])
+         [n (obj '("abi" . 2) (cons "sdk" (obj '("min" . "0.46.0") '("before" . "1.0.0")))
+                 (cons "targets" ts) (cons "provides" (obj '("test.example" . 1))) '("permissions" . #("android.permission.VIBRATE")))])
     (native-spec! n)
     (for-each (lambda (bad) (reject! (lambda () (native-spec! bad))))
-      (list (with n "abi" 2) (with n "permissions" '#("android.permission.INTERNET\" />"))
+      (list (with n "abi" 1) (with n "abi" 3) (without n "abi") (with n "role" "playback")
+            (with n "permissions" '#("android.permission.INTERNET\" />"))
             (with n "targets" (with ts "windows-x64" (obj '("script" . "install"))))
             (with n "sdk" (obj '("min" . "10.0.0") '("before" . "11.0.0")))))
     (for-each (lambda (bad) (reject! (lambda () (native-path! bad))))

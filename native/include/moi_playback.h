@@ -5,7 +5,8 @@
 extern "C" {
 #endif
 
-// ABI 1 for a native plugin declaring role "playback". Times are seconds.
+// Playback service revision 1. Both tables use the ABI 2 provider registry.
+// Times are seconds.
 // LOAD receives a borrowed path and a nonzero value for a bundled asset.
 enum {
     MOI_PLAYBACK_STOP = 0, MOI_PLAYBACK_LOAD, MOI_PLAYBACK_PLAY, MOI_PLAYBACK_PAUSE,
@@ -42,8 +43,6 @@ typedef struct {
     int (*resolve)(void *buffer, int length, int mode);
     double (*extension)(int op, const char *text, double value);
 } MoiPlaybackHostV1;
-
-const MoiPlaybackHostV1 *moi_playback_host_v1(void);
 
 #ifdef __cplusplus
 }

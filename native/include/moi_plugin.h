@@ -1,6 +1,5 @@
 #pragma once
 #include <SDL3/SDL.h>
-#include "moi_plugin_v1.h"  // Source compatibility for existing descriptors.
 
 // A package owns its immutable tables for the lifetime of the app.
 // Version identifies a contract revision, independent of the package version.

@@ -5,9 +5,9 @@
   "versionCode": 3,
   "dependencies": {
     "moi-spectrum": {
-      "version": "2.1.1",
-      "source": "https://github.com/moi-meta/moi-spectrum/releases/download/v2.1.1/moi-spectrum-2.1.1.zip",
-      "sha256": "c09660456e38f476cb9b12d41012d1a6c658e5b9af636c5c4527fa2a9efda888",
+      "version": "2.2.0",
+      "source": "https://github.com/moi-meta/moi-spectrum/releases/download/v2.2.0/moi-spectrum-2.2.0.zip",
+      "sha256": "7b75c9c4683ab0e1d4e58b05d5106b9af9a4745c87859dbe251c631a3cce6aa0",
       "constraints": {
         "sdk": {
           "min": "0.71.0",
@@ -25,9 +25,9 @@
       "indirect": true
     },
     "moi-swatches": {
-      "version": "4.0.1",
-      "source": "https://github.com/moi-meta/moi-swatches/releases/download/v4.0.1/moi-swatches-4.0.1.zip",
-      "sha256": "97a10ef2f1d31fb3fd8d3b5f218af2208a7ffb5e377793a68121e00acca7df63",
+      "version": "4.1.0",
+      "source": "https://github.com/moi-meta/moi-swatches/releases/download/v4.1.0/moi-swatches-4.1.0.zip",
+      "sha256": "e815653dd4e86a8eaa27aab0de9fb6f80500687212b8b640fe937305091ba9c6",
       "constraints": {
         "sdk": {
           "min": "0.71.0",

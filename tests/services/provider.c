@@ -16,7 +16,7 @@ static int display(SDL_Renderer *renderer, const SDL_FRect *rect) {
 }
 static void close_media(void) { ++closes; }
 static int check_host(void) {
-    if (!host->pick || !host->window || host->gain() != 1) return -1;
+    if (!host || !host->pick || !host->window || host->gain() != 1) return -1;
 #ifdef __ANDROID__
     if (!host->resolve || host->resolve(NULL, 0, MOI_DOCUMENT_RETAIN)) return -1;
 #else
@@ -27,8 +27,11 @@ static int check_host(void) {
 }
 static void start(SDL_Window *window) {
     (void)window;
-    host = moi_playback_host_v1();
+    host = moi_provider_find("moi.playback.host", 1, sizeof(*host));
     moi_plugin_bind("test_provider_check", (void *)check_host);
 }
 static const MoiPlaybackV1 playback = {command, display, close_media};
-const MoiPluginV1 moi_test_provider_plugin = {.init = start, .playback = &playback};
+static const MoiProvider providers[] = { MOI_PROVIDER("moi.playback", 1, playback) };
+const MoiPluginV2 moi_test_provider_plugin = {
+    .init = start, .providers = providers, .provider_count = SDL_arraysize(providers)
+};

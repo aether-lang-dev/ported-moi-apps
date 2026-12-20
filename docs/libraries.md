@@ -211,6 +211,16 @@ Run `moi add moi-sound` and place a short WAV file at `assets/sounds/complete.wa
 
 Each call starts a separate voice. Keep the handle to stop or fade a loop, and use `(sound/mute! effects)` to silence the group. Loading and playback can return `#f`, so the UI should still work when audio is unavailable. Use `(sound/unload! clip)` when the clip is no longer needed. [Daybreak](../examples/daybreak/main.moi) loads on opt-in and releases the clip on opt-out.
 
+## Upgrading native plugins
+
+From SDK 0.73.0, all native packages must use [plugin ABI 2](plugins.md#migrating-a-native-plugin). The active catalog excludes older Spectrum and Swatches versions. Use a named update for the direct dependency, since a batch update skips versions absent from the catalog.
+
+- For Swatches, run `moi update moi-swatches`. Swatches 4.1.0 brings in Spectrum 2.2.0 automatically.
+- For Spectrum alone, run `moi update moi-spectrum`. If both packages are direct pins, mark Spectrum `"indirect": true` in `moi.json`, update Swatches, then run `moi add moi-spectrum` to make it direct again.
+- For mpv, run `moi update moi-mpv`. Version 3.2.2 pins moi-playback 0.3.0. If both are direct registry dependencies, use `moi update` to upgrade them together. Projects using playback alone can run `moi update moi-playback`.
+
+Run `moi deps .`, review the new pins, then restart the development host. No Scheme API changes are needed for these upgrades from SDK 0.72.0. The [previous catalog](https://github.com/moi-meta/moi/blob/v0.72.0/registry/registry-v1.json) and published archives remain available.
+
 ## Migrating media projects
 
 Since SDK 0.46.0, playback and metadata are independent packages. The SDK includes the provider interface and compatibility imports. The native implementations come from signed package releases.
@@ -230,15 +240,15 @@ Since SDK 0.46.0, playback and metadata are independent packages. The SDK includ
 
 For Scheme libraries, use `(prefix (moi-playback) playback/)` and `(prefix (moi-metadata) metadata/)`. Change the prefix on `display-name`, `directory-entries`, `media-tags`, `cover-art` and `cover-rgba` to `metadata/`. Keep file and folder selection, playback and video calls under `playback/`. Keep playlist and subtitle policy in the application. See [Sona](../examples/sona).
 
-Existing `moi/playback` and `(moi playback)` imports still work. When no explicit pin exists, the CLI stages `moi-playback` and `moi-metadata` from the bundled snapshot. The compatibility versions are 0.2.0 on macOS and 0.1.0 on Windows, Linux and Android. Linux and macOS also require a playback provider. For the six-target configuration, see [Sona’s project manifest](../examples/sona/moi.json). The first build needs network access or the corresponding SHA-256 verified ZIPs in the SDK cache. No registry lookup or project edit is required. Add explicit dependencies when migrating so the lock data travels with your app.
+Existing `moi/playback` and `(moi playback)` imports still work. When no explicit pin exists, the CLI stages `moi-playback` and `moi-metadata` from the bundled snapshot. The CLI selects the newest compatible stable release for the target in that snapshot. Linux and macOS also require a playback provider. For the six-target configuration, see [Sona’s project manifest](../examples/sona/moi.json). The first build needs network access or the corresponding SHA-256 verified ZIPs in the SDK cache. No registry lookup or project edit is required. Add explicit dependencies when migrating so the lock data travels with your app.
 
-Use `moi add moi-mpv@3.2.1` for the [moi-mpv package](https://github.com/moi-meta/moi-mpv) with moi 0.71.0 or later. Keep moi-mpv 3.2.0 on SDKs 0.54–0.70. Use moi-mpv 3.0.0 on SDKs 0.46–0.53. It depends on moi-playback and works without moi-metadata. Restart the development host after changing native packages.
+Use `moi add moi-mpv@3.2.2` for the [moi-mpv package](https://github.com/moi-meta/moi-mpv) with moi 0.71.0 or later. Keep moi-mpv 3.2.0 on SDKs 0.54–0.70. Use moi-mpv 3.0.0 on SDKs 0.46–0.53. It depends on moi-playback and works without moi-metadata. Restart the development host after changing native packages.
 
 Starting with moi 0.61.0, the registry lists only the current package names. Before upgrading, use your previous SDK to remove old direct pins for `mpv`, `swatches`, `spectrum` and `moi-test`. If you already upgraded, remove those entries and their unused indirect pins from `moi.json` together. Review flavor-specific dependencies too. The CLI no longer resolves `sdk:` sources.
 
 Add the replacements with `moi add moi-mpv`, `moi add moi-swatches` or `moi add moi-spectrum` as needed. Swatches includes Spectrum. Import `moi-mpv:mpv`, `moi-swatches:swatches` and `moi-spectrum:spectrum` to preserve the call prefixes. Tests import `(open moi/test)` and `moi/test/screen` with no extra pin. Use `screen/text` with `expect` for labels and compare `screen/pixel-differences` with zero for images. Run `moi deps` and commit the reviewed project file.
 
-The [registry snapshot](../registry/registry-v1.json) supports offline discovery. Package archive hashes are SHA-256 digests of the ZIP bytes. Native archives are separate downloads. The first build fetches only the headers and selected ABI. Only one plugin may declare `"role": "playback"`. Its descriptor supplies [command, display and close callbacks](../native/include/moi_playback.h) and its Scheme bindings must import `(moi playback)`.
+The [registry snapshot](../registry/registry-v1.json) supports offline discovery. Package archive hashes are SHA-256 digests of the ZIP bytes. Native archives are separate downloads. The first build fetches only the headers and selected ABI. Only one plugin may provide `moi.playback` at a given revision. See [playback providers](plugins.md#playback-providers).
 
 To return to system playback on Windows or Android, remove calls to the decoder, drop the `moi-mpv:mpv` import, run `moi remove moi-mpv` followed by `moi add moi-playback` and rebuild. Platform codecs and available features vary by device.
 
@@ -250,4 +260,4 @@ See [Write and publish a moi package](plugins.md) for Scheme, UI and native temp
 
 For new applications use `moi/view` and `moi/view/tree`. The editor and `moi lint` flag retired imports in `.moi` code, including aliases and nested import sets. The SDK keeps older Scheme libraries for existing immutable package releases.
 
-Swatches 4.0.1 uses `moi/view` and Markdown 0.1.0-preview.3 uses `moi/view/tree`. Both ship editor help and require at least moi 0.71.0. Use `moi update moi-swatches` or explicitly select `moi add moi-markdown@0.1.0-preview.3`. Review the changed dependency pins. No existing archive was replaced.
+Swatches 4.1.0 uses `moi/view` and Markdown 0.1.0-preview.3 uses `moi/view/tree`. Both ship editor help and require at least moi 0.71.0. Use `moi update moi-swatches` or explicitly select `moi add moi-markdown@0.1.0-preview.3`. Review the changed dependency pins. No existing archive was replaced.

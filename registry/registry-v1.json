@@ -169,48 +169,6 @@
       "requires": {}
     },
     {
-      "name": "moi-spectrum",
-      "version": "2.0.0",
-      "summary": "Native HSV to RGB color conversion without external libraries.",
-      "license": "LicenseRef-moi (all rights reserved)",
-      "repository": "https://github.com/moi-meta/moi-spectrum",
-      "documentation": "https://github.com/moi-meta/moi-spectrum/blob/v2.0.0/README.md",
-      "source": "https://github.com/moi-meta/moi-spectrum/releases/download/v2.0.0/moi-spectrum-2.0.0.zip",
-      "sha256": "c24db7ee717096f891b3974067ee62d2249668450608f01acbbd432f5bb0c3b7",
-      "sdk": {
-        "min": "0.24.0",
-        "before": "1.0.0"
-      },
-      "targets": [
-        "windows-x64",
-        "android-arm64-v8a",
-        "android-x86_64"
-      ],
-      "requires": {}
-    },
-    {
-      "name": "moi-swatches",
-      "version": "3.0.0",
-      "summary": "Accessible color buttons and five-shade ramps for moi UI.",
-      "license": "LicenseRef-moi (all rights reserved)",
-      "repository": "https://github.com/moi-meta/moi-swatches",
-      "documentation": "https://github.com/moi-meta/moi-swatches/blob/v3.0.0/README.md",
-      "source": "https://github.com/moi-meta/moi-swatches/releases/download/v3.0.0/moi-swatches-3.0.0.zip",
-      "sha256": "1cfb18c19b14becc1671b65e6307eb0052958f212a679d1b15949f250642bee0",
-      "sdk": {
-        "min": "0.35.0",
-        "before": "1.0.0"
-      },
-      "targets": [
-        "windows-x64",
-        "android-arm64-v8a",
-        "android-x86_64"
-      ],
-      "requires": {
-        "moi-spectrum": "2.0.0"
-      }
-    },
-    {
       "name": "moi-mpv",
       "version": "3.0.0",
       "summary": "Local music and video playback with libmpv, track selection and subtitles.",
@@ -324,54 +282,6 @@
         "android-x86_64"
       ],
       "requires": {}
-    },
-    {
-      "name": "moi-spectrum",
-      "version": "2.1.0",
-      "summary": "Native HSV to RGB color conversion without external libraries.",
-      "license": "LicenseRef-moi (all rights reserved)",
-      "repository": "https://github.com/moi-meta/moi-spectrum",
-      "documentation": "https://github.com/moi-meta/moi-spectrum/blob/v2.1.0/README.md",
-      "source": "https://github.com/moi-meta/moi-spectrum/releases/download/v2.1.0/moi-spectrum-2.1.0.zip",
-      "sha256": "028cbf908a582ff065b66fd17d4ae07f47967564569f1de849a072834f70eb97",
-      "sdk": {
-        "min": "0.24.0",
-        "before": "1.0.0"
-      },
-      "targets": [
-        "windows-x64",
-        "linux-x64",
-        "macos-arm64",
-        "macos-x64",
-        "android-arm64-v8a",
-        "android-x86_64"
-      ],
-      "requires": {}
-    },
-    {
-      "name": "moi-swatches",
-      "version": "3.1.0",
-      "summary": "Accessible color buttons and five-shade ramps for moi UI.",
-      "license": "LicenseRef-moi (all rights reserved)",
-      "repository": "https://github.com/moi-meta/moi-swatches",
-      "documentation": "https://github.com/moi-meta/moi-swatches/blob/v3.1.0/README.md",
-      "source": "https://github.com/moi-meta/moi-swatches/releases/download/v3.1.0/moi-swatches-3.1.0.zip",
-      "sha256": "734e21fa56575bc2dab64072b1bcab75e91af97b55ab758b0bd17166c105e958",
-      "sdk": {
-        "min": "0.35.0",
-        "before": "1.0.0"
-      },
-      "targets": [
-        "windows-x64",
-        "linux-x64",
-        "macos-arm64",
-        "macos-x64",
-        "android-arm64-v8a",
-        "android-x86_64"
-      ],
-      "requires": {
-        "moi-spectrum": "2.1.0"
-      }
     },
     {
       "name": "moi-playback",
@@ -633,31 +543,6 @@
         "android-x86_64"
       ],
       "requires": {}
-    },
-    {
-      "name": "moi-swatches",
-      "version": "4.0.0",
-      "summary": "Accessible color buttons and five-shade ramps for moi UI.",
-      "license": "LicenseRef-moi (all rights reserved)",
-      "repository": "https://github.com/moi-meta/moi-swatches/tree/v4.0.0",
-      "documentation": "https://github.com/moi-meta/moi-swatches/blob/v4.0.0/README.md",
-      "source": "https://github.com/moi-meta/moi-swatches/releases/download/v4.0.0/moi-swatches-4.0.0.zip",
-      "sha256": "5bb33a5ff4c33a9bfc45cefb3e8ab804696390b41f138ec22e5457028ecb1829",
-      "sdk": {
-        "min": "0.38.0",
-        "before": "1.0.0"
-      },
-      "targets": [
-        "windows-x64",
-        "linux-x64",
-        "macos-arm64",
-        "macos-x64",
-        "android-arm64-v8a",
-        "android-x86_64"
-      ],
-      "requires": {
-        "moi-spectrum": "2.1.0"
-      }
     },
     {
       "name": "moi-markdown",
@@ -946,54 +831,6 @@
       "requires": {}
     },
     {
-      "name": "moi-spectrum",
-      "version": "2.1.1",
-      "summary": "Native HSV to RGB color conversion without external libraries.",
-      "license": "LicenseRef-moi (all rights reserved)",
-      "repository": "https://github.com/moi-meta/moi-spectrum",
-      "documentation": "https://github.com/moi-meta/moi-spectrum/blob/v2.1.1/README.md",
-      "source": "https://github.com/moi-meta/moi-spectrum/releases/download/v2.1.1/moi-spectrum-2.1.1.zip",
-      "sha256": "c09660456e38f476cb9b12d41012d1a6c658e5b9af636c5c4527fa2a9efda888",
-      "sdk": {
-        "min": "0.71.0",
-        "before": "1.0.0"
-      },
-      "targets": [
-        "windows-x64",
-        "linux-x64",
-        "macos-arm64",
-        "macos-x64",
-        "android-arm64-v8a",
-        "android-x86_64"
-      ],
-      "requires": {}
-    },
-    {
-      "name": "moi-swatches",
-      "version": "4.0.1",
-      "summary": "Accessible color buttons and five-shade ramps for moi UI.",
-      "license": "LicenseRef-moi (all rights reserved)",
-      "repository": "https://github.com/moi-meta/moi-swatches/tree/v4.0.0",
-      "documentation": "https://github.com/moi-meta/moi-swatches/blob/v4.0.1/README.md",
-      "source": "https://github.com/moi-meta/moi-swatches/releases/download/v4.0.1/moi-swatches-4.0.1.zip",
-      "sha256": "97a10ef2f1d31fb3fd8d3b5f218af2208a7ffb5e377793a68121e00acca7df63",
-      "sdk": {
-        "min": "0.71.0",
-        "before": "1.0.0"
-      },
-      "targets": [
-        "windows-x64",
-        "linux-x64",
-        "macos-arm64",
-        "macos-x64",
-        "android-arm64-v8a",
-        "android-x86_64"
-      ],
-      "requires": {
-        "moi-spectrum": "2.1.1"
-      }
-    },
-    {
       "name": "moi-mpv",
       "version": "3.2.1",
       "summary": "Local music and video playback with libmpv, track selection and subtitles.",
@@ -1135,6 +972,102 @@
         "android-x86_64"
       ],
       "requires": {}
+    },
+    {
+      "name": "moi-spectrum",
+      "version": "2.2.0",
+      "summary": "Native HSV to RGB color conversion without external libraries.",
+      "license": "LicenseRef-moi (all rights reserved)",
+      "repository": "https://github.com/moi-meta/moi-spectrum",
+      "documentation": "https://github.com/moi-meta/moi-spectrum/blob/v2.2.0/README.md",
+      "source": "https://github.com/moi-meta/moi-spectrum/releases/download/v2.2.0/moi-spectrum-2.2.0.zip",
+      "sha256": "7b75c9c4683ab0e1d4e58b05d5106b9af9a4745c87859dbe251c631a3cce6aa0",
+      "sdk": {
+        "min": "0.71.0",
+        "before": "1.0.0"
+      },
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "android-arm64-v8a",
+        "android-x86_64"
+      ],
+      "requires": {}
+    },
+    {
+      "name": "moi-swatches",
+      "version": "4.1.0",
+      "summary": "Accessible color buttons and five-shade ramps for moi UI.",
+      "license": "LicenseRef-moi (all rights reserved)",
+      "repository": "https://github.com/moi-meta/moi-swatches",
+      "documentation": "https://github.com/moi-meta/moi-swatches/blob/v4.1.0/README.md",
+      "source": "https://github.com/moi-meta/moi-swatches/releases/download/v4.1.0/moi-swatches-4.1.0.zip",
+      "sha256": "e815653dd4e86a8eaa27aab0de9fb6f80500687212b8b640fe937305091ba9c6",
+      "sdk": {
+        "min": "0.71.0",
+        "before": "1.0.0"
+      },
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "android-arm64-v8a",
+        "android-x86_64"
+      ],
+      "requires": {
+        "moi-spectrum": "2.2.0"
+      }
+    },
+    {
+      "name": "moi-playback",
+      "version": "0.3.0",
+      "summary": "Play audio and video using platform engines or a decoder provider.",
+      "license": "MIT",
+      "repository": "https://github.com/moi-meta/moi-playback",
+      "documentation": "https://github.com/moi-meta/moi-playback/blob/v0.3.0/README.md",
+      "source": "https://github.com/moi-meta/moi-playback/releases/download/v0.3.0/moi-playback-0.3.0.zip",
+      "sha256": "c6770895df0596741c43c114c44f39d36edf549b1364fa5ddc876593406dd279",
+      "sdk": {
+        "min": "0.71.0",
+        "before": "1.0.0"
+      },
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "android-arm64-v8a",
+        "android-x86_64"
+      ],
+      "requires": {}
+    },
+    {
+      "name": "moi-mpv",
+      "version": "3.2.2",
+      "summary": "Local music and video playback with libmpv, track selection and subtitles.",
+      "license": "LicenseRef-moi (all rights reserved) and separate upstream terms",
+      "repository": "https://github.com/moi-meta/moi-mpv",
+      "documentation": "https://github.com/moi-meta/moi-mpv/blob/v3.2.2/README.md",
+      "source": "https://github.com/moi-meta/moi-mpv/releases/download/v3.2.2/moi-mpv-3.2.2.zip",
+      "sha256": "6ce6512c7061f4af3a6a0d33c5edf865538af958971089d317d3f670a0c4d368",
+      "sdk": {
+        "min": "0.71.0",
+        "before": "1.0.0"
+      },
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "android-arm64-v8a",
+        "android-x86_64"
+      ],
+      "requires": {
+        "moi-playback": "0.3.0"
+      }
     }
   ]
 }

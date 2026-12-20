@@ -2,9 +2,9 @@
   "name": "test-plugin",
   "version": "1.0.0",
   "native": {
-    "abi": 1,
+    "abi": 2,
     "sdk": {
-      "min": "0.22.0",
+      "min": "0.46.0",
       "before": "1.0.0"
     },
     "targets": {

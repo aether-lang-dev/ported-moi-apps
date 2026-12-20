@@ -16,7 +16,7 @@ All three templates include a [package-specific `AGENTS.md`](../tools/templates/
 
 ## Native interface
 
-Read [moi_plugin.h](../native/include/moi_plugin.h) and the [manifest reference](libraries.md). Use ABI 2 for new providers, set your minimum and exclusive upper SDK bounds, then list each tested target. Put portable C11 sources in `native/`, Mac files in `native/macos/`, Linux files in `native/linux/`, Windows files in `native/windows/` and Android files in `native/android/`. Use different file names across the selected set. Declare any headers or shared libraries in [archive maps](libraries.md#pinned-native-archives).
+Read [moi_plugin.h](../native/include/moi_plugin.h) and the [manifest reference](libraries.md). Use ABI 2 for every native plugin, set your minimum and exclusive upper SDK bounds, then list each tested target. Put portable C11 sources in `native/`, Mac files in `native/macos/`, Linux files in `native/linux/`, Windows files in `native/windows/` and Android files in `native/android/`. Use different file names across the selected set. Declare any headers or shared libraries in [archive maps](libraries.md#pinned-native-archives).
 
 `moi new host-info --kind native` sets `native.sdk.min` to the exact SDK in use and `before` to the next major release. For example, a generator running under `1.0.0` emits a lower bound of `1.0.0` and an upper bound of `2.0.0`. Review [candidate eligibility](libraries.md#sdk-ranges) and narrow targets to those you have tested. The native ABI is independent of the SDK major. A change to the manifest needs a new package version and archive. See the [1.0 migration inventory](sdk-upgrades.md).
 
@@ -104,13 +104,20 @@ In `src/host-info.sls`, use `(define platform-name (foreign-procedure "host_info
 | `draw(renderer)` | Render before presentation. Restore renderer state and keep the renderer borrowed. |
 | `reset()` | Discard dependent textures and caches. Recreate them when next used. |
 | `close()` | Stop workers and release resources in reverse plugin order. |
-| `playback` | ABI 1 only, for a declared playback provider. See [the media migration](libraries.md#migrating-media-projects). |
 
 Keep callbacks short. Do not retain SDL events or renderers, call into Chez from unmanaged threads, or assume a full restart on a Scheme hot reload. Rebuild the dev host after changing a native import or its sources. Permissions declared in a package still require normal platform consent when applicable.
 
+### Migrating a native plugin
+
+moi 0.73.0 accepts only plugin ABI 2. The CLI reports the package name and version for unsupported plugin ABIs. Publish a new package version after these changes.
+
+1. Set `native.abi` to `2` and include `moi_plugin.h`. Export a `const MoiPluginV2` with the same symbol name. Use designated initializers. A plugin that only binds functions can set just `.init`, as [Spectrum does](https://github.com/moi-meta/moi-spectrum/blob/v2.2.0/native/hsv.c).
+2. For a decoder, remove `native.role` and the `.playback` slot. Declare [playback providers](#playback-providers) and retrieve the host with `moi_provider_find`. Service revisions are independent of the plugin ABI.
+3. Run a [release probe](#testing-a-package-before-publication), then update dependent packages and their exact pins. For an app, follow the [upgrade steps](libraries.md#upgrading-native-plugins).
+
 ### Versioned providers
 
-Use native ABI 2 and a minimum SDK of 0.46.0. Export `const MoiPluginV2 moi_<namespace>_plugin` with the same optional lifecycle callbacks as ABI 1. Add a `provides` object to the native manifest, for example `"provides": {"example.clock": 1}`. Keys are dotted lowercase names, each part starting with a letter and containing letters, digits or hyphens. The positive integer revision describes the table layout. It is independent of the package version and plugin ABI.
+Use native ABI 2 and a minimum SDK of 0.46.0. Export `const MoiPluginV2 moi_<namespace>_plugin` with the callbacks your plugin needs. Add a `provides` object to the native manifest, for example `"provides": {"example.clock": 1}`. Keys are dotted lowercase names, each part starting with a letter and containing letters, digits or hyphens. The positive integer revision describes the table layout. It is independent of the package version and plugin ABI.
 
 ```c
 typedef struct { Uint64 (*ticks)(void); } Clock;
@@ -134,23 +141,22 @@ The manager checks table names, count, revision and nonempty storage before star
 
 ### Playback providers
 
-For a decoder, require `moi-playback` 0.1.0, import `(moi-playback)` and
+For a decoder, require `moi-playback` 0.3.0, import `(moi-playback)` and
 include [moi_playback.h](../native/include/moi_playback.h). Declare
 `"provides": {"moi.playback": 1}` and `"needs": {"moi.playback.host": 1}` in
 `native`. Export a static `MoiPlaybackV1` through `MOI_PROVIDER` and look up
-`moi.playback.host` with `sizeof(MoiPlaybackHostV1)`. See [moi-mpv](https://github.com/moi-meta/moi-mpv/blob/v3.2.1/native/cinema.c).
+`moi.playback.host` with `sizeof(MoiPlaybackHostV1)`. See [moi-mpv](https://github.com/moi-meta/moi-mpv/blob/v3.2.2/native/cinema.c).
 The [playback package](https://github.com/moi-meta/moi-playback) owns the player, platform engines and window callbacks.
 The [metadata package](https://github.com/moi-meta/moi-metadata) exposes `moi.metadata` independently.
 
-For existing ABI 1 code, the CLI adapts `native.role: "playback"` and
-`MoiPluginV1.playback` into the same service. See the [compatibility test](../tests/services/provider.c).
+See the [decoder test](../tests/services/provider.c) for a minimal implementation.
 
 The host selects one provider on load. Return nonzero on successful actions,
 seconds for position and duration, pixels for dimensions and a
 `MOI_PLAYBACK_*` state for status. A new load and shutdown both close
 active playback. Release renderer resources on reset and support repeated closes.
 
-The ABI 1 accessor `moi_playback_host_v1()` returns a borrowed table. Use `gain` to tint video
+The host table returned by `moi_provider_find` is borrowed. Use `gain` to tint video
 on Windows, `pick` to launch a system picker and `window` for the two window
 actions. The Android-only `resolve` returns the number of UTF-8 bytes written
 or zero. Retain takes a URI, relative lookup takes a URI and name separated
@@ -158,8 +164,7 @@ by a newline, and folder requests use a nonempty placeholder. Follow the
 buffer contract in the header. `extension` passes provider-specific commands
 to the active provider and returns zero when idle. Values 0–12 and 18
 are reserved. Bind your package's own Scheme entry points with
-`moi_plugin_bind`. The host keeps the original ABI 1 descriptor layout
-and legacy bindings for published packages.
+`moi_plugin_bind`.
 
 ## Testing a package before publication
 
@@ -204,4 +209,4 @@ Native packages include `tests/probe/main.moi`. Run `moi test --suite package-pr
 
 ## Waking the renderer
 
-From moi 0.63.0, publish frame data under your own synchronization, release your lock and call `moi_plugin_request_redraw()`. The call is thread-safe. Repeated requests coalesce until SDL checks for a frame. It never calls Scheme from the producer thread. Omit the descriptor's `redraw` callback to allow idle sleep. Stop and join producers in `close`. A package supporting older SDKs can test `#ifdef MOI_PLUGIN_REDRAW_WAKE` and keep its existing polling callback in the fallback branch. Both plugin ABIs keep the same layout.
+From moi 0.63.0, publish frame data under your own synchronization, release your lock and call `moi_plugin_request_redraw()`. The call is thread-safe. Repeated requests coalesce until SDL checks for a frame. It never calls Scheme from the producer thread. Omit the descriptor's `redraw` callback to allow idle sleep. Stop and join producers in `close`. A package supporting older SDKs can test `#ifdef MOI_PLUGIN_REDRAW_WAKE` and keep its existing polling callback in the fallback branch.

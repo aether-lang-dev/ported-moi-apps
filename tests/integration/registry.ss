@@ -61,18 +61,19 @@
   (unpin (ref e "name"))
   (expect (keys (pins)) => '())) catalog)
 (expect (map coordinate (vector->list (json:parse (moi "search" "color" "--target" test-target "--json")))) =>
-      '("moi-spectrum@2.1.1" "moi-spectrum@2.1.0" "moi-spectrum@2.0.0"
-        "moi-swatches@4.0.1" "moi-swatches@4.0.0" "moi-swatches@3.1.0" "moi-swatches@3.0.0"))
-(expect (at (json:parse (moi "info" "moi-swatches@3.0.0" "--json")) "requires" "moi-spectrum") => "2.0.0")
-(apply moi "add" "moi-swatches@3.0.0" flags)
+      '("moi-spectrum@2.2.0" "moi-swatches@4.1.0"))
+(expect (at (json:parse (moi "info" "moi-swatches@4.1.0" "--json")) "requires" "moi-spectrum") => "2.2.0")
+;; Refuse an obsolete descriptor even in a local ZIP outside the current catalog.
+(let* ([old (tmp "obsolete-1.0.0.zip")]
+       [manifest "{\"name\":\"obsolete\",\"version\":\"1.0.0\",\"native\":{\"abi\":1}}"])
+  (save old (make-zip (list (cons "moi-package.json" (string->utf8 manifest))) #t))
+  (apply rollback "Unsupported native ABI 1 for obsolete@1.0.0" "add" old flags))
+(apply moi "add" "moi-swatches" flags)
 (let* ([main (path app "main.moi")] [starter (bytes main)])
   (save main "(import moi/view moi-swatches:swatches)\n(def colors (swatches/ramp 165))\n(display colors)\n")
-  (offline "main.moi")
-  (expect (pin "moi-spectrum" "version") => "2.0.0")
-  (apply moi "update" "moi-swatches" flags)
   (expect (pin "moi-spectrum" "indirect") => #t)
-  (expect (pin "moi-spectrum" "version") => "2.1.1")
-  (expect (pin "moi-swatches" "version") => "4.0.1")
+  (expect (pin "moi-spectrum" "version") => "2.2.0")
+  (expect (pin "moi-swatches" "version") => "4.1.0")
   (offline "main.moi")
   (save main starter))
 (moi "add" "moi-spectrum" "--project" app)
