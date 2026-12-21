@@ -58,6 +58,8 @@ jobs:
         run: ./moi.cmd setup
       - name: Check the toolchain
         run: ./moi.cmd doctor
+      - name: Exercise Windows UI Automation against a release fixture
+        run: ./moi.cmd test --suite automation --background
       - name: Check Scheme tooling, cache, editor and performance regressions
         run: |
           ./moi.cmd test ${{ inputs.examples && '--with-examples' || '' }}
@@ -86,8 +88,6 @@ jobs:
         run: ./moi.cmd test --suite registry
       - name: Verify the optional packages in Windows and Android releases
         run: ./moi.cmd test --suite ecosystem
-      - name: Exercise Windows UI Automation against a release fixture
-        run: ./moi.cmd test --suite automation --background
       - name: Check release recovery and window resource usage
         run: |
           foreach ($case in 'diagnostics','renderers','resilience') {

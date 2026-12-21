@@ -1,10 +1,14 @@
 // UI Automation client for tests/accessibility.moi, running outside the SDL process.
 using System;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
 
 class Probe {
+    [DllImport("MoiSelection.dll", ExactSpelling=true, PreserveSig=false)]
+    [return: MarshalAs(UnmanagedType.BStr)]
+    static extern string ReadSelection(IntPtr window, int limit);
     static AutomationElement root;
     static AutomationElement Find(string name) {
         return root.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty,name), new PropertyCondition(AutomationElement.FrameworkIdProperty,"moi")));
@@ -20,6 +24,7 @@ class Probe {
     static void Click(string name) {
         ((InvokePattern)Find(name).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
     }
+    [MTAThread]
     static void Main(string[] args) {
         var window = new IntPtr(long.Parse(args[0]));
         if (args.Length > 1) { Console.WriteLine(MoiAccessTest.Read(window,false)); return; }
@@ -41,8 +46,17 @@ class Probe {
         var range = text.DocumentRange.FindText("\U0001F642",false,false);
         Check(range != null,"Range lookup");
         range.Select();
-        Until(() => {var ranges=text.GetSelection();return ranges.Length==1 &&
-                       ranges[0].GetText(-1)=="\U0001F642";},"UTF-16 selection");
+        Until(() => ReadSelection(window,-1)=="\U0001F642","UTF-16 selection");
+        Check(ReadSelection(window,1)=="","Do not split a surrogate pair");
+        Check(ReadSelection(window,2)=="\U0001F642","Bounded selection");
+        var caret = text.DocumentRange;
+        caret.MoveEndpointByUnit(TextPatternRangeEndpoint.End,TextUnit.Document,-1);
+        caret.Select();
+        Until(() => ReadSelection(window,-1)=="","Collapsed selection");
+        text.DocumentRange.Select();
+        Until(() => ReadSelection(window,-1)=="a\U0001F642b","Entire document");
+        range.Select();
+        Until(() => ReadSelection(window,-1)=="\U0001F642","Reselection");
         Click("Save");
         Until(() => email.Current.ItemStatus == "Include an @ sign","Validation");
         value.SetValue("");
