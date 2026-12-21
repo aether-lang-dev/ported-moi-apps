@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.79.0](https://github.com/moi-meta/moi/releases/tag/v0.79.0) improves [build speed](docs/build-speed.md#windows-and-android-build-times) and adds [release benchmarks](docs/performance.md#release-workloads). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.79.1](https://github.com/moi-meta/moi/releases/tag/v0.79.1) reduces [Folio and Sona rendering costs](docs/performance.md#0791-folio-and-sona) and restores the Windows accessibility check. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -668,6 +668,13 @@ Restore committed data without replaying actions. See [runtime resilience](docs/
 
 The [reference runs](docs/performance.md#0790-reference-runs) cover five release launches per configuration and separate A34 compositor traces. Both platforms missed the Folio search allocation limit. The [full card retest](docs/performance.md#folio-card-sizing-follow-up) covers Windows timing and Android emulator layout. The [earlier A34 results](docs/performance.md#sona-052-on-the-galaxy-a34) remain historical.
 
+### 0.79.1 · Search, Library and Windows accessibility
+
+- [x] Cache folded note fields on Folio’s database worker and reuse fitted card labels. Check all 50 final search results and complete preview bounds. Reduce shared drawing allocations while preserving fractional clipping and label validation.
+- [x] Limit overdraw when Sona slides the Library over video. Test covered and partially visible surfaces, rounded corners and reversals. Track allocations during opening on both targets.
+- [x] Read text selections through the native Windows UI Automation client on Server 2022. Test UTF-16 limits, empty selections and whole-field selection in the release fixture.
+- [x] Repeat the [five-run Windows and physical A34 comparison](docs/performance.md#0791-folio-and-sona). All 41 applicable checks passed. The A34 median Library opening frame improved to 8.65 ms. Opening p95 remains above the 120 Hz goal.
+
 ### 0.80.0 · Developer experience and distribution
 
 A developer new to Scheme should be able to install moi, correct a mistake, upgrade an app and ship it using the documentation alone.
@@ -718,7 +725,7 @@ Ship when the following conditions hold. Adopt the [1.x versioning rules](README
 Use real applications to find gaps before freezing an API. Keep application-specific policy and assets in the app. A new framework primitive should solve the same problem in another context and have tests outside its original consumer.
 
 - [x] Measure Daybreak startup with both renderers, Folio scroll and search, and Sona panel and list interactions on an unlocked Windows desktop and a physical Galaxy A34. Record Windows live updates, Android artwork and active video workloads, and [SurfaceFlinger latch rates](docs/performance.md#0790-reference-runs).
-- [ ] Repeat the full Folio card workload on the A34. Reduce Folio search allocations and Sona panel frame times. Check per-buffer presentation deadlines against 8.33 ms at 120 Hz and measure unplugged idle energy separately. Promote repeatable limits to CI only after matching hardware, renderer, profile and cache state.
+- [ ] Reduce long frames during Sona Library opening and list motion. Check per-buffer presentation deadlines against 8.33 ms at 120 Hz and measure unplugged idle energy separately. Promote repeatable limits to CI only after matching hardware, renderer, profile and cache state.
 - [ ] Recheck the [build goals](#0790--performance-and-build-speed) after reducing link and Gradle work. Investigate Windows live update latency and rendering oversized list artwork on Android.
 - [ ] Listen to Narrator and TalkBack on physical devices during the [assistive technology workflow](docs/testing.md#assistive-technology). Check announcement order, pronunciation, duplicate status updates and password privacy. The 0.77.0 sessions verified visual focus and actions only.
 

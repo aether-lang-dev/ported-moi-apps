@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.79.1 · Search, Library and Windows accessibility
+
+- Reduce temporary allocations for canvas labels, paint state and visible bounds. Folio now shows the full note preview, indexes saved text on the database worker and reuses fitted labels. Search allocations fell by about 54% on both Windows and the Galaxy A34.
+- Reduce work behind Sona’s moving Library sheet while retaining live blur and the paused video frame. The main menu shows the application version. The [release measurements](https://github.com/moi-meta/moi/blob/v0.79.1/docs/performance.md#0791-folio-and-sona) include complete cards, panel timing, allocation checks and Android compositor traces. Sona’s A34 opening median improved, while p95 was essentially unchanged.
+- Fix the Windows Server 2022 accessibility test crash by reading selections through the native UI Automation client. Exercise UTF-16 limits, empty selections and selecting the entire field.
+- Clarify custom button sizing in both editors. The VS Code and Zed packages remain at 0.45.0. This release contains SDK tools and example source only.
+
 ## 0.79.0 · Performance and build speed
 
 - Reuse the compiled CLI and plan Scheme imports in process. [Measured repeat builds](https://github.com/moi-meta/moi/blob/v0.79.0/docs/build-speed.md#windows-and-android-build-times) took a median 490 ms for a Windows ZIP and 758 ms for an unsigned Android ARM64 APK on the test host.
