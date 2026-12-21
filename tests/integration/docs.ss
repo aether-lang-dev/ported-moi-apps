@@ -29,6 +29,8 @@
       (has instructions snippet)
       (has original marker)
       (save file (replace original marker (cat snippet "\n" marker)))))
+  (has (moi "doctor" "--project" app "--host-only" "--offline") "Taps & Time" "0 verified project dependencies" "main.moi")
+  (bad "Use moi doctor --project" "doctor" app)
   (expect instructions => (moi "docs" "agents"))
   (has instructions "main.moi" "app/model.moi" "tests/model.moi" "moi docs language" "moi test .")
   (in-dir app

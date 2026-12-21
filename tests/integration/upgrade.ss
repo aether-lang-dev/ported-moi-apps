@@ -128,6 +128,16 @@
 (verify-pins "0.1.0")
 (restore)
 (define saved (bytes file))
+;; An upgrade plans against the invoked SDK, even when the pin still
+;; selects the previous one for normal commands. Do not write either file.
+(rollback "Use moi upgrade --dry-run" "upgrade")
+(catalog releases)
+(unchanged pin-file (lambda ()
+  (unchanged file (lambda ()
+    (has (change "upgrade" "--dry-run" "--offline")
+         "0.71.0 -> 1.0.1" "story  0.1.0 -> 0.2.0" "words  0.1.0 -> 0.2.0 (indirect)" "roll back")))))
+(verify-pins "0.1.0")
+(catalog old)
 (use rc)
 ;; The two editors pass the project directory without changing the launcher
 ;; command. Verify a real initialize reply across the extra launcher process.
@@ -151,6 +161,7 @@
 (restore)
 (use stable)
 (catalog (cons conflict releases))
+(rollback "requires words" "upgrade" "--dry-run" "--flavor" "store")
 (rollback "requires words" "update" "--flavor" "store")
 (catalog releases)
 (unchanged file (lambda () (has (change "update") "No eligible")))

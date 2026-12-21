@@ -11,6 +11,7 @@
     (pin! (case action
             [(docs search info) cwd]
             [(lsp) (absolute (env "MOI_EDITOR_PROJECT" cwd))]
+            [(doctor) (and (option 'project) (absolute (option 'project)))]
             [(add update remove) (absolute (option 'project cwd))]
             [(fmt lint) (or src cwd)]
             [(check test package build run dev profile migrate deps publish) src]
@@ -22,7 +23,17 @@
       [(help) (display (text "tools/cli/help.txt"))]
       [(docs) (load "tools/cli/docs.ss")]
       [(setup) (install! profile) (printf "Ready ~a\n" sdk)]
-      [(doctor) (doctor)]
+      [(doctor) (when (option 'project) (load "tools/cli/diagnose.ss")) (doctor)]
+      [(upgrade)
+       ;; Compare the project pin to this SDK, without delegating to the old one.
+       (let* ([d (absolute (option 'project cwd))] [pin (path d ".moi-version")]
+              [current (and (file? pin) (trim (text pin)))] [to (sdk-version root)])
+         (when current (semver! current))
+         (printf "Preview only. No project files will change.\n.moi-version  ~a -> ~a\n" (or current "unpinned") to)
+         (when (and current (version<? to current)) (fail "Refusing an SDK downgrade. Run the newer SDK."))
+         (printf "Keep a copy of moi.json and ~a before applying. Restore them together to roll back.\n"
+                 (if current ".moi-version" "the unpinned project state"))
+         (edit-pins d))]
       [(clean) (clean)]
       [(new) (new-project src)]
       [(migrate) (migrate src)]

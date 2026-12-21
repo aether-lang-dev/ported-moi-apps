@@ -160,4 +160,4 @@
       (when (and (ref spec "native") (pair? (array (ref spec "native") "permissions")))
         (printf "~a requests ~a\n" n (join (array (ref spec "native") "permissions") ", ")))
       (printf "Verified ~a ~a\n" n v))) (sorted (keys pins)))
-  (plugin-set! dest (keys pins) (and (memq action '(add remove update deps)) (platform requested))))
+  (plugin-set! dest (keys pins) (and (memq action '(add remove update deps doctor upgrade)) (platform requested))))

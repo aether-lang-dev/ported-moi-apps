@@ -18,6 +18,12 @@ Import `moi-sound:sound` to call `sound/load`. Commit the updated `moi.json` wit
 
 ## Upgrade a pinned project
 
+Start with `moi doctor --project . --host-only` to check the selected SDK, entry file, configuration and package archives. Add `--target arm64-v8a` in place of `--host-only` to check the Android tools and package targets. Supply `--flavor NAME` to inspect that flavor's development settings. Use `--offline` to require cached downloads.
+
+Run `moi upgrade --dry-run --project . --target arm64-v8a` from the **destination SDK**. Unlike normal commands, this preview reads the existing SDK pin without switching to it. It reports the proposed pin, resolves direct and transitive packages with the update resolver, and checks archives and conflicts. The SDK caches may fill. The project, lock files and SDK selection stay untouched. An older destination is rejected. A project with no pin can stay unpinned.
+
+Preview shared dependencies first, then each flavor with `--flavor NAME`. A flavor preview uses the shared pins currently on disk. Save the original project and pin in version control before applying the changes. Set the desired `.moi-version`, run `moi update` with the same project, target and registry, then repeat for each flavor. Review the diff, rerun tests and keep the last working SDK installed. To roll back, restore the original files together.
+
 Keep `.moi-version` and `moi.json` in the same commit. Install the [exact SDK](projects.md#pin-a-project-to-an-sdk) first. On a working branch, change the SDK pin, then run `moi deps . --offline` to check the existing graph. A missing download needs an online restore. A rejected SDK range needs a compatible package release.
 
 `moi update` takes newer compatible stable releases for direct registry pins and resolves their exact dependencies. Preview, URL and local pins require an explicit update. Use `moi update NAME@VERSION` for an exact release. Build metadata distinguishes pins but never makes an update newer. For equal precedence, discovery sorts by the full version string in ascending order.
