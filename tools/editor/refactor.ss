@@ -5,12 +5,17 @@
 (define (text-edit b from to value)
   (obj "range" (span b from to) "newText" value))
 
-(define (public-sources)
-  (list-sort string<?
-    (filter (lambda (path)
-              (not (or (starts? path (path+ scheme-root "moi/private/"))
-                       (member (module-name path) retired-libraries))))
-            (source-files scheme-root '("sls")))))
+(define sdk-libraries
+  (delay (list-sort string<?
+           (filter (lambda (path) (not (starts? path (path+ scheme-root "moi/private/"))))
+                   (source-files scheme-root '("sls"))))))
+(define (public-sources . names)
+  ;; Code actions run on cursor movement. Only parse modules with the
+  ;; requested prefix. The full catalog is needed by API export alone.
+  (filter (lambda (path)
+            (and (or (null? names) (member (path-root (path-last path)) names))
+                 (not (member (module-name path) retired-libraries))))
+          (force sdk-libraries)))
 (define (module-name path)
   (raw (nth (children (library-form (get-buffer path))) 1)))
 
@@ -146,5 +151,4 @@
                                (obj "title" (string-append "Import " label) "kind" "quickfix"
                                     "edit" (workspace-edits b
                                       (list (text-edit b at at (string-append newline (make-string indent #\space) label)))))))))
-                    (filter (lambda (path) (equal? ns (path-root (path-last path))))
-                            (public-sources))))))))))
+                    (public-sources ns)))))))))
