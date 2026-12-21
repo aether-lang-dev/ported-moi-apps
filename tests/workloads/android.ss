@@ -58,7 +58,7 @@
     (has launch "LaunchState: COLD")
     (ensure (and (chars? period digit?) (positive? (string->number period))) "Missing refresh period")
     (save (path dir "launch.txt") launch)
-    (when day?
+    (when (or day? (equal? name "gallery"))
       (pause 2600)
       (save (path dir "memory.txt") (shell "dumpsys" "meminfo" "-s" pid))
       (let ([before (battery-state)])

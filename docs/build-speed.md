@@ -6,6 +6,23 @@ These December 2026 measurements use the generated Counter project. Larger appli
 
 ## Windows and Android build times
 
+### 0.79.0 release builds
+
+Counter ran on Windows x64 on a Xeon E-2176M with a prepared SDK and warm Gradle dependencies. Each measurement starts a new CLI process. The first build starts with a fresh project and checkout. Each edit changes a label and the repeat uses identical inputs. The Windows ZIP and unsigned Android ARM64 APK include packaging time. These times exclude installation and device transfer.
+
+| Target | First build | Unchanged median / p95 | Label edit median / p95 | Package bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 20.05 s | 490 / 512 ms | 2,106 / 2,280 ms | 12,888,193 |
+| Android ARM64 | 35.30 s | 758 / 834 ms | 7,229 / 8,534 ms | 7,114,963 |
+
+Three edit and repeat pairs used the release build changes through `0f8bb2c`. With only three samples the nearest-rank p95 is the slowest observed run. A single 0.78.0 pair on the same host measured 1,577 / 3,543 ms for Windows repeat / edit and 6,494 / 9,439 ms for Android. Use those earlier figures for context. They are too few for a controlled comparison.
+
+The Windows median repeat met the 500 ms goal with little margin. On Android the median repeat spent 185 ms in the Scheme step and 206 ms checking Gradle inputs. Reusing an eligible unsigned APK still involves checking inputs and outputs. A changed label required a fresh link on both targets. Median link times were 1,277 ms on Windows and 1,378 ms on Android, included in Scheme time. Gradle spent another 4,379 ms on the median Android edit. The 2 s and 5 s edit targets remain open. See [cache rules](projects.md#incremental-builds) before comparing a project with native packages or custom build inputs.
+
+For the development loop, the five Windows save-to-paint observations with SDL's dummy driver were 253, 237, 253, 220 and 198 ms. The median fell from 457 to 237 ms. This measures the running painter. Visible display latency needs a separate test.
+
+### 0.39.0 comparison
+
 The performance work for 0.39.0 used a Windows x64 Xeon E-2176M, a prepared SDK and warm Gradle dependencies. The table shows medians of three paired trials per target. Each trial ran a fresh PowerShell process for a new button label, then another for identical input. The order of the two source snapshots reversed in the middle trial. All 34 Scheme libraries were reusable on edits. The Windows build produced a portable ZIP and the Android build produced an unsigned ARM64 APK.
 
 | Counter | Windows 0.38.0 | Windows updated | Android 0.38.0 | Android updated |

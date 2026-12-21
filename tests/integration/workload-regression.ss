@@ -45,3 +45,19 @@
   "STARTUP 100 300 800\nSYNC calendar 1 4 7\nSYNC calendar 2 5 8\nSYNC dismiss 3 6 9\nIDLE "))) '(1 2 3))
 (apply moi args)
 (check-metrics '(("flush_us" 2) ("submit_us" 5) ("gpu_wait_us" 8) ("window_us" 200) ("renderer_us" 500)))
+
+;; Old captures above stay readable. New counters have one clock origin
+;; and must include the first successful post-dispatch presentation.
+(define current (replace frames "IDLE "
+  "IDLE_FRAMES 1\nPROCESS 12600\nREADY 100100 100200 103100\nTEXTURES 800000 9\nIDLE "))
+(for-each (lambda (n) (fixture n current)) '(1 2 3))
+(apply moi args)
+(check-metrics '(("idle_frames" 1) ("process_ms" 12.6) ("ready_ms" 103.1) ("ready_queue_us" 100) ("ready_response_ms" 3)
+                 ("texture_pixels" 800000) ("uploads" 9) ("event_p95_ms" 9)
+                 ("interval_p95_ms" 20) ("over_budget_pct" 50)))
+(fixture 3 (replace current "103100" "0"))
+(apply bad "Invalid first interaction" args)
+(fixture 3 (replace current "800000 9" "800000 0"))
+(apply bad "Invalid texture counters" args)
+(fixture 3 frames)
+(apply bad "Cannot mix missing and present" args)

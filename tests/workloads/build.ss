@@ -8,7 +8,7 @@
   (define main (path clone "native/runtime/main.c"))
   (define java-dir (path clone "platforms/android/app/src/main/java/org/moi/scheme"))
   (define files (ok "git" "ls-files" "-z" "--" "platforms" "native" "scheme" "tools" "registry" "assets"
-                    "LICENSE" "UNICODE-LICENSE.txt" "moi" "moi.cmd"))
+                    "VERSION" "LICENSE" "UNICODE-LICENSE.txt" "moi" "moi.cmd"))
   (for-each (lambda (f) (copy (under root f) (under clone f))) (filter nonempty? (split files "\x0;")))
   (copy "tests/workloads/trace.sls" (path clone "tools/production/moi/private/trace.sls"))
   (copy "tests/workloads/metrics.h" (path clone "native/runtime/metrics.h"))
@@ -27,18 +27,21 @@
            "main PRIVATE log android)")
     (patch (path clone "platforms/android/app/src/main/AndroidManifest.xml") "<activity android:name="
            "<profileable android:shell=\"true\"/>\n        <activity android:name="))
-  (patch main "while (SDL_PollEvent(&e)) {"
-         "while (SDL_PollEvent(&e)) {\n        if (bench_received(&e)) return 5;")
+  (patch main "if (moi_events_wake(&e)) continue;"
+         "if (bench_received(&e)) return 5;\n        if (moi_events_wake(&e)) continue;")
+  (patch (path clone "native/rendering/media.c") "media->total += pixels;"
+         "media->total += pixels;\n    extern void bench_upload(int); bench_upload(media->total);")
+  (patch main "moi_effects_end_frame(ok);" "bench_presented(ok); moi_effects_end_frame(ok);")
   (patch main "bool ok = SDL_RenderPresent(renderer);"
          "bench_readback();\n    bench_section(\"moi present\");\n    bool ok = SDL_RenderPresent(renderer);\n    bench_section(\"\");\n    if (ok && probe_dispatch && !probe_present) probe_present = SDL_GetPerformanceCounter();")
   (patch main "int main(int argc, char **argv) {"
-         "int main(int argc, char **argv) {\n    bench_start = SDL_GetPerformanceCounter();")
+         "int main(int argc, char **argv) {\n    bench_start = SDL_GetPerformanceCounter(); bench_enter();")
   (patch main "Sscheme_init(fatal_chez);"
          "bench_chez = bench_clock(0); Sscheme_init(fatal_chez);")
   (patch main "Sbuild_heap(NULL, register_api);"
          "Sbuild_heap(NULL, register_api); bench_heap = bench_clock(0);")
   (patch main "presented = true;"
-         "presented = true; bench_frame = bench_clock(0);")
+         "presented = true; bench_frame = bench_clock(0); bench_ready();")
   (patch main "SDL_Log(\"moi: cannot show window: %s\", SDL_GetError());"
          "SDL_Log(\"moi: cannot show window: %s\", SDL_GetError());\n        else bench_shown();")
   (when (option 'sync-probe)
@@ -58,7 +61,9 @@
   (define proj (tmp name))
   (define example (path root "examples" name))
   (define src (path proj "main.ss"))
-  (define cfg (without (read-json (path example "moi.json")) "linkScheme"))
+  (define fixture? (member name '("gallery" "video")))
+  (define cfg (if fixture? (obj (cons "name" name))
+                  (without (read-json (path example "moi.json")) "linkScheme")))
   (write-json (path proj "moi.json")
     (fold-left (lambda (o field) (with o (car field) (cdr field))) cfg
       (list (cons "id" (bench-id name)) '("version" . "0.1.0") '("versionCode" . 1) '("executable" . "Workload"))))
@@ -67,6 +72,11 @@
       (cond [(dir? from) (copy-tree from to)] [(file? from) (copy from to)])))
     '("assets" "day" "folio" "sona" "icon.png" "icon.ico"))
   (copy (cat "tests/workloads/" name ".ss") src)
+  (when (equal? name "gallery")
+    (for-each (lambda (n) (copy "assets/moi.png" (path proj "assets" (format "~a.png" n)))) (iota 8)))
+  (when (equal? name "video")
+    (copy "tests/services/playback.mp4" (path proj "assets/playback.mp4"))
+    (moi "add" "moi-playback" "--project" proj "--target" (if phone? abi "windows")))
   (when (option 'battery) (patch src "(m:with-effects s (m:after 'open .35))" "s"))
   (when (equal? name "tally")
     (let ([entry (path proj "tally/report.moi")])
@@ -76,10 +86,12 @@
   (when (equal? name "folio")
     (save (path proj "bench/scroll.sls")
       "(library (bench scroll) (export offset) (import (chezscheme)) (define offset (make-parameter 0)))")
-    (let ([view (path proj "folio/view.moi")] [list-view "(view/lazy-column 'notes (list->vector items) note-id card 106)"])
+    (let ([view (path proj "folio/view.moi")])
       (patch view "(open folio/model)" "(open bench/scroll) (open folio/model)")
-      (patch view "(view/memo 'notes items" "(view/memo 'notes (cons (offset) items)")
-      (patch view list-view (cat "(view/scroll-to (offset) (offset) " list-view ")"))))
+      (patch view "(view/memo 'notes (list items m.locale)" "(view/memo 'notes (list (offset) items m.locale)")
+      (patch view "(fn [] (ui/lazy-column" "(fn [] (view/scroll-to (offset) (offset) (ui/lazy-column")
+      (patch view "(row-height (view/estimated-height 106 m.locale))"
+                  "(row-height (view/estimated-height 106 m.locale)))")))
   (when (equal? name "sona")
     (copy-tree (path example "tests/fixtures") (path proj "tests/fixtures"))
     (copy-tree (path example "tests/media") (path proj "assets"))

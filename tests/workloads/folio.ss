@@ -21,6 +21,7 @@
         (stage! 'tab)
         (m:with-effects (change m '(navigation 1 tab search)) (m:after 'type .5))]
        [(type)
+        ;; Mark each keystroke independently so the tail includes all ten.
         (stage! 'search)
         (let ([next (change m (list 'search (car queries)))])
           (set! queries (cdr queries))

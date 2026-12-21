@@ -104,14 +104,15 @@ then exercises corrupt cache recovery.
 | `moi test --suite profile-regression` | Compare profiler reports against synthetic inputs. |
 | `moi test --suite core-scaling --target windows` | Measure computed and layout growth and reject a controlled edit in a release app. |
 | `moi test --suite performance-regression` | Validate startup comparisons and detect missing or inconsistent timestamps. |
-| `moi test --suite workload-regression` | Exercise workload reports and budgets with synthetic data. |
+| `moi test --suite workload-regression` | Exercise workload reports, response ordering, texture counters and budgets with synthetic data. |
+| `moi test --suite texture-scan` | Check Windows release PNG reuse and replacement under a fixed pixel limit. |
 | `moi test --suite idle-regression` | Check battery interval calculations and malformed samples. |
 
 The `core-scaling` suite builds a disposable release app. Windows CI uses SDL’s dummy video driver and software rendering. On a dedicated moi Android emulator, run `moi test --suite core-scaling --target x86_64 --serial emulator-5554` with its serial. Without a serial, an Android run checks packaging only.
 
 Each CPU measurement uses the median of seven warmed samples with collection before timing. Increasing distinct inputs from 500 to 4,000 or stack children from 400 to 3,200 must cost at most 24 times the smaller measurement, with a 0.2 ms floor on the limit for fast machines. This leaves room for allocation and scheduling noise while catching a return to quadratic growth. The suite also rejects an edit without changing the model and checks the focused editor on the next paint. These timings exclude presentation and GPU work.
 
-For a release workload, start with `moi test --suite workloads --target windows --app daybreak --runs 1`.
+For a release workload, start with `moi test --suite workloads --target windows --app gallery,video --runs 1`.
 See [performance](performance.md#release-workloads) for comparisons and trace analysis.
 Run the [Linux desktop](linux.md) or [Mac desktop](macos.md) suite on the corresponding host.
 The Windows accessibility suites use the system .NET Framework compiler for their MSAA and UI Automation clients.

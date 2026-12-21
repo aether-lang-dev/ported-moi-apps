@@ -49,6 +49,26 @@ static SDL_AtomicInt probe_pending;
 static Uint32 probe_event;
 static SDL_TimerID probe_timer;
 static Uint64 probe_sent, probe_dispatch, probe_present;
+static Uint64 bench_clock(int field);
+static Uint32 ready_event;
+static Uint64 ready_sent, ready_dispatch, ready_present, peak_pixels, uploads;
+void bench_upload(int pixels);
+void bench_upload(int pixels) {
+    ++uploads;
+    if ((Uint64)pixels > peak_pixels) peak_pixels = (Uint64)pixels;
+}
+// One private SDL event immediately after frame one. It exercises the
+// event loop and next presentation without activating an application action.
+static void bench_ready(void) {
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = ready_event = SDL_RegisterEvents(1);
+    ready_sent = bench_clock(0);
+    if (!ready_event || !SDL_PushEvent(&e)) abort();
+}
+static void bench_presented(bool ok) {
+    if (ok && ready_dispatch && !ready_present) ready_present = bench_clock(0);
+}
 static Uint32 SDLCALL send_probe(void *unused, SDL_TimerID id, Uint32 delay) {
     (void)unused; (void)id; (void)delay;
     SDL_Event e;
@@ -64,6 +84,10 @@ static void bench_idle(void) {
     probe_timer = SDL_AddTimer(2537, send_probe, NULL);
 }
 static bool bench_received(const SDL_Event *e) {
+    if (ready_event && e->type == ready_event) {
+        ready_dispatch = bench_clock(0);
+        return true;
+    }
     if (!probe_event || e->type != probe_event || !SDL_GetAtomicInt(&probe_pending)) return false;
     probe_dispatch = SDL_GetPerformanceCounter();
     return true;
@@ -85,16 +109,21 @@ static void bench_readback(void) {
     SDL_DestroySurface(surface);
 }
 #ifdef _WIN32
-static Uint64 bench_visible;
-static void bench_shown(void) {
+static Uint64 bench_visible, bench_process;
+static Uint64 process_elapsed_us(void) {
     FILETIME created, exited, kernel, user, now;
     GetSystemTimePreciseAsFileTime(&now);
     if (GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) {
         Uint64 start = ((Uint64)created.dwHighDateTime << 32) | created.dwLowDateTime;
         Uint64 end = ((Uint64)now.dwHighDateTime << 32) | now.dwLowDateTime;
-        if (end > start) bench_visible = (end - start) / 10000;
+        if (end > start) return (end - start) / 10;
     }
+    return 0;
 }
+static void bench_shown(void) { bench_visible = process_elapsed_us() / 1000; }
+static void bench_enter(void) { bench_process = process_elapsed_us(); }
+#else
+static void bench_enter(void) {}
 #endif
 static Uint64 bench_clock(int field) {
     switch (field) {
@@ -150,6 +179,17 @@ static void bench_emit(const char *line) {
 }
 static void bench_quit(void) {
     char result[96];
+#ifdef _WIN32
+    SDL_snprintf(result, sizeof(result), "PROCESS %llu", (unsigned long long)bench_process);
+    bench_emit(result);
+#endif
+    SDL_snprintf(result, sizeof(result), "READY %llu %llu %llu",
+                 (unsigned long long)ready_sent, (unsigned long long)ready_dispatch,
+                 (unsigned long long)ready_present);
+    bench_emit(result);
+    SDL_snprintf(result, sizeof(result), "TEXTURES %llu %llu",
+                 (unsigned long long)peak_pixels, (unsigned long long)uploads);
+    bench_emit(result);
     if (probe_timer && probe_present) {
         double us = 1000000.0 / SDL_GetPerformanceFrequency();
         SDL_snprintf(result, sizeof(result), "WAKE %.0f %.0f",
