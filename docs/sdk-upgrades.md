@@ -1,6 +1,6 @@
 # Package validation for moi 1.0
 
-For app upgrades, follow [Upgrade a pinned project](libraries.md#upgrade-a-pinned-project). This page tracks the package work for [0.83.0](../PLAN.md#0830--api-stabilization-and-ecosystem-migration).
+For app upgrades, follow [Upgrade a pinned project](libraries.md#upgrade-a-pinned-project). This page tracks the package work for [0.84.0](../PLAN.md#0840--api-stabilization-and-ecosystem-migration).
 
 ## Inventory
 

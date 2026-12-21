@@ -10,12 +10,13 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.82.0](#0820--cryptography-and-secure-storage) | Cryptography and secure storage | Validate optional packages and OS-backed storage without adding default dependencies. |
-| [0.83.0](#0830--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
+| [0.82.0](#0820--cryptography-secure-storage-and-settings) | Cryptography, secure storage and settings | Validate optional packages and OS-backed storage without adding default dependencies. |
+| [0.83.0](#0830--data-exchange-dates-and-reports) | CSV, date and time, PDF | Exchange data and produce localized reports through optional packages. |
+| [0.84.0](#0840--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
 | [Release candidates](#phase-3--release-candidates) | Production validation | Exercise clean installs, upgrades and real devices with the frozen API. |
 | [1.0.0](#100--stable-release) | Stable release | Meet the published acceptance criteria and begin the 1.x compatibility commitment. |
 
-Use the [application validation plan](#application-validation) throughout these milestones. After 0.83.0, move directly to release candidates, allowing extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
+Use the [application validation plan](#application-validation) throughout these milestones. After 0.84.0, move directly to release candidates, allowing extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
 
 ## Original prototype
 
@@ -589,7 +590,7 @@ The [0.71.0 registry](https://github.com/moi-meta/moi/blob/v0.71.0/registry/regi
 - [x] Implement [SemVer precedence and exact pins](tests/toolchain.ss), including numeric prereleases, stable ordering, metadata, malformed versions and range boundaries. Keep installers stable by default. Pass each [editor project root](docs/editors.md#use-the-project-sdk) to the same launcher.
 - [x] Generate native SDK bounds through the next major version. Verify native manifests, advertised targets, exact dependencies, shared and flavor pins, and legacy media selection. Identify incompatible pins and document [recovery](docs/libraries.md#upgrade-a-pinned-project).
 - [x] [Rehearse](tests/integration/upgrade.ss) a fresh catalog install, upgrade, failed edits, offline restore and rollback across SDK identities `0.71.0`, `1.0.0-rc.1`, `1.0.0` and `1.0.1`. Reopen the original project with the signed 0.71.0 sources. Future SDKs and native package manifests are fixtures.
-- [x] Preserve all published archives and hashes. [Inventory all 17 package lines](docs/sdk-upgrades.md) for the 0.83.0 migration, including the plugin ABI and target checks. Actual 1.0 support requires new tested releases.
+- [x] Preserve all published archives and hashes. [Inventory all 17 package lines](docs/sdk-upgrades.md) for the 0.84.0 migration, including the plugin ABI and target checks. Actual 1.0 support requires new tested releases.
 
 ### 0.73.0 · One native plugin ABI
 
@@ -681,7 +682,7 @@ A developer new to Scheme should be able to install moi, correct a mistake, upgr
 
 - [x] Improve function, event and UI diagnostics at the offending source range. Verify the pinned language server. Offer conservative same-file rename, qualified SDK import fixes and package restoration suggestions in [both editors](docs/editors.md#rename-and-imports).
 - [x] Generate counter and checklist projects with optional SDK pins. Check the README counter, starter tests, public hover signatures and example call shapes. Generate a [searchable HTML reference and JSON snapshot](docs/projects.md#search-and-compare-apis) from editor help and restored shared packages.
-- [x] Run project diagnostics and preview SDK and dependency changes, conflicts and rollback steps with [`moi upgrade --dry-run`](docs/libraries.md#upgrade-a-pinned-project). Compare displayed signatures with `moi api diff`. Native ABI and stability classifications belong to 0.83.
+- [x] Run project diagnostics and preview SDK and dependency changes, conflicts and rollback steps with [`moi upgrade --dry-run`](docs/libraries.md#upgrade-a-pinned-project). Compare displayed signatures with `moi api diff`. Native ABI and stability classifications belong to 0.84.
 - [x] Check [Windows ZIPs and Android APKs and bundles](docs/distribution.md#check-a-saved-release) with build receipts. Review identity, flavors, assets, notices, native files, symbols, R8 and Android signer continuity. APKs expose merged permissions. Bundles report requested permissions for store review. Windows Authenticode remains a separate step.
 - [x] Rebuild a pinned Windows project offline from a clean source copy and verify the [standalone workflow](#ongoing-quality-and-compatibility) on Windows and Android. Check saved behavior after a cold launch, without requiring byte-identical toolchain outputs.
 
@@ -693,16 +694,26 @@ A platform port should show which pieces it supplies and which pieces it inherit
 - [x] Separate Android document and window integration from portable code. Check service selection, contract parity and plugin header isolation across targets. Preserve ABI 2 and package layouts.
 - [x] Exercise upgrades with existing build caches, offline builds and native plugin probes. Review the external packages, examples, editor tooling and authoring instructions.
 
-### 0.82.0 · Cryptography and secure storage
+### 0.82.0 · Cryptography, secure storage and settings
 
 Applications need safe ways to store credentials and protect data. Keeping these concerns separate lets an app use the platform credential store without shipping a cryptography engine.
 
+- [ ] Ship `moi-settings` for ordinary preferences. Provide declared defaults, validation, reactive reads, versioned migrations and recovery. Upgrade Sona without losing older preferences. Keep credentials out of settings.
 - [ ] Prototype optional `moi-crypto` using an established, audited library such as libsodium. Start with secure random bytes, hashing and authenticated encryption. Use high-level operations, explicit binary formats and test vectors. Keep general networking and SDK archive verification independent.
 - [ ] Design optional `moi-secure-storage` for small secrets and key handles. Evaluate Android Keystore, Windows credential protection, macOS Keychain and Linux Secret Service. Specify per-app scope, update, deletion, user cancellation, locked or missing stores and invalidated keys. Never fall back to plaintext.
 - [ ] Use effects for blocking calls. Limit copies and lifetimes, keep secrets out of logs, inspector snapshots and replay, and document what the runtime can and cannot erase. Report capabilities and failure semantics per target.
 - [ ] Test interoperability, tamper rejection, restarts, cancellation and unavailable services. Verify apps that omit the packages ship neither their dependencies nor extra permissions. Document the threat model, supported algorithms, recovery limits and upgrade path before stabilizing the APIs.
 
-### 0.83.0 · API stabilization and ecosystem migration
+### 0.83.0 · Data exchange, dates and reports
+
+Apps such as Electronics Toolbox need to exchange measurements, handle local dates and produce printable documents. Ship these as independently versioned packages so unrelated applications inherit no renderer, font or time zone data.
+
+- [ ] Build `moi-csv` for streaming import and export. Exercise quoting, embedded line breaks, delimiters, UTF-8, bounded fields, cancellation and useful row and column diagnostics. Offer explicit spreadsheet-safe export.
+- [ ] Build `moi-datetime` for instants, time zones, calendar arithmetic, Gregorian and Jalali dates. Define ambiguous and skipped local times, leap days, data updates and locale-aware formatting. Compare against reference fixtures.
+- [ ] Build `moi-pdf` for reports and invoices with tables, page breaks, embedded fonts, selectable text and Persian shaping. Test multi-page output, reading order, licensing and memory bounds on mobile.
+- [ ] Exercise each package in a small real workflow, publish independent tests and editor metadata, and check release size with and without each dependency. Keep platform printing separate from document generation.
+
+### 0.84.0 · API stabilization and ecosystem migration
 
 The [public API policy](README.md#versioning) makes an incompatible change a major release after 1.0. Resolve redundant interfaces and ambiguous behavior while changes are still practical.
 
@@ -761,7 +772,7 @@ An offline-first business application would exercise connected records, dense da
 
 - [ ] During 0.74–0.77, create and edit customers, products and invoices. Exercise line-item validation, searchable tables, large datasets, desktop shortcuts, responsive mobile layouts, Persian and English, and accessible navigation.
 - [ ] During 0.78–0.79, model SQLite relationships and migrations. Interrupt writes, restore drafts, measure long lists and test import and export with realistic datasets. Try network synchronization with retries and conflicting edits while keeping local work available offline.
-- [ ] During 0.80–0.83, test printing and PDF export through optional integrations. Package and upgrade the app from a clean checkout. Feed reusable findings into the framework or independent packages.
+- [ ] During 0.80–0.84, test printing and PDF export through optional integrations. Package and upgrade the app from a clean checkout. Feed reusable findings into the framework or independent packages.
 
 ### Ongoing quality and compatibility
 
@@ -773,6 +784,8 @@ An offline-first business application would exercise connected records, dense da
 
 ## Work deferred beyond 1.0
 
+Revisit optional `moi-auth`, `moi-qr`, `moi-archive` and `moi-image` as concrete apps require them. Keep maps and rich text outside the 1.0 scope. Review existing routing and notification support before proposing additional packages.
+
 Keep these investigations independent of the stable release. Revisit them when a real application demonstrates the need and the underlying platform or API is ready.
 
 - [ ] Revisit a visual drag-and-drop designer and advanced live-edit persistence, including selective multi-file review and automatic animation rewrites. Existing [live editing](docs/development.md) and [motion previews](docs/motion.md) already let developers try changes and save source.
@@ -781,6 +794,7 @@ Keep these investigations independent of the stable release. Revisit them when a
 
 ### Optional packages
 
+- [ ] Ship `moi-settings` for ordinary preferences. Provide declared defaults, validation, reactive reads, versioned migrations and recovery. Upgrade Sona without losing older preferences. Keep credentials out of settings.
 - [ ] Prototype optional `moi-material`, `moi-glass`, `moi-cupertino` and `moi-fluent` styles with existing controls and accessibility fallbacks. Keep the default theme independent.
 - [ ] Review remote image loading and disk caching for `moi-image`, recording and signal processing for `moi-audio`, and richer chart and Markdown rendering. Keep media downloads opt-in.
 - [ ] Evaluate `moi-routing`, `moi-notifications`, `moi-pdf`, `moi-maps`, `moi-qr`, `moi-calendar` and `moi-editor` against real applications, existing APIs and platform support. Prefer separate versioned packages.
