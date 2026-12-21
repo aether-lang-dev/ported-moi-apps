@@ -1,8 +1,12 @@
-# Upgrade to moi 1.0.0-rc.1
+# Upgrade to moi 1.0.0-rc.2
 
-RC1 is opt-in. The default installer still selects 0.85.0. Both SDKs use the same [frozen interfaces](api-stability.md) and can use the [package versions below](#package-migration-table). For a project on an older SDK, [migrate to 0.85.0](#move-a-working-checkout) first. On 0.85.0, update any packages that still exclude RC1, including explicit preview pins. Commit that working state before changing SDKs.
+RC2 is opt-in. The default installer still selects 0.85.0. Both SDKs use the same [frozen interfaces](api-stability.md) and can use the [package versions below](#package-migration-table). For a project on an older SDK, [migrate to 0.85.0](#move-a-working-checkout) first. On 0.85.0, update any packages that still exclude RC2, including explicit preview pins. Commit that working state before changing SDKs.
 
-## Try RC1
+## Try RC2
+
+Already on RC1? Install RC2 alongside it and change only the project pin. Keep the existing package and Android locks. Test your release build over an earlier install with representative data before distributing it. To switch the development tools back, restore the previous pin and restart the language server. Downgrading an installed app is a separate operation and can lose data.
+
+The [RC2 validation procedure](testing.md#production-validation) covers a signed Android update and Windows archive replacement.
 
 Use the same `MOI_SDK` directory as your stable installation. An explicit candidate install keeps the existing launcher and shell settings. On a fresh machine, the first SDK you install becomes the default. If you want 0.85.0 as the default, [install it first](../README.md#installation).
 
@@ -11,8 +15,8 @@ Use the same `MOI_SDK` directory as your stable installation. An explicit candid
 ```powershell
 $previous = $env:MOI_VERSION
 try {
-    $env:MOI_VERSION = '1.0.0-rc.1'
-    irm https://raw.githubusercontent.com/moi-meta/moi/v1.0.0-rc.1/install.ps1 | iex
+    $env:MOI_VERSION = '1.0.0-rc.2'
+    irm https://raw.githubusercontent.com/moi-meta/moi/v1.0.0-rc.2/install.ps1 | iex
 } finally {
     $env:MOI_VERSION = $previous
 }
@@ -21,18 +25,18 @@ try {
 **Linux and macOS with Bash or Zsh**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/moi-meta/moi/v1.0.0-rc.1/install.sh | MOI_VERSION=1.0.0-rc.1 sh
+curl -fsSL https://raw.githubusercontent.com/moi-meta/moi/v1.0.0-rc.2/install.sh | MOI_VERSION=1.0.0-rc.2 sh
 ```
 
 Open a fresh terminal. From the project root, preview the change with the **candidate executable**. The regular launcher still defaults to the stable SDK. With the default install location on Windows, run
 
 ```powershell
-& "$HOME/.moi/sdk/moi/1.0.0-rc.1/moi.cmd" upgrade --dry-run --project . --target windows
+& "$HOME/.moi/sdk/moi/1.0.0-rc.2/moi.cmd" upgrade --dry-run --project . --target windows
 ```
 
-On Linux or macOS use `"$HOME/.moi/sdk/moi/1.0.0-rc.1/moi" upgrade --dry-run --project . --target linux` or substitute `macos`. Replace `$HOME/.moi/sdk` with your SDK directory if customized. Repeat for your Android ABIs and flavors. For a new project, run the same candidate executable with `new Counter --pin` instead.
+On Linux or macOS use `"$HOME/.moi/sdk/moi/1.0.0-rc.2/moi" upgrade --dry-run --project . --target linux` or substitute `macos`. Replace `$HOME/.moi/sdk` with your SDK directory if customized. Repeat for your Android ABIs and flavors. For a new project, run the same candidate executable with `new Counter --pin` instead.
 
-Set [`.moi-version`](projects.md#pin-a-project-to-an-sdk) next to `moi.json` to the single line `1.0.0-rc.1` without a leading `v`. Confirm `moi docs` reports RC1, restart the [editor language server](editors.md#use-the-project-sdk) and check a shipping target. For example, on Windows run
+Set [`.moi-version`](projects.md#pin-a-project-to-an-sdk) next to `moi.json` to the single line `1.0.0-rc.2` without a leading `v`. Confirm `moi docs` reports RC2, restart the [editor language server](editors.md#use-the-project-sdk) and check a shipping target. For example, on Windows run
 
 ```sh
 moi deps . --target windows
@@ -43,6 +47,10 @@ moi build . --target windows --release
 ```
 
 To switch back, restore the original pin (or remove the new one if the project was unpinned), package graph and locks together. Restart the language server, confirm the version with `moi docs` and rerun the previous tests. An unrelated unpinned project should still report the original launcher version.
+
+## Try RC1
+
+To reproduce the first candidate, use the [archived RC1 instructions](https://github.com/moi-meta/moi/blob/v1.0.0-rc.1/docs/sdk-upgrades.md#try-rc1). Restore the matching project pin and restart the language server.
 
 ## Move a working checkout
 
@@ -105,6 +113,6 @@ All six means Windows x64, Linux x64, macOS ARM64 and x64, and Android ARM64 and
 
 Run `moi test --suite upgrade` for synthetic conflicts and historical resolver fixtures. Run `moi test --suite package-upgrade` for the published bytes. The latter uses the current CLI with temporary 0.84.0, 0.85.0, 1.0.0-rc.1, 1.0.0-rc.2, 1.0.0 and 1.0.1 identities. It checks all 112 advertised package and target pairs, restores the graph without a registry, rejects rollback with incompatible pins and then restores the old project. It also runs the current SDK directly for read-only shared and store upgrade previews and offline restores on both Android ABIs. The additional SDK identities are resolver simulations.
 
-The [release probe](../tests/integration/compat-release.ss) combined all 16 six-target packages. It ran on Windows x64, Linux x64, both Mac architectures and the Android x86-64 emulator. Android ARM64 was build-only. The [preview fixture](../tests/integration/ecosystem.ss) ran on Windows and built for both Android ABIs. The [store fixture](../tests/integration/store-packages.ss) exercised Play Billing with AdMob and Myket Billing with either Adivery or Tapsell. Each pair built with a fresh lock and rebuilt offline. Launch, pause and resume ran on the emulator. These tests avoid live purchases and ad delivery. See [testing](testing.md) for reproduction.
+In RC1 the [release probe](../tests/integration/compat-release.ss) combined all 16 six-target packages. It ran on Windows x64, Linux x64, both Mac architectures and the Android x86-64 emulator. Android ARM64 was build-only. The [preview fixture](../tests/integration/ecosystem.ss) ran on Windows and built for both Android ABIs. The [store fixture](../tests/integration/store-packages.ss) exercised Play Billing with AdMob and Myket Billing with either Adivery or Tapsell. Each pair built with a fresh lock and rebuilt offline. Launch, pause and resume ran on the emulator. These tests avoid live purchases and ad delivery. See [testing](testing.md) for reproduction.
 
-The [RC1 validation matrix](../PLAN.md#100-rc1--feature-freeze) separates clean installs and release checks from the sustained physical-device sessions planned for RC2.
+RC2 repeated the published package and rollback checks and ran the combined 16-package release on Windows x64 and a physical Galaxy A34. See the [RC1 validation matrix](../PLAN.md#100-rc1--feature-freeze) for the other hosts and the [RC2 results](testing.md#production-validation) for device, renderer and test limits.

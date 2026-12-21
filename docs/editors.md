@@ -2,9 +2,9 @@
 
 Hover over an SDK import such as `moi/ui` to check whether the library is stable, experimental or kept for compatibility. Hover over `ui/text` for its signature, example and declaring interface. Compatibility hovers point to the replacement. Package and local declarations keep their own help. See the [stability guide](api-stability.md).
 
-With SDK 1.0.0-rc.1, VS Code and Zed use the same project pin and local language server. On Windows, [live updates](build-speed.md#installation-and-live-updates) wake on project directory changes, including editor saves that replace a file. Polling remains available if notifications fail. The editor packages are at 0.48.1.
+With SDK 1.0.0-rc.2, VS Code and Zed use the same project pin and local language server. On Windows, [live updates](build-speed.md#installation-and-live-updates) wake on project directory changes, including editor saves that replace a file. Polling remains available if notifications fail. The editor packages are at 0.48.2.
 
-[Try RC1](sdk-upgrades.md#try-rc1) by pinning just one project. Installing the editor update leaves the SDK selection unchanged. Run `moi docs` at the project root and confirm `1.0.0-rc.1`, then reload the VS Code window or restart the Zed language server. Restore the original pin and restart the server to switch back.
+[Try RC2](sdk-upgrades.md#try-rc2) by pinning just one project. Installing the editor update leaves the SDK selection unchanged. Run `moi docs` at the project root and confirm `1.0.0-rc.2`, then reload the VS Code window or restart the Zed language server. Restore the original pin and restart the server to switch back.
 
 In VS Code and Zed, hover over `theme/scale-text` for an example that applies the system text size. A project with `moi-i18n` 0.4.0 installed also gets hover help for `locale-chain`, `plural-category`, `number-text` and `date-text` under its chosen import prefix.
 
@@ -12,13 +12,13 @@ Hover over `screen/mount-at`, `screen/render-at!`, `screen/focused?`, `screen/ro
 
 Starting with moi 0.60.0, both clients use the same hover entries for `moi/build` settings and [native view elements](native-views.md). For a [distribution](distribution.md#distribution-flavors), run `moi deps . --flavor ocean`, set `MOI_EDITOR_FLAVOR=ocean` in the editor environment and restart the language server. Set `MOI_EDITOR_MODE=release` for release pins. The default is debug. Omit the flavor for shared pins only.
 
-Install the [moi SDK](../README.md#installation) and run `moi help` in a new terminal. Download `moi-language-0.48.1.vsix` for VS Code or `moi-zed-0.48.1.zip` for Zed from the [SDK 1.0.0-rc.1 release](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.1). Editor clients have their own version. Both use the installed SDK’s local language server. An Android device is optional.
+Install the [moi SDK](../README.md#installation) and run `moi help` in a new terminal. Download `moi-language-0.48.2.vsix` for VS Code or `moi-zed-0.48.2.zip` for Zed from the [SDK 1.0.0-rc.2 release](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.2). Editor clients have their own version. Both use the installed SDK’s local language server. An Android device is optional.
 
 ### Use the project SDK
 
 After `moi deps .`, VS Code and Zed load pinned [package guides](extensions.md). With `moi-settings`, hover `prefs/defsettings` for the declaration and example. Formatting keeps the schema name on the first line. Duplicate fields, missing defaults and surplus validators get diagnostics. The same server supplies signatures and examples for `moi-crypto` and `moi-secure-storage` without loading native code.
 
-Open the folder containing `moi.json` and [`.moi-version`](projects.md#pin-a-project-to-an-sdk) as a single VS Code workspace folder or Zed worktree. Client 0.48.1 passes that directory to the installed launcher. SDK 0.72.0 or later starts the local server from the exact selected SDK, so navigation, diagnostics and package help use the same installation as the CLI. The launcher never runs a project-supplied script to select an SDK.
+Open the folder containing `moi.json` and [`.moi-version`](projects.md#pin-a-project-to-an-sdk) as a single VS Code workspace folder or Zed worktree. Client 0.48.2 passes that directory to the installed launcher. SDK 0.72.0 or later starts the local server from the exact selected SDK, so navigation, diagnostics and package help use the same installation as the CLI. The launcher never runs a project-supplied script to select an SDK.
 
 Run `moi docs` in the project root to see the selected version and directory. If the pin is missing locally, install that version first. With a checkout launcher, use a checkout matching the pin. Restart the language server after changing the pin. Use separate windows for projects on different SDKs. One server cannot switch SDKs per document.
 
@@ -67,7 +67,7 @@ Import `moi/async` to complete `async/flush` and inspect its stop-only contract,
 
 Run `moi deps examples/tally` from the SDK checkout and open [Tally’s export library](../examples/tally/tally/exports.moi). Hover over `csv/write-safe-row!` to see which cells change. At `pdf/write-report` check the row callback and cancellation arguments. Go to Definition on `dt/format-date` opens the pinned library. The [reporting guide](reports.md) explains the different port types.
 
-With SDK 1.0.0-rc.1 and clients 0.48.1, try this reducer in either editor.
+With SDK 1.0.0-rc.2 and clients 0.48.2, try this reducer in either editor.
 
 ```scheme
 (import)
@@ -88,17 +88,17 @@ to see how the button caption is calculated.
 
 ## VS Code
 
-Download [moi-language-0.48.1.vsix](https://github.com/moi-meta/moi/releases/download/v1.0.0-rc.1/moi-language-0.48.1.vsix). Choose **Extensions → … → Install from VSIX…**, or run the following command.
+Download [moi-language-0.48.2.vsix](https://github.com/moi-meta/moi/releases/download/v1.0.0-rc.2/moi-language-0.48.2.vsix). Choose **Extensions → … → Install from VSIX…**, or run the following command.
 
 ```sh
-code --install-extension moi-language-0.48.1.vsix
+code --install-extension moi-language-0.48.2.vsix
 ```
 
 Open a trusted folder containing a `.moi` file. To inspect generated code, put the cursor on a macro and run **moi: Show Macro Expansion**. VS Code opens it in a second editor. To change the launcher, set the user setting `moi.server.path` to an absolute path to the executable such as `C:/src/moi/moi.cmd` or `/opt/moi/moi`. Restart VS Code after changing PATH or the setting.
 
 ## Zed
 
-Download and extract [moi-zed-0.48.1.zip](https://github.com/moi-meta/moi/releases/download/v1.0.0-rc.1/moi-zed-0.48.1.zip) into a directory you can keep. Install [Rust via rustup](https://rustup.rs/). In the command palette, run **zed: install dev extension** and select the inner directory containing `extension.toml`. In a checkout, select [editors/zed](../editors/zed) directly.
+Download and extract [moi-zed-0.48.2.zip](https://github.com/moi-meta/moi/releases/download/v1.0.0-rc.2/moi-zed-0.48.2.zip) into a directory you can keep. Install [Rust via rustup](https://rustup.rs/). In the command palette, run **zed: install dev extension** and select the inner directory containing `extension.toml`. In a checkout, select [editors/zed](../editors/zed) directly.
 
 Zed builds a WebAssembly adapter and the pinned Tree-sitter Scheme grammar. The first build needs internet access. See [Zed's extension setup](https://zed.dev/docs/extensions/developing-extensions) for the Rust target and WASI SDK. Open a trusted project and choose a `.moi` file. The status bar should show **moi**. The extension also recognizes `.sls` dependencies.
 
