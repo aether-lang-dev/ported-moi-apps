@@ -112,17 +112,20 @@
          (let* ([header (nth args (- i 1))] [names (children header)])
            (unless (and (= 1 (length names)) (id (car names))) (issue header "Expected [name].")))))]
     [(equal? layout "rows")
-     (let ([seen '()] [n (json:ref rule "minItems")])
-       (when (null? args) (issue call "Expected at least one row."))
+     (let* ([seen '()] [n (json:ref rule "minItems")] [maximum (json:ref rule "maxItems" #f)]
+            [rows (list-tail args (min (length args) (json:ref rule "header" 0)))])
+       (when (null? rows) (issue call "Expected at least one row."))
        (for-each
          (lambda (a)
            (let* ([xs (children a)] [key (id (nth xs 0))])
              (cond [(< (length xs) n) (issue a (format "Expected at least ~a items per row." n))]
+                   [(and maximum (> (length xs) maximum))
+                    (issue a (format "Expected at most ~a items per row." maximum))]
                    [(json:ref rule "unique")
                     (cond [(not key) (issue a "Expected an identifier as the row key.")]
                           [(member key seen) (issue (car xs) (format "Duplicate row key ~a." key))]
                           [else (set! seen (cons key seen))])])))
-         args))]
+         rows))]
     [else
      (let ([clauses (json:ref rule "clauses")] [ordinary? #f])
        (for-each

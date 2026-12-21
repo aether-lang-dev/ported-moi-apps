@@ -100,6 +100,8 @@ Schema 1 accepts UTF-8 JSON up to 256 KiB. Put each library under its source pat
 | `{"layout":"rows","minItems":3,"unique":true}` | Require one or more rows with at least three items each. With `unique`, each first item must be a distinct identifier. |
 | `{"layout":"clauses","clauses":{"receive":{"arguments":2,"bind":2},"timeout":{"arguments":1,"last":true}}}` | Each arm has the shape `[(keyword args ...) body ...]`. Complete keywords and check arity. The second receive argument binds a name in that arm only. A timeout may occur only at the end. At least one ordinary arm is required. |
 
+Since SDK 0.82.0 a rows rule can include `"header":1` to leave a schema name on the first line and `"maxItems":3` to allow a field, default and optional validator. Both editor clients and `moi lint` skip the header when checking duplicate fields. The maximum must be at least the minimum. Older SDKs reject these additions, so set the package SDK minimum accordingly.
+
 Positions start at one. Omit `bind` or use zero for no binding. Counts are integers up to 64. `minItems` starts at one. `unique` and `last` default to false. Unknown keys and missing library paths are rejected. The compiler remains authoritative for types, semantics and complex grammar. See [channel forms](https://github.com/moi-meta/moi-channels/blob/v0.1.1/moi-editor.json) for all three channel macros.
 
 ## Publish and upgrade

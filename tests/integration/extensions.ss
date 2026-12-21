@@ -10,7 +10,7 @@
 (put "author/LICENSE" "Test fixture")
 (put "author/README.md" "Test fixture")
 (define guide
-  "{\"schema\":1,\"libraries\":{\"third-party\":{\"blocks\":{\"summary\":\"Read ordered fields.\",\"returns\":\"A list.\",\"example\":\"(@ [id 1])\",\"syntax\":{\"layout\":\"rows\",\"minItems\":2,\"unique\":true}}}}}")
+  "{\"schema\":1,\"libraries\":{\"third-party\":{\"blocks\":{\"summary\":\"Read ordered fields.\",\"returns\":\"A list.\",\"example\":\"(@ Name [id 1])\",\"syntax\":{\"layout\":\"rows\",\"header\":1,\"minItems\":2,\"maxItems\":3,\"unique\":true}}}}}")
 (for-each
   (lambda (before after message)
     (save metadata (replace guide before after))
@@ -19,6 +19,8 @@
   '("../other" "run" "execute" "1" "future" "path" "```")
   '("Missing package library" "Unknown syntax layout" "only the following keys"
     "Expected a boolean" "only the following keys" "only the following keys" "Missing or invalid text"))
+(save metadata (replace guide "\"maxItems\":3" "\"maxItems\":1"))
+(bad "maxItems" "publish" lib "--output" app)
 (save metadata (make-string 262145 #\x))
 (bad "256 KiB" "publish" lib "--output" app)
 (save metadata guide)
@@ -32,14 +34,18 @@
             (obj '("version" . "1.0.0") (cons "source" (leaf archive)) (cons "sha256" hash))))))))
 (pin!)
 (define main (path app "main.moi"))
-(save main "(import third-party:other)\n(other/blocks [id 1] [id 2])\n")
+(save main "(import third-party:other)\n(other/blocks Preferences [id 1] [id 2])\n")
 (moi "deps" app)
 (expect (text (path root "build/editor-packages" hash "moi-editor.json")) => guide)
 (bad "Duplicate row key id" "lint" main "--check")
-(save main "(import third-party:other)\n(other/blocks [id 1] [value 2])\n")
+(save main "(import third-party:other)\n(other/blocks Preferences [id 1 check extra])\n")
+(bad "at most 3" "lint" main "--check")
+(save main "(import third-party:other)\n(other/blocks Preferences)\n")
+(bad "at least one row" "lint" main "--check")
+(save main "(import third-party:other)\n(other/blocks Preferences [id 1] [value 2])\n")
 (moi "lint" main "--check")
 (moi "fmt" main)
-(has (replace (text main) "\r" "") "(other/blocks\n  [id 1]\n  [value 2])")
+(has (replace (text main) "\r" "") "(other/blocks Preferences\n  [id 1]\n  [value 2])")
 (moi "fmt" main "--check")
 ;; An archive received from elsewhere gets the same checks as a local publish.
 (save archive (make-zip

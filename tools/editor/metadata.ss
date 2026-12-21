@@ -37,8 +37,11 @@
          (keys form '("layout" "header" "bind"))
          (binding form (count form "header" 0))]
         [(equal? layout "rows")
-         (keys form '("layout" "minItems" "unique"))
-         (count form "minItems" 1)
+         (keys form '("layout" "header" "minItems" "maxItems" "unique"))
+         (when (assoc "header" (json:members form)) (count form "header" 0))
+         (let ([min-items (count form "minItems" 1)])
+           (when (assoc "maxItems" (json:members form))
+             (count form "maxItems" min-items)))
          (check (boolean? (json:ref form "unique" #f)) "Expected a boolean unique flag")]
         [(equal? layout "clauses")
          (keys form '("layout" "clauses"))
