@@ -23,6 +23,7 @@
     (open sona/tracks)
     (open sona/subtitles)
     (open sona/model)
+    (open sona/settings)
     (open sona/view))
 
   (def root #f)
@@ -69,23 +70,29 @@
                 (when (canvas/bitmap? image)
                   (media-session/artwork! (layout/width (canvas/image-size image))
                     (canvas/bitmap-rgba image))))))])))
+  (def writable? #f)
+  (def requested #f)
   (defn restore [initial]
-    (guard (e [else initial])
+    (set! writable? #f)
+    (guard (e [else (deck-update initial [notice "Can’t read settings · using session defaults"])])
       (set! root (files/open-root (or (getenv "SONA_STORE") "Sona")))
-      (let ([prefs (read (open-input-string (files/read-text root "settings.scm")))])
-        (if (and (list? prefs) (memv (length prefs) '(2 5)) (list? (car prefs))
-            (for-all string? (car prefs)) (real? (cadr prefs)) (<= 0 (cadr prefs) 1))
-          (let* ([data (if (= (length prefs) 5) (cddr prefs) '(#f #f #f))]
-              [pinned (eq? #t (cadr data))] [folder (caddr data)])
-            (deck-update initial [likes (car prefs)] [gain (cadr prefs)]
-              [day (eq? #t (car data))] [pinned pinned] [sheet pinned]
-              [folder (and (string? folder) folder)]))
-          initial))))
-  (defn save [{deck likes gain day pinned folder}]
-    (guard (e [else #f])
-      (when root
-        (files/write-text! root "settings.scm" (format "~s" (list likes gain day pinned folder))))))
-  (defn remember [d] (save d) d)
+      (let-values ([(prefs origin) (files/read-snapshot root "settings.scm" decode-settings)])
+        (set! requested (or prefs (settings initial)))
+        (set! writable? #t)
+        (if (not prefs) initial
+          (deck-update initial [likes (car prefs)] [gain (cadr prefs)]
+            [day (caddr prefs)] [pinned (cadddr prefs)] [sheet (cadddr prefs)]
+            [folder (list-ref prefs 4)]
+            [notice (if (eq? origin 'previous) "Recovered previous settings" initial.notice)])))))
+  (defn save-settings [prefs]
+    (fn [send!]
+      (set! requested prefs)
+      ((async/perform :settings
+          (fn [_ cancelled?]
+            (unless (cancelled?)
+              (files/write-snapshot! root "settings.scm" (format "~s" prefs) decode-settings))
+            #t)
+          5 :settings) send!)))
   (defn volume [d]
     (playback/volume! d.gain)
     (when d.muted (mpv/set-player-muted! #t))
@@ -157,8 +164,8 @@
             [fresh? (not (equal? folder d.folder))]
             [state (merge-tags (deck-update d [catalog files] [folder folder]
                   [folder-label name] [scanning #f] [summary note]) files)])
-          (remember (browse (if fresh?
-                (deck-update state [query ""] [group #f] [filter 'all] [favorites #f]) state))))]
+          (browse (if fresh?
+              (deck-update state [query ""] [group #f] [filter 'all] [favorites #f]) state)))]
       [else (deck-update d [scanning #f] [summary "Can’t read folder · Choose again"])]))
   (defevent act [d event]
     (on (select item)
@@ -192,9 +199,9 @@
     (on (favorites)
       => (browse (deck-update d [favorites (not d.favorites)] [group #f])))
     (on (theme)
-      => (remember (deck-update d [day (not d.day)])))
+      => (deck-update d [day (not d.day)]))
     (on (pin)
-      => (remember (deck-update d [pinned (not d.pinned)])))
+      => (deck-update d [pinned (not d.pinned)]))
     (on (queue)
       => (deck-update d [sheet #t] [browser 'queue]))
     (on (play)
@@ -214,11 +221,11 @@
     (on (library)
       => (deck-update d [sheet #t] [browser 'library]))
     (on (back)
-      => (if d.full (full d #f) (remember (deck-update d [sheet #f] [pinned #f]))))
+      => (if d.full (full d #f) (deck-update d [sheet #f] [pinned #f])))
     (on (expand)
       => (full d (not d.full)))
     (on (like)
-      => (remember (browse (toggle-like d))))
+      => (browse (toggle-like d)))
     (on (shuffle)
       => (deck-update d [shuffle (not d.shuffle)] [history '()] [remaining #f]))
     (on (repeat)
@@ -447,8 +454,8 @@
       => (if (and d.folder (not d.scanning)) (begin-scan d d.folder) d))
     (on (forget-folder)
       => (moi/with-effects
-           (remember (browse (deck-update d [folder #f] [folder-label #f] [catalog '()] [summary #f]
-                 [scanning #f] [group #f] [favorites #f] [filter 'all] [query ""] [panel #f])))
+           (browse (deck-update d [folder #f] [folder-label #f] [catalog '()] [summary #f]
+               [scanning #f] [group #f] [favorites #f] [filter 'all] [query ""] [panel #f]))
            (async/cancel 'catalog) (forget-index root)))
     (on (cancel-scan)
       => (moi/with-effects (deck-update d [scanning #f] [summary #f] [panel #f]) (async/cancel 'catalog)))
@@ -493,8 +500,14 @@
       => (if (eq? d.status :paused)
            (watch d (clock (deck-update d [position (min d.duration (playback/position))])))
            d))
+    (on (timer :settings _)
+      => d)
     (on (timer _ _)
       => (watch d (clock d)))
+    (on (worker :settings status _)
+      when (memq status '(failed timeout))
+      => (set! requested #f)
+         (deck-update d [notice "Could not save settings · check available space"]))
     (on (worker :catalog status value)
       => (scan-result d status value))
     (on (worker :captions status value)
@@ -541,14 +554,12 @@
          d)
     (on (pause)
       => (set! background? #t)
-         (save d)
          (if (and announced? (not d.playing-video)) d
            (begin
              (when (playing? d) (playback/pause!))
              (watch d (deck-update d [auto #f] [status (if (eq? 'playing d.status) 'paused d.status)])))))
     (on (stop)
-      => (save d)
-         (playback/close!)
+      => (playback/close!)
          d)
     (else
       => (let ([next (act d event)])
@@ -562,6 +573,11 @@
           (track-action root d event)
           (step d event))]
       (let* ([leaving (and d.panel (not next.panel))]
+          [save? (and writable? (not (eq? (car event) 'start))
+              (or (memq (car event) '(pause stop))
+                (and (eq? (car event) 'timer) (eq? (cadr event) 'settings))
+                (settings-changed? d next))
+              (not (equal? requested (settings next))))]
           [path next.id]
           [changed? (not (equal? path d.id))]
           [key-mode (player-key-mode next)]
@@ -572,6 +588,10 @@
         (system-player d next event)
         (sync-display (and (not (eq? (car event) :stop)) (keep-display-awake? next background?)))
         (moi/effects next
+          [save? (save-settings (settings next))]
+          [(eq? (car event) 'stop) (async/flush :settings 2)]
+          [(and writable? (not (= d.gain next.gain)) (not (eq? (car event) 'start)))
+            (moi/after :settings .4)]
           [(and leaving (eq? d.panel 'playlists)) (async/cancel 'load-music)]
           [keys-changed?
             (fn [send!] (mpv/player-keys! key-mode))]

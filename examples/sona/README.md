@@ -12,6 +12,8 @@ Opening a file starts it at the front of the queue. Dropping files onto the wind
 
 ## Playback
 
+Sona saves favorites, volume, theme, pinned layout and the library folder in [recoverable settings](../../docs/services.md#recoverable-settings). Volume changes settle for 400 ms before saving. A dedicated worker serializes writes and the app flushes pending settings on exit. If the primary file is damaged, Sona can load `settings.scm.prev`. If neither copy validates it uses session defaults and leaves the originals untouched.
+
 Shuffle visits each queued track once. Repeat Off stops at the end, Repeat All starts a new pass, and Repeat One stays on the current track. Previous retraces recent selections.
 
 Sona publishes audio to [Android's system media controls](../../docs/media-session.md). Start a song, press Home or lock the screen, then use the system panel or headset to pause, resume, seek or change tracks. The same queue, repeat and shuffle settings apply. Android receives the current title, artist, album and available artwork. Video pauses when Sona leaves the foreground. Back closes a sheet or dialog first and minimizes an active music player from the root screen. Removing the task ends playback. Sona does not restore a killed player from the lock screen.

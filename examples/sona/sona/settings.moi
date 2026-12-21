@@ -1,0 +1,23 @@
+(library (sona settings)
+  (export decode-settings settings settings-changed?)
+  (import (open sona/model))
+
+  ;; Older installations stored favorites and volume alone.
+  (defn decode-settings [text]
+    (let* ([port (open-input-string text)] [prefs (read port)])
+      (unless (and (list? prefs) (memv (length prefs) '(2 5))
+          (list? (car prefs)) (for-all string? (car prefs))
+          (real? (cadr prefs)) (<= 0 (cadr prefs) 1) (eof-object? (read port))
+          (or (= (length prefs) 2)
+            (and (boolean? (caddr prefs)) (boolean? (cadddr prefs))
+              (or (not (list-ref prefs 4)) (string? (list-ref prefs 4))))))
+        (error 'settings "Invalid Sona settings"))
+      (if (= (length prefs) 2) (append prefs '(#f #f #f)) prefs)))
+
+  (defn settings [{deck likes gain day pinned folder}]
+    (list likes gain day pinned folder))
+
+  ;; Volume drags settle separately. Ignore transient playback and panel state.
+  (defn settings-changed? [a b]
+    (or (not (eq? a.likes b.likes)) (not (eq? a.day b.day))
+      (not (eq? a.pinned b.pinned)) (not (equal? a.folder b.folder)))))
