@@ -4,7 +4,6 @@
     moi/ui
     moi/view
     moi-playback:playback
-    moi/canvas
     moi/layout
     (open sona/model)
     (open sona/catalog)
@@ -82,25 +81,17 @@
             (list 'download id) #f))
         (if (equal? d.message "Downloading…") '() d.results))))
   (defn entry-key [(list _ action _)] (format "~s" action))
-  ;; The root keeps ticking after the reducer clears the panel.
-  (defn dialog-painter [draw]
-    (fn [tree node w h]
-      (let [level (dialog-progress tree)]
-        (when (positive? level)
-          (canvas/with ([opacity level]) (draw tree node w h))))))
-
   (defview row [d entry]
     (bind [(list title action on?) entry]
       (view/selected on?
         (view/size #f 52
           (button (entry-key entry) title action
-            (dialog-painter
-              (fn [tree node w h]
-                (let [col (if on? (tint d) (ink d))]
-                  (veil (+ (if on? .16 .055) (active? tree node)) 0 2 w (- h 4) 15 (if on? (tint d) (ink d)))
-                  (label 16 (/ h 2) (fit title 15 medium (- w 60)) 15 medium col)
-                  (if on? (disk (- w 22) (/ h 2) 4 (tint d))
-                    (center (- w 22) (/ h 2) "›" 21 medium (soft d)))))))))))
+            (fn [tree node w h]
+              (let [col (if on? (tint d) (ink d))]
+                (veil (+ (if on? .16 .055) (active? tree node)) 0 2 w (- h 4) 15 (if on? (tint d) (ink d)))
+                (label 16 (/ h 2) (fit title 15 medium (- w 60)) 15 medium col)
+                (if on? (disk (- w 22) (/ h 2) 4 (tint d))
+                  (center (- w 22) (/ h 2) "›" 21 medium (soft d))))))))))
   ;;; Build the active player options panel inside the safe area.
   ;;; **Example**  `(menu player screen safe)`
   (defview menu [d screen safe]
@@ -138,14 +129,13 @@
         (view/stack 'options 'start 'start
           (view/transition 'move
             (layer 'base
-              (dialog-painter
-                (fn [t n w h]
-                  (glass d w h 27 .79)
-                  (label 22 36 (fit title 24 strong (- w 83)) 24 strong (ink d))
-                  (label 22 72 (fit note 14 regular (- w 44)) 14 regular (if d.message (tint d) (soft d)))))))
+              (fn [t n w h]
+                (glass d w h 27 .79)
+                (label 22 36 (fit title 24 strong (- w 83)) 24 strong (ink d))
+                (label 22 72 (fit note 14 regular (- w 44)) 14 regular (if d.message (tint d) (soft d))))))
           (at (- width 60) 14 44 44
             (button 'close "Close" '(dismiss)
-              (dialog-painter (icon-painter 'close .93 (ink d) #f))))
+              (icon-painter 'close .93 (ink d) #f)))
           (dialog-viewport width height
             (if (null? items) (view/spacer 'empty-options)
               (ui/lazy-column items (key section) (item-key entry-key)

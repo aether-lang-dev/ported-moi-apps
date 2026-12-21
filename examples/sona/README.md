@@ -24,7 +24,7 @@ Sona publishes audio to [Android's system media controls](../../docs/media-sessi
 
 The dialog and its controls fade in together over 200 ms and fade out over 150 ms. The menu resizes as you switch between subtitles and OpenSubtitles. Reduced motion skips these transitions.
 
-Tap or click outside a Sona menu to close it. The panel header and padding stay inside the menu. In code, pass `#f` as the third argument to `dialog-layer` to require an explicit close action.
+Tap or click outside a Sona menu to close it. The panel header and padding stay inside the menu. The [dialog host](../../docs/navigation.md) fades the whole menu over 200 ms when opening and 150 ms when closing. Reduced motion skips both transitions. In code, pass `#f` as the third argument to `dialog-layer` to require an explicit close action.
 
 On desktop, drag the Sona logo, track name or empty space in the [title bar](../../docs/windows.md#drawing-a-desktop-title-bar) to move the window. Windows and Linux have a group of minimize, maximize or restore, and close buttons on the right. macOS keeps its native controls on the left. The track name yields space to the buttons in compact windows. Fullscreen video hides the entire header. If custom dragging is unavailable, the system title bar stays in place.
 
