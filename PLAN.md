@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.79.1](https://github.com/moi-meta/moi/releases/tag/v0.79.1) reduces [Folio and Sona rendering costs](docs/performance.md#0791-folio-and-sona) and restores the Windows accessibility check. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.80.0](https://github.com/moi-meta/moi/releases/tag/v0.80.0) connects [project setup](docs/projects.md#choose-a-starter), [editor assistance](docs/editors.md#rename-and-imports), offline API search, upgrade previews and [release verification](docs/distribution.md#check-a-saved-release). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,7 +10,6 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.80.0](#0800--developer-experience-and-distribution) | Developer experience and distribution | Take a new project from installation to an independently runnable release. |
 | [0.81.0](#0810--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
 | [Release candidates](#phase-3--release-candidates) | Production validation | Exercise clean installs, upgrades and real devices with the frozen API. |
 | [1.0.0](#100--stable-release) | Stable release | Meet the published acceptance criteria and begin the 1.x compatibility commitment. |
@@ -679,11 +678,11 @@ The [reference runs](docs/performance.md#0790-reference-runs) cover five release
 
 A developer new to Scheme should be able to install moi, correct a mistake, upgrade an app and ship it using the documentation alone.
 
-- [ ] Improve compiler and macro errors with source spans, expected forms and suggested corrections. Make VS Code and Zed honor project SDK selection. Add safe rename, import assistance and missing-package suggestions through the shared server.
-- [ ] Expand project templates and onboarding. Generate a searchable API reference from the same signatures, examples, limitations and package metadata used for hover. Check the published examples against their implementations.
-- [ ] Explore `moi doctor --project .`, `moi upgrade --dry-run`, `moi api diff` and `moi release check`. These are proposed interfaces. Reuse existing CLI checks and preview file changes, dependency conflicts and rollback options before applying an upgrade.
-- [ ] Check application identity, version codes, signing and certificate continuity, selected flavors, permissions, shrinker outputs, diagnostic symbols, assets, native libraries and notices. Explain what each [distribution artifact](docs/distribution.md) contains and how to install or update it.
-- [ ] Reproduce a release from saved sources in a clean checkout with pinned dependencies. Verify the standalone workflow in [ongoing quality and compatibility](#ongoing-quality-and-compatibility).
+- [x] Improve function, event and UI diagnostics at the offending source range. Verify the pinned language server. Offer conservative same-file rename, qualified SDK import fixes and package restoration suggestions in [both editors](docs/editors.md#rename-and-imports).
+- [x] Generate counter and checklist projects with optional SDK pins. Check the README counter, starter tests, public hover signatures and example call shapes. Generate a [searchable HTML reference and JSON snapshot](docs/projects.md#search-and-compare-apis) from editor help and restored shared packages.
+- [x] Run project diagnostics and preview SDK and dependency changes, conflicts and rollback steps with [`moi upgrade --dry-run`](docs/libraries.md#upgrade-a-pinned-project). Compare displayed signatures with `moi api diff`. Native ABI and stability classifications belong to 0.81.
+- [x] Check [Windows ZIPs and Android APKs and bundles](docs/distribution.md#check-a-saved-release) with build receipts. Review identity, flavors, assets, notices, native files, symbols, R8 and Android signer continuity. APKs expose merged permissions. Bundles report requested permissions for store review. Windows Authenticode remains a separate step.
+- [x] Rebuild a pinned Windows project offline from a clean source copy and verify the [standalone workflow](#ongoing-quality-and-compatibility) on Windows and Android. Check saved behavior after a cold launch, without requiring byte-identical toolchain outputs.
 
 ### 0.81.0 · API stabilization and ecosystem migration
 
@@ -750,7 +749,7 @@ An offline-first business application would exercise connected records, dense da
 
 - [ ] Keep [package discovery, installation, upgrades, conflict rollback and removal](tests/integration/registry.ss) in CI. Extend coverage to the SDK version boundary, offline restoration and [package-defined forms](tests/integration/extensions.ss). Check the [MIT notice](LICENSE) and separate dependency notices in packaged apps.
 - [ ] Expand visual and interaction regressions across themes, scaling, screen sizes, renderers, keyboard navigation, screen readers, input methods and mixed scripts. Test platform fallbacks and the absence of unused modules. Keep release workloads separate from development diagnostics.
-- [ ] Carry forward the standalone release check from the earlier live tooling plan. On Windows and Android, select a control, edit behavior, rewind an event and tune a transition. Save the intended source changes, leave a temporary change unsaved and rebuild from a clean checkout. Verify that only saved behavior survives a cold start.
+- [x] Run [the standalone release check](tests/integration/live.ss) on Windows x64 and Android x86_64. Pick a control, edit behavior, rewind an event, tune a transition and save selected changes. A temporary helper yields 909 in development. A cold release from a clean Git checkout yields the saved −95 on both targets.
 - [ ] Inspect releases for the correct runtime, boot images, assets, native libraries and notices. Exclude the development compiler, REPL, inspector, session data and recorded history. Keep example compilation and publication manual and explicitly requested.
 - [ ] Validate Linux and macOS on native desktops before promoting each preview. Record hardware acceleration, performance, scaling, input methods, screen reader behavior, packaging and installation on each supported architecture. Document any remaining gaps in the [capability matrix](docs/capabilities.md).
 

@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.80.0 · Developer experience and distribution
+
+- Start with `moi new Travel --template checklist --pin` for a keyed list, keyboard test and project SDK pin. Diagnose project setup with `moi doctor --project . --host-only`.
+- Use Rename Symbol and qualified import fixes in VS Code and Zed 0.46.0. The shared server follows local bindings, suggests missing packages and points to malformed arguments, event arms and mistyped UI properties. Public names and ambiguous patterns stay out of automatic renames.
+- Look up a signature with `moi api search --filter ui/button`. Export a searchable offline HTML reference or compare JSON signature snapshots using [the API guide](https://github.com/moi-meta/moi/blob/v0.80.0/docs/projects.md#search-and-compare-apis). Preview SDK and package changes with `moi upgrade --dry-run` before editing the project.
+- Keep the new private build receipt with your Windows ZIP, Android APK or AAB. [Check the saved release](https://github.com/moi-meta/moi/blob/v0.80.0/docs/distribution.md#check-a-saved-release) against the project, diagnostic files and previous Android signer. Bundle permissions still need store review. Authenticode verification is separate.
+- Exercise a clean release after saving and discarding live edits on Windows and Android. This SDK release includes example source only.
+
 ## 0.79.1 · Search, Library and Windows accessibility
 
 - Reduce temporary allocations for canvas labels, paint state and visible bounds. Folio now shows the full note preview, indexes saved text on the database worker and reuses fitted labels. Search allocations fell by about 54% on both Windows and the Galaxy A34.
