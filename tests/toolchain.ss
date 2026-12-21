@@ -197,6 +197,22 @@
   (expect (range-subset? tested (range "0.71.0" "2.0.0")) => #f)
   (for-each (lambda (r) (reject! (lambda () (bounds! r platforms))))
     (list (range "1.0.0+abc" "1.0.0+def") (range "1.0.0" "1.0.0-rc.2") (range "1.0" "2.0.0"))))
+(test "Catalog candidates are exact, bounded and cannot widen native claims"
+  (define stable (obj '("min" . "0.85.0") '("before" . "1.1.0")))
+  (define (named ns) (with stable "candidates" ns))
+  (define rc (named '#("1.0.0-rc.1" "1.0.0-rc.2")))
+  (bounds! rc platforms)
+  (expect (in-sdk-range? rc "1.0.0-rc.1+build.8"))
+  (expect (in-sdk-range? rc "1.0.0-rc.3") => #f)
+  (expect (in-sdk-range? rc "1.0.0-beta.1") => #f)
+  (expect (in-sdk-range? rc "1.0.1"))
+  (expect (in-sdk-range? rc "1.1.0") => #f)
+  (expect (range-subset? (named '#("1.0.0-rc.1")) rc))
+  (expect (range-subset? rc stable) => #f)
+  (expect (range-subset? (with stable "min" "1.0.0-rc.1") rc) => #f)
+  (for-each (lambda (xs) (reject! (lambda () (bounds! (named xs) platforms))))
+    (list #f '#() '#("1.0.0") '#("1.0.0-rc.1+build") '#("0.84.0-beta")
+          '#("1.0.0-rc.1" "1.0.0-rc.1") '#("2.0.0-alpha"))))
 (test "implicit playback selects the latest compatible stable release from the SDK snapshot"
   (define (entry v)
     (obj '("name" . "moi-playback") (cons "version" v) (cons "targets" (list->vector platforms))
@@ -420,7 +436,7 @@
          [files (listed-files (guide version #f) version)])
     (expect (= 8 (length files)))
     (for-each (lambda (name) (expect (member name files)))
-              '("moi-source.zip" "moi-sdk-windows-x64.zip" "registry-v1.json"
+              '("moi-source.zip" "moi-sdk-windows-x64.zip" "registry-v2.json"
                 "CHANGELOG.md" "SHA256SUMS.txt" "SHA256SUMS.txt.asc"))
     (for-each (lambda (name)
                 (reject! (lambda () (complete! files (cons name files)))))

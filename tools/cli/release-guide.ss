@@ -51,7 +51,7 @@
   (when configs (for-each (lambda (key) (check-collection src key configs)) platforms))
   (for-each (lambda (n)
     (ensure (equal? (bytes (path src (leaf n))) (bytes n)) "Stale copy of ~a" n))
-    '("CHANGELOG.md" "registry/registry-v1.json"))
+    '("CHANGELOG.md" "registry/registry-v2.json"))
   (save output (cat (trim body) "\n\n## " (trim changes) "\n"))
   (save (path src sums)
     (apply cat (map (lambda (n) (cat (hash-file (path src n)) "  " n "\n")) files)))

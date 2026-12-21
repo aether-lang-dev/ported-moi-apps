@@ -102,7 +102,7 @@
 (define catalog-names
   (delay
     (guard (e [else '()])
-      (let ([index (json:parse (source-text (path+ sdk-root "registry/registry-v1.json")))])
+      (let ([index (json:parse (source-text (path+ sdk-root "registry/registry-v2.json")))])
         (map (lambda (item) (get item "name")) (vector->list (get index "packages")))))))
 (define (import-library-name b entry)
   (let loop ([spec (lower-import b (raw entry))])

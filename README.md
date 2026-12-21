@@ -186,7 +186,7 @@ Use [moi-settings](docs/services.md#recoverable-settings) for preferences and [m
 
 Packages can also [teach the editors new forms](docs/extensions.md). Try `forms/validate-fields` in [Daybreak](examples/daybreak/day/model.moi) or `channels/select` in [Relay](examples/relay/tests/count.moi). Restore pins with `moi deps .` to enable hover, completion, formatting and diagnostics.
 
-Use the SDK’s [catalog snapshot](registry/registry-v1.json) or browse [the live directory](https://moi-meta.github.io/moi-registry/). For example, add short sound effects to the counter.
+Use the SDK’s [catalog snapshot](registry/registry-v2.json) or browse [the live directory](https://moi-meta.github.io/moi-registry/). For example, add short sound effects to the counter.
 
 ```sh
 moi search sound

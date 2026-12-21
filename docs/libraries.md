@@ -41,7 +41,15 @@ If a flavor needs another version of a shared dependency, select a release that 
 
 ### SDK ranges
 
-`min` is inclusive and `before` is exclusive. A prerelease SDK also needs a prerelease bound with the same major, minor and patch. For example, `0.71.0` to `1.0.0` excludes both `1.0.0-rc.1` and `1.0.0`. A tested range from `1.0.0-rc.1` to `2.0.0` includes later 1.0.0 candidates and 1.x stable releases. It excludes `1.0.1-rc.1`. The registry may narrow a native manifest’s range and targets. It cannot expand either.
+`min` is inclusive and `before` is exclusive. A prerelease SDK needs an explicit opt-in. Registry schema 2 adds an optional `candidates` list to the SDK range in entries, native manifests and project pins. Use stable bounds with this list. Each candidate must be a unique prerelease inside the bounds without build metadata.
+
+```json
+{"min":"0.85.0","before":"1.1.0","candidates":["1.0.0-rc.1","1.0.0-rc.2"]}
+```
+
+This admits those two candidates, including local builds with a `+suffix`. It excludes betas and later release candidates. Use `moi info PACKAGE` to see the list. Older SDKs can still use the [frozen schema 1 catalog](https://moi-meta.github.io/moi-registry/registry-v1.json). SDK 0.85 reads both schemas.
+
+Ranges without a list can opt into a prerelease triplet using a prerelease bound with the same major, minor and patch. For example, `0.71.0` to `1.0.0` excludes both `1.0.0-rc.1` and `1.0.0`. A tested range from `1.0.0-rc.1` to `2.0.0` includes later 1.0.0 candidates and 1.x stable releases. It excludes `1.0.1-rc.1`. The registry may narrow a native manifest’s range and targets. It cannot expand either.
 
 Legacy `(moi playback)` honors explicit pins. Missing media packages come only from the bundled snapshot. The SDK prefers the historical versions when compatible and otherwise selects a compatible stable, self-contained release for the target. For reproducible upgrades, pin `moi-playback` and `moi-metadata` explicitly.
 
@@ -254,7 +262,7 @@ Starting with moi 0.61.0, the registry lists only the current package names. Bef
 
 Add the replacements with `moi add moi-mpv`, `moi add moi-swatches` or `moi add moi-spectrum` as needed. Swatches includes Spectrum. Import `moi-mpv:mpv`, `moi-swatches:swatches` and `moi-spectrum:spectrum` to preserve the call prefixes. Tests import `(open moi/test)` and `moi/test/screen` with no extra pin. Use `screen/text` with `expect` for labels and compare `screen/pixel-differences` with zero for images. Run `moi deps` and commit the reviewed project file.
 
-The [registry snapshot](../registry/registry-v1.json) supports offline discovery. Package archive hashes are SHA-256 digests of the ZIP bytes. Native archives are separate downloads. The first build fetches only the headers and selected ABI. Only one plugin may provide `moi.playback` at a given revision. See [playback providers](plugins.md#playback-providers).
+The [registry snapshot](../registry/registry-v2.json) supports offline discovery. Package archive hashes are SHA-256 digests of the ZIP bytes. Native archives are separate downloads. The first build fetches only the headers and selected ABI. Only one plugin may provide `moi.playback` at a given revision. See [playback providers](plugins.md#playback-providers).
 
 To return to system playback on Windows or Android, remove calls to the decoder, drop the `moi-mpv:mpv` import, run `moi remove moi-mpv` followed by `moi add moi-playback` and rebuild. Platform codecs and available features vary by device.
 

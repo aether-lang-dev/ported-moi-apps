@@ -21,7 +21,7 @@
 | Legacy [ARM64](@assets@/moi-legacy-arm64-v8a.apk) · [x86-64](@assets@/moi-legacy-x86_64.apk) | Only for a robot demo originally installed with the 0.1.1–0.7.0 signing key. Choose the same architecture and key for upgrades. |
 | [moi-source.zip](@assets@/moi-source.zip) | Versioned SDK sources used by the installer. GitHub also generates two source archives automatically. |
 | [moi-sdk-windows-x64.zip](@assets@/moi-sdk-windows-x64.zip) | Prebuilt Chez toolchain and cache used by the Windows installer. |
-| [registry-v1.json](@assets@/registry-v1.json) | Package versions, supported targets and checksums used by the CLI. |
+| [registry-v2.json](@assets@/registry-v2.json) | Package versions, supported targets and checksums used by the CLI. |
 | [SHA256SUMS.txt](@assets@/SHA256SUMS.txt) · [signature](@assets@/SHA256SUMS.txt.asc) | SHA-256 checksums of the downloads and a detached OpenPGP signature for that list. |
 | [CHANGELOG.md](@assets@/CHANGELOG.md) | Changes by SDK version. |
 

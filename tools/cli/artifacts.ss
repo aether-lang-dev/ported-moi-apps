@@ -90,7 +90,7 @@
     (for-each (lambda (n) (ensure (and libs (ref (plugin-spec libs n) "native"))
                                    "Expected native plugin ~a" n)) (array config "plugins"))
     (when (module? "playback")
-      (let ([items (array (read-json (path root "registry/registry-v1.json")) "packages")])
+      (let ([items (array (read-json (path root "registry/registry-v2.json")) "packages")])
         (for-each
           (lambda (name)
             (unless (file? (path libs (cat name ".moi-package.json")))

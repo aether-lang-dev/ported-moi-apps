@@ -376,7 +376,7 @@
 ;; Check every cached package, including sublibraries, offline. Older
 ;; immutable archives use the frozen catalog until their pins change.
 (define package-catalog
-  (vector->list (json:ref (json:parse (source-text "registry/registry-v1.json")) "packages")))
+  (vector->list (json:ref (json:parse (source-text "registry/registry-v2.json")) "packages")))
 (for-each
   (lambda (entry)
     (let* ([key (json:ref entry "name")] [version (json:ref entry "version")]

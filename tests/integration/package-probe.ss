@@ -14,7 +14,7 @@
   (when (file-directory? assets)
     (for-each (lambda (f) (copy (under assets f) (under (path app "assets") f))) (walk assets))))
 (moi "add" archive "--project" app "--target" platform-name
-     "--registry" (or location (path root "registry/registry-v1.json")))
+     "--registry" (or location (path root "registry/registry-v2.json")))
 (define package (built (moi "build" app "--release" "--target" platform-name)))
 (when mobile? (lacks (aapt "badging" package) "application-debuggable"))
 (with-env "SDL_AUDIO_DRIVER" "dummy"

@@ -4,7 +4,7 @@ For app upgrades, follow [Upgrade a pinned project](libraries.md#upgrade-a-pinne
 
 ## Inventory
 
-The [0.84.0 snapshot](../registry/registry-v1.json) has 57 releases from 23 packages. Every range ends before 1.0.0. All twelve current native archives also have an exclusive 1.0.0 bound. The following versions are the migration starting points, with the targets currently advertised. None has been certified for 1.0.
+The [0.84.0 snapshot](../registry/registry-v2.json) has 57 releases from 23 packages. Every range ends before 1.0.0. All twelve current native archives also have an exclusive 1.0.0 bound. The following versions are the migration starting points, with the targets currently advertised. None has been certified for 1.0.
 
 | Published packages | Interface | Required targets |
 | --- | --- | --- |

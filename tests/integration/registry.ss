@@ -1,6 +1,6 @@
 ;; Test each transaction against the file on disk, including rejected mutations.
 (define test-target (or requested "windows"))
-(define index-file (tmp "registry-v1.json"))
+(define index-file (tmp "registry-v2.json"))
 (define app (tmp "Reader"))
 (define config (path app "moi.json"))
 (define flags (list "--project" app "--target" test-target))
@@ -31,7 +31,7 @@
       '("license" . "Test") (cons "sdk" (obj '("min" . "0.24.0") '("before" . "1.0.0")))
       '("targets" . #("android-x86_64" "android-arm64-v8a" "windows-x64")))))
 (define (coordinate e) (cat (ref e "name") "@" (ref e "version")))
-(define catalog (array (read-json "registry/registry-v1.json") "packages"))
+(define catalog (array (read-json "registry/registry-v2.json") "packages"))
 (moi "new" app)
 ;; A cached release is trusted only after its archive digest matches.
 (let* ([entry (car catalog)] [hash (ref entry "sha256")]
