@@ -1,6 +1,6 @@
 # Editing moi applications
 
-With SDK 0.81.0, VS Code and Zed use the same project pin and local language server. On Windows, [live updates](build-speed.md#installation-and-live-updates) wake on project directory changes, including editor saves that replace a file. Polling remains available if notifications fail. The editor packages are at 0.46.0.
+With SDK 0.82.0, VS Code and Zed use the same project pin and local language server. On Windows, [live updates](build-speed.md#installation-and-live-updates) wake on project directory changes, including editor saves that replace a file. Polling remains available if notifications fail. The editor packages are at 0.46.0.
 
 In VS Code and Zed, hover over `theme/scale-text` for an example that applies the system text size. A project with `moi-i18n` 0.3.0 installed also gets hover help for `locale-chain`, `plural-category`, `number-text` and `date-text` under its chosen import prefix.
 
@@ -8,9 +8,11 @@ Hover over `screen/mount-at`, `screen/render-at!`, `screen/focused?`, `screen/ro
 
 Starting with moi 0.60.0, both clients use the same hover entries for `moi/build` settings and [native view elements](native-views.md). For a [distribution](distribution.md#distribution-flavors), run `moi deps . --flavor ocean`, set `MOI_EDITOR_FLAVOR=ocean` in the editor environment and restart the language server. Set `MOI_EDITOR_MODE=release` for release pins. The default is debug. Omit the flavor for shared pins only.
 
-Install the [moi SDK](../README.md#installation) and run `moi help` in a new terminal. Download `moi-language-0.46.0.vsix` for VS Code or `moi-zed-0.46.0.zip` for Zed from the [SDK 0.81.0 release](https://github.com/moi-meta/moi/releases/tag/v0.81.0). Editor clients have their own version. Both use the installed SDK’s local language server. An Android device is optional.
+Install the [moi SDK](../README.md#installation) and run `moi help` in a new terminal. Download `moi-language-0.46.0.vsix` for VS Code or `moi-zed-0.46.0.zip` for Zed from the [SDK 0.82.0 release](https://github.com/moi-meta/moi/releases/tag/v0.82.0). Editor clients have their own version. Both use the installed SDK’s local language server. An Android device is optional.
 
 ### Use the project SDK
+
+After `moi deps .`, VS Code and Zed load pinned [package guides](extensions.md). With `moi-settings`, hover `prefs/defsettings` for the declaration and example. Formatting keeps the schema name on the first line. Duplicate fields, missing defaults and surplus validators get diagnostics. The same server supplies signatures and examples for `moi-crypto` and `moi-secure-storage` without loading native code.
 
 Open the folder containing `moi.json` and [`.moi-version`](projects.md#pin-a-project-to-an-sdk) as a single VS Code workspace folder or Zed worktree. Client 0.46.0 passes that directory to the installed launcher. SDK 0.72.0 or later starts the local server from the exact selected SDK, so navigation, diagnostics and package help use the same installation as the CLI. The launcher never runs a project-supplied script to select an SDK.
 
@@ -80,7 +82,7 @@ to see how the button caption is calculated.
 
 ## VS Code
 
-Download [moi-language-0.46.0.vsix](https://github.com/moi-meta/moi/releases/download/v0.81.0/moi-language-0.46.0.vsix). Choose **Extensions → … → Install from VSIX…**, or run the following command.
+Download [moi-language-0.46.0.vsix](https://github.com/moi-meta/moi/releases/download/v0.82.0/moi-language-0.46.0.vsix). Choose **Extensions → … → Install from VSIX…**, or run the following command.
 
 ```sh
 code --install-extension moi-language-0.46.0.vsix
@@ -90,7 +92,7 @@ Open a trusted folder containing a `.moi` file. To inspect generated code, put t
 
 ## Zed
 
-Download and extract [moi-zed-0.46.0.zip](https://github.com/moi-meta/moi/releases/download/v0.81.0/moi-zed-0.46.0.zip) into a directory you can keep. Install [Rust via rustup](https://rustup.rs/). In the command palette, run **zed: install dev extension** and select the inner directory containing `extension.toml`. In a checkout, select [editors/zed](../editors/zed) directly.
+Download and extract [moi-zed-0.46.0.zip](https://github.com/moi-meta/moi/releases/download/v0.82.0/moi-zed-0.46.0.zip) into a directory you can keep. Install [Rust via rustup](https://rustup.rs/). In the command palette, run **zed: install dev extension** and select the inner directory containing `extension.toml`. In a checkout, select [editors/zed](../editors/zed) directly.
 
 Zed builds a WebAssembly adapter and the pinned Tree-sitter Scheme grammar. The first build needs internet access. See [Zed's extension setup](https://zed.dev/docs/extensions/developing-extensions) for the Rust target and WASI SDK. Open a trusted project and choose a `.moi` file. The status bar should show **moi**. The extension also recognizes `.sls` dependencies.
 

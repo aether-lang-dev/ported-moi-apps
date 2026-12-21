@@ -1091,6 +1091,75 @@
       "requires": {
         "moi-playback": "0.3.0"
       }
+    },
+    {
+      "name": "moi-crypto",
+      "version": "0.1.0",
+      "summary": "Authenticated encryption, BLAKE2b-256 and operating system randomness for binary data.",
+      "license": "MIT",
+      "repository": "https://github.com/moi-meta/moi-crypto",
+      "documentation": "https://github.com/moi-meta/moi-crypto/blob/v0.1.0/README.md",
+      "source": "https://github.com/moi-meta/moi-crypto/releases/download/v0.1.0/moi-crypto-0.1.0.zip",
+      "sha256": "2d2c703500e5617a36e560066bc42b77da5dab33c9aa1b066f9ba178badbc5f5",
+      "sdk": {
+        "min": "0.82.0",
+        "before": "1.0.0"
+      },
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "android-arm64-v8a",
+        "android-x86_64"
+      ],
+      "requires": {}
+    },
+    {
+      "name": "moi-secure-storage",
+      "version": "0.1.0",
+      "summary": "Store small secrets with native credential services and status-only worker effects.",
+      "license": "MIT",
+      "repository": "https://github.com/moi-meta/moi-secure-storage",
+      "documentation": "https://github.com/moi-meta/moi-secure-storage/blob/v0.1.0/README.md",
+      "source": "https://github.com/moi-meta/moi-secure-storage/releases/download/v0.1.0/moi-secure-storage-0.1.0.zip",
+      "sha256": "b9abdcb0c52bfa9a58c675b3af2f453f1f3e940dfdd9333620e0911bce7c4ae9",
+      "sdk": {
+        "min": "0.82.0",
+        "before": "1.0.0"
+      },
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "android-arm64-v8a",
+        "android-x86_64"
+      ],
+      "requires": {}
+    },
+    {
+      "name": "moi-settings",
+      "version": "0.1.0",
+      "summary": "Declare reactive preferences with defaults, validation, versioned migrations and backup recovery.",
+      "license": "MIT",
+      "repository": "https://github.com/moi-meta/moi-settings",
+      "documentation": "https://github.com/moi-meta/moi-settings/blob/v0.1.0/README.md",
+      "source": "https://github.com/moi-meta/moi-settings/releases/download/v0.1.0/moi-settings-0.1.0.zip",
+      "sha256": "0d37b68d839df7e5657e5e548ed6b1d5ed3e4f22123adc380a9acdb827b0f81c",
+      "sdk": {
+        "min": "0.82.0",
+        "before": "1.0.0"
+      },
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "android-arm64-v8a",
+        "android-x86_64"
+      ],
+      "requires": {}
     }
   ]
 }

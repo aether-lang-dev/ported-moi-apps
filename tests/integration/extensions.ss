@@ -104,3 +104,10 @@
         "(import moi-forms:f)\n(f/validate-fields [title 1 f] [title 2 f])")
       (bad "duplicate field key" "check" dir)))
   '("account" "checkout") '("forms" "validation"))
+
+;; Real schema rules and native package hovers work without loading their code.
+(let ([dir (tmp "Preferences")])
+  (moi "new" dir)
+  (for-each (lambda (name) (moi "add" (cat name "@0.1.0") "--project" dir))
+            '("moi-settings" "moi-crypto" "moi-secure-storage"))
+  (ok scheme "--libdirs" (cat "tests/mocks" sep "scheme") "--script" "tests/data-editor.ss" dir))

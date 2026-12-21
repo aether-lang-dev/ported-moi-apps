@@ -30,6 +30,34 @@ Run `moi test --suite native-services --service files --target windows` or subst
 
 ### Recoverable settings
 
+For ordinary preferences install `moi add moi-settings@0.1.0`. A declaration gives the defaults and validators in one place. Reading a field tracks just that field. Each session belongs to its creating thread.
+
+```scheme
+(import
+  moi/files
+  moi-settings:prefs
+  moi-settings/store:store)
+
+(prefs/defsettings Preferences
+  [theme 'system (fn [value] (memq value '(system dark light)))]
+  [volume 0.8 (fn [value] (and (real? value) (<= 0 value 1)))])
+
+(def root (files/open-root "Reader"))
+(def preferences
+  (let-values ([(items origin) (store/restore Preferences root "settings.scm")])
+    (prefs/open Preferences items)))
+
+(defn change-theme [theme]
+  (prefs/set! preferences :theme theme)
+  (store/save :preferences Preferences root "settings.scm" preferences))
+```
+
+Read with `(prefs/get preferences :theme)`. Return the effect from `change-theme` in update and handle worker failures. The setter changes memory only. The effect captures a detached snapshot before starting I/O. Use a distinct worker key per file, debounce frequent input and flush on shutdown. Restore once during startup or send validated ordinary entries from a worker.
+
+The [settings package](https://github.com/moi-meta/moi-settings/tree/v0.1.0) stores a versioned plaintext association list. `prefs/versioned` takes the schema, current positive revision and a migration procedure accepting the old revision and payload. Revision zero covers older untagged files. Return all fields, including new defaults. Loading never writes. A newer revision raises even when the previous file is readable. On unrecoverable errors, use a temporary session and leave both files alone. [Sona](../examples/sona/sona/settings.moi) migrates two legacy layouts and uses the lower-level `store/save!` on its existing worker.
+
+#### Custom snapshot formats
+
 For small preferences and navigation state, reserve a filename and its `.prev` sibling. The decoder must be pure, accept the entire UTF-8 string and return one value or raise on invalid input. A decoded `#f` is valid.
 
 ```scheme
@@ -49,6 +77,53 @@ For small preferences and navigation state, reserve a filename and its `.prev` s
 Reading returns the value and `current`, `previous` or `missing`. Only absence of both files yields `#f` and `missing`. Invalid or missing primary data can fall back to a valid backup. Reading never changes either file. An I/O error, a file over 1 MiB or no valid existing copy raises. Offer to retry or export the originals. Before a deliberate reset, move both originals to unused names with `files/move!`. Never replace them with defaults in a failure handler.
 
 A write validates the candidate, copies a valid current file to the backup and then atomically replaces the primary. A damaged primary never replaces a good backup. A process kill can leave an unused temporary file. The two renames are independent and provide no power-loss guarantee. Serialize writes in one [worker lane](async.md) and checkpoint on meaningful changes. Store data only, never queued operations. Use a database transaction for related records or durable operation IDs. See [Sona’s settings](../examples/sona/sona/settings.moi).
+
+### Credentials and encrypted data
+
+SDK 0.82.0 offers two independent packages. Neither changes networking, package verification or default app permissions. Each supports Windows x64, Android ARM64 and x86-64, Linux x64 and both Mac architectures. Add only the package you need.
+
+| Task | Package | Contract |
+| --- | --- | --- |
+| Store a token or a small key | [moi-secure-storage](https://github.com/moi-meta/moi-secure-storage/tree/v0.1.0) | 1–2048 bytes per record. Keep the reverse DNS app ID and record name stable, lowercase and public. |
+| Encrypt a record or compute a digest | [moi-crypto](https://github.com/moi-meta/moi-crypto/tree/v0.1.0) | Binary messages up to 16 MiB. Fresh OS randomness, BLAKE2b-256 and XChaCha20-Poly1305. |
+
+After `moi add moi-secure-storage@0.1.0`, consume credentials on a worker. Supply a synchronous procedure that uses the borrowed bytes before returning. The result of that procedure is discarded. Its errors become a generic failure in the effect.
+
+```scheme
+(import moi-secure-storage:vault)
+
+(defn use-session [authenticate!]
+  (vault/perform :session
+    (fn []
+      (vault/with-secret "org.example.reader" "session" authenticate!))))
+
+(defn sign-out []
+  (vault/perform :logout
+    (fn [] (vault/delete! "org.example.reader" "session"))))
+```
+
+Return these effects from update. On a worker, `(vault/put! app name bytes)` creates or replaces a credential. Clear the input when finished. Keep the key and progress labels public. Only a status reaches the worker result. Handle `ok`, `missing`, `locked`, `cancelled`, `invalidated`, `unavailable` and `failed`. Retry after unlocking or obtaining consent. Reauthenticate after confirmed key loss. Cancellation discards late results but cannot undo a write that reached the OS. Never substitute a settings file when a store fails.
+
+| Host | Backend | Important limits |
+| --- | --- | --- |
+| Android | [Android Keystore](https://developer.android.com/privacy-and-security/keystore) | An app-private, non-exportable wrapping key per record protects AES-GCM ciphertext in no-backup storage. No promise of hardware backing or biometric presence. |
+| Windows | [Credential Manager](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew) | Local generic credentials belong to the current user. The app ID prevents accidental collisions. Other programs under the same account can access credentials. |
+| macOS | [Keychain](https://developer.apple.com/documentation/security/adding-a-password-to-the-keychain) | User prompts and access depend on signing identity and Keychain policy. Explicit cancellation and access denial have distinct statuses. |
+| Linux | [Secret Service via libsecret](https://gnome.pages.gitlab.gnome.org/libsecret/func.password_lookup_sync.html) | Needs a session service and libsecret. A locked or dismissed store can appear unavailable. Missing means no accessible matching item. |
+
+After `moi add moi-crypto@0.1.0`, use `crypto/generate-key` for a 32-byte key. Bind record identity with context bytes, passed separately. The following worker helper returns a boolean and clears the decrypted copy.
+
+```scheme
+(import moi-crypto:crypto)
+
+(defn authentic? [key envelope context]
+  (let ([plain (crypto/unseal key envelope context)])
+    (and plain (begin (crypto/wipe! plain) #t))))
+```
+
+`(crypto/seal key bytes context)` returns byte 1, a fresh 24-byte nonce, a 16-byte tag and ciphertext. `unseal` returns #f for authentication failure or malformed envelopes within the size limit. Keep a versioned reader during upgrades. [Monocypher](https://monocypher.org/manual/aead) implements the primitive. Unkeyed hashes alone cannot authenticate data. Never use a fast hash as a password derivation function.
+
+**Protection limits.** Keep secrets out of model state, settings, events, inspector snapshots, replay, diagnostics and error text. Wiping clears the specific mutable buffer. The runtime, collectors, OS and libraries may retain copies. These packages cannot prevent compromise of the process, device or account, replay of valid ciphertext, data loss after key removal or exposure of record names and sizes. Keep recovery separate. A general-purpose hardware key handle API remains outside this release.
 
 ## SQLite databases
 
