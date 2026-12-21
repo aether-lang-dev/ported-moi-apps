@@ -260,6 +260,8 @@
 (for-each (lambda (w) (hover w (cat "(" w " import-set") "Effect" "Example")) '("import" "prefix" "only"))
 (change "(import moi/system)\n(system/supports? 'haptics)")
 (hover "system/supports?" "hardware" "Returns" "Example")
+(change "(import moi)\n(moi/attempt read-status ok failed)")
+(hover "moi/attempt" "operation" "succeeded" "failed" "without retrying" "Example")
 (change "(import moi/theme)\n(theme/scale-text theme/day 1.5)")
 (hover "theme/scale-text" "base" "factor" "system/text-scale" "Returns" "Example")
 (change "(import moi/ui) (ui/column (options (semantic-group \"Contact\")) (ui/text \"Ready\" (live-region #t)))")

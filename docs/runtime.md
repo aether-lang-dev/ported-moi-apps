@@ -130,6 +130,19 @@ Each stage runs once and can return a model alone or a model and a list of effec
 
 ## Failures
 
+Use `moi/attempt` for a short operation whose failure the model can handle. Return it alongside the next model. The following effect checks the status of an already selected resource.
+
+```scheme
+(moi/with-effects model
+  (moi/attempt read-status
+    (fn [status] (list 'status status))
+    (fn [condition] '(unavailable))))
+```
+
+The zero-argument operation runs once on the app thread and returns one value. A raised condition goes to the failure constructor. Either constructor returns an event for the usual bounded queue. Choose a safe message and a deliberate retry action. There is no automatic replay or rollback. Use [workers](async.md) for storage, networking and other blocking work. A failure constructing or sending the event still terminates the callback. Use this effect during normal operation since shutdown accepts no more events.
+
+An exception in the error hook or a later cleanup cannot replace the original release diagnostic. Secondary failures log their phase only in release builds. Development logs include the condition.
+
 An optional fourth argument to `moi/run` receives a failure record when a callback raises. Inspect it with `moi/failure?`, `moi/failure-phase`, `moi/failure-event` and `moi/failure-condition`. Phases include `update`, `effect`, `view`, `permission`, `poll` and `present`. The event is the most recently handled message. The runtime logs the error, closes the sensors and exits with status 1. When a subscription cleanup raises at shutdown, the loop finishes cleanup and reports the `cleanup` phase with the `stop` event. If another callback already failed, that first failure stays primary and cleanup errors are logged separately. The hook is for reporting. It cannot safely resume a partially completed frame.
 
 ## Local files

@@ -1,5 +1,5 @@
 (library (moi state)
-  (export define-model event-case event-fn effects with-effects extend-effects dispatch after every cancel)
+  (export define-model event-case event-fn effects with-effects extend-effects dispatch attempt after every cancel)
   (import (chezscheme) (moi model) (only (moi private patterns) match-message) (only (moi private timers) after every cancel))
 
   ;; This library has no SDL dependency. Tests can call update directly.
@@ -61,5 +61,16 @@
                  (lambda (result extra)
                    (values result (if (null? extra) prior (append prior extra)))))))]
         [_ (syntax-violation 'extend-effects "expected [name update] followed by an update body" form)])))
+
+  ;; Only the operation may fail recoverably. Programmer errors in the event
+  ;; constructors or dispatcher still reach the runtime's effect guard.
+  (define (attempt operation succeeded failed)
+    (unless (and (procedure? operation) (procedure? succeeded) (procedure? failed))
+      (error 'attempt "expected a thunk and two event constructors"))
+    (lambda (send!)
+      (let-values ([(event payload)
+                    (guard (e [else (values failed e)])
+                      (let ([value (operation)]) (values succeeded value)))])
+        (send! (event payload)))))
 
   (define (dispatch message) (lambda (send!) (send! message))))

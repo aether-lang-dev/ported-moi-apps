@@ -126,6 +126,8 @@
     "Two values, the next model and the list of effects." "(@ model (%after :hide 2))")
    (extend-effects (("[next update]" "body ...")) "Bind the model from an update, then run another update. Both can return a model alone or a model and effects."
     "The final model and both effect lists combined in order." "(@ [next (update model event)]\n  (%with-effects next (%dispatch '(saved))))")
+   (attempt (("operation" "succeeded" "failed")) "Run a short operation once after committing the model. The zero-argument procedure returns one value or raises. The matching constructor builds an event from that value or condition. Use a worker for blocking I/O. Constructor and dispatch failures remain fatal."
+    "An effect that queues one outcome without retrying." "(@ read-status (fn [s] (list 'status s)) (fn [e] '(unavailable)))")
    (dispatch "Queue a message for the update loop after the model changes. Return this as an effect."
     "An effect procedure." "(%with-effects model (@ '(refresh)))")))
 (document! "private/timers"

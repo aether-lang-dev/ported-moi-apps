@@ -1,9 +1,15 @@
-(import (chezscheme) (only (moi test) expect) (prefix (moi) m:) (prefix (moi diagnostics) d:))
+(import (chezscheme) (only (moi test) expect) (prefix (moi) m:) (prefix (moi diagnostics) d:)
+        (prefix (moi async) a:))
 (define previous (d:last-failure))
 (define (update s e)
   (cond [(not previous)
          (if (eq? (car e) 'start)
-             (m:with-effects s (m:dispatch '(fixture "event-secret")))
+             (m:with-effects s
+               (a:watch 'first (lambda (wake!)
+                 (values (lambda () #f) (lambda () (m:log-line "released first")))))
+               (a:watch 'second (lambda (wake!)
+                 (values (lambda () #f) (lambda () (error 'private "cleanup-secret")))))
+               (m:dispatch '(fixture "event-secret")))
              (error 'private "message-secret"))]
         [(eq? (car e) 'start)
          (d:clear-failure!)
@@ -11,4 +17,7 @@
          (call-with-output-file "result.txt" (lambda (p) (display previous p)))
          1]
         [else (+ 1 s)]))
-(m:run 0 update (lambda (s) (m:clear #x111b25)))
+(m:run 0 update (lambda (s) (m:clear #x111b25))
+  (lambda (failure)
+    (m:log-line (format "observed ~a" (m:failure-phase failure)))
+    (error 'private "handler-secret")))

@@ -11,6 +11,15 @@
   (define (report issue)
     (report! (failure-phase issue) (failure-event issue) (failure-condition issue)))
 
+  ;; Never replace the primary diagnostic, or put raw condition data in
+  ;; release logs when an error observer or subscription cleanup also fails.
+  (define (secondary! phase condition)
+    (log-line (format "Secondary ~a failure~a" phase
+                (if release-info ""
+                    (guard (e [else ""])
+                      (string-append ": " (with-output-to-string
+                        (lambda () (display-condition condition)))))))))
+
   (define (smoke-check)
     (let ([probe (map (lambda (x) (* x 7)) '(4 5 6))])
       (log-line (format "before GC: ~a" (car (reverse probe))))
@@ -25,15 +34,14 @@
       (set! failed? #t)
       (report issue)
       (when on-error
-        (guard (e [else (report (make-failure 'on-error (failure-event issue) e))])
+        (guard (e [else (secondary! 'on-error e)])
           (on-error issue)))
       1)
     ;; Pool teardown runs after the loop's guard. Preserve a primary
     ;; failure even if disposing a subscription also raises.
     (guard (e [else
                (if failed?
-                   (begin (log-line (format "Secondary cleanup failure: ~a"
-                                      (with-output-to-string (lambda () (display-condition e))))) 1)
+                   (begin (secondary! 'cleanup e) 1)
                    (fail! (make-failure 'cleanup '(stop) e)))])
       (with-workers (lambda () (drive* args initial update view fail! legacy? input)) wake-event)))
   (define (drive* args initial update view fail! legacy? input)
