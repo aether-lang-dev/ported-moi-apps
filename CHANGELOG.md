@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.81.0 · Shared native host
+
+- Build the four hosts from [platforms](https://github.com/moi-meta/moi/tree/v0.81.0/platforms). Shared SDL and Chez code lives in `platforms/shared/`. Android owns JNI callbacks and document access. Windows owns the Win32 clipboard and memory sampler.
+- For direct builds, change `cmake -S native` to `cmake -S platforms` and configure a fresh binary directory. Standalone plugin tests can use `platforms/shared/include`. The CLI migrates existing desktop builds and isolates Android staging automatically.
+- Keep package sources in `native/` and include `moi_plugin.h` and `moi_playback.h` by name. ABI 2, provider revisions, Scheme APIs and package pins are unchanged. Existing apps and examples need no edits.
+- Check document operation numbers, inset layout, build cache migration and plugin isolation in the regression suites. The download includes VS Code and Zed 0.46.0 and example source.
+
 ## 0.80.0 · Developer experience and distribution
 
 - Start with `moi new Travel --template checklist --pin` for a keyed list, keyboard test and project SDK pin. Diagnose project setup with `moi doctor --project . --host-only`.

@@ -77,6 +77,16 @@ The optional ABI 2 [Android manifest block](libraries.md#android-plugin-fields) 
 
 An optional fully qualified `initializer` implements `public static void initialize(android.app.Application app)`. The SDK generates one Application subclass and calls each distinct initializer on the Android main thread in package-name order. Do not retain an activity, start blocking work or create views there. Initializers and AAR components run with the app’s privileges. Reserve this hook for process setup.
 
+### Standalone native tests
+
+For a standalone harness on SDK 0.81.0 or later, pass the checkout as `MOI_ROOT` to CMake. Update test targets that previously included `native/include`.
+
+```cmake
+target_include_directories(probe PRIVATE "${MOI_ROOT}/platforms/shared/include")
+```
+
+A package built by `moi build` already receives that include directory. Leave package sources in their own `native/` tree and keep the SDK’s shared implementation headers off the include path.
+
 ### Plugin descriptor
 
 The SDK adds [`platforms/shared/include/`](../platforms/shared/include/) to the compiler search path. Include `moi_plugin.h` by name. The runtime owns plugin discovery and dispatch through its private plugin manager. Packages supply callbacks through the descriptor below.

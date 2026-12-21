@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.80.0](https://github.com/moi-meta/moi/releases/tag/v0.80.0) connects [project setup](docs/projects.md#choose-a-starter), [editor assistance](docs/editors.md#rename-and-imports), offline API search, upgrade previews and [release verification](docs/distribution.md#check-a-saved-release). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.81.0](https://github.com/moi-meta/moi/releases/tag/v0.81.0) brings the common runtime and all four hosts together under [platforms](platforms/). The [upgrade notes](platforms/README.md#upgrading-a-source-checkout) cover direct CMake builds and plugin tests. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,7 +10,6 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.81.0](#0810--shared-native-host) | Shared native host | Verify host boundaries, plugin builds and the source layout upgrade. |
 | [0.82.0](#0820--cryptography-and-secure-storage) | Cryptography and secure storage | Validate optional packages and OS-backed storage without adding default dependencies. |
 | [0.83.0](#0830--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
 | [Release candidates](#phase-3--release-candidates) | Production validation | Exercise clean installs, upgrades and real devices with the frozen API. |
@@ -690,9 +689,9 @@ A developer new to Scheme should be able to install moi, correct a mistake, upgr
 
 A platform port should show which pieces it supplies and which pieces it inherits. Keep one SDL and Chez runtime, select one host at build time and keep app-specific dependencies in packages.
 
-- [ ] Move the runtime, windowing, rendering, input, service contracts and plugin headers into [platforms/shared](platforms/shared/). Give [platforms](platforms/) one CMake entry point and keep OS adapters beside their host.
-- [ ] Separate Android document and window integration from portable code. Check service selection, contract parity and plugin header isolation across targets. Preserve ABI 2 and package layouts.
-- [ ] Exercise upgrades with existing build caches, offline builds and native plugin probes. Review the external packages, examples, editor tooling and authoring instructions.
+- [x] Move the runtime, windowing, rendering, input, service contracts and plugin headers into [platforms/shared](platforms/shared/). Give [platforms](platforms/) one CMake entry point and keep OS adapters beside their host.
+- [x] Separate Android document and window integration from portable code. Check service selection, contract parity and plugin header isolation across targets. Preserve ABI 2 and package layouts.
+- [x] Exercise upgrades with existing build caches, offline builds and native plugin probes. Review the external packages, examples, editor tooling and authoring instructions.
 
 ### 0.82.0 · Cryptography and secure storage
 
@@ -842,7 +841,7 @@ Use the [Chez cross-compilation instructions](https://github.com/cisco/ChezSchem
 | --- | --- |
 | `tools/` | Check prerequisites, build Chez, compile Scheme and stage assets |
 | [`platforms/`](platforms/) | Android packaging and the four OS hosts and adapters |
-| `platforms/shared/` | Shared runtime, SDL rendering, optional services and public plugin headers |
+| [`platforms/shared/`](platforms/shared/) | Shared runtime, SDL rendering, optional services and public plugin headers |
 | `scheme/` | Portable event loop and Scheme interfaces to native functions |
 | [Examples](examples/) | Runnable applications, including Daybreak, Sona and Relay |
 | [Editors](editors/) | VS Code and Zed clients for the SDK language server |
