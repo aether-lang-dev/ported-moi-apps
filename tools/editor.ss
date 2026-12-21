@@ -47,5 +47,6 @@
 
 (let ([args (command-line-arguments)])
   (cond [(equal? args '("lsp")) (serve (standard-input-port) (standard-output-port))]
+        [(equal? args '("manifest")) (load "tools/editor/manifest.ss")]
         [(and (pair? args) (equal? (car args) "api")) (load "tools/editor/api.ss")]
         [else (apply run-checks args)]))

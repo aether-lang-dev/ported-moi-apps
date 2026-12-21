@@ -2,6 +2,8 @@
 
 moi compiles `.moi` applications with Chez Scheme. SDL3 handles windows, input and rendering. The SDK supplies the Android and desktop hosts. Start with the app's files and keep platform glue out of the project.
 
+Use `moi docs api-stability` to check a library’s status. Prefer stable SDK imports. Run `moi docs sdk-upgrades` and `moi upgrade --dry-run` before changing the project SDK and its package pins. Check each release flavor separately and keep the previous lock files for rollback.
+
 ## Follow an interaction
 
 The counter walkthrough below applies to the default template. For the checklist template, start with `app/checklist.moi`. Each checkbox sends a toggle event with a stable item ID to `app/model.moi`. The keyboard test in `tests/model.moi` checks that the first visible item receives Space after reordering.

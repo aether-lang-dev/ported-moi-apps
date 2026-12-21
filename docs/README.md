@@ -6,6 +6,8 @@ The SDK includes these guides. Run `moi docs` for a topic list or `moi docs inde
 
 To find an API without an editor, try `moi api search --filter ui/button`. [Export an offline reference or compare signatures across SDKs](projects.md#search-and-compare-apis).
 
+See the [library stability policy](api-stability.md) and [checked API manifest](../api/0.85.0.scm) for the frozen feature set.
+
 ## From a counter to an application
 
 1. **Run the starter.** [Install moi](../README.md#installation), generate a [project](projects.md), and connect [VS Code or Zed](editors.md). Run its headless tests before opening a window.
@@ -29,7 +31,7 @@ Examples use the installed `moi` command unless they refer to files in the SDK c
 | Notify, share, add menus or use the tray | [Desktop and mobile integration](integration.md) | [Capability checks](capabilities.md) |
 | Play a sound or build a media player | [Sound effects](libraries.md#short-sound-effects), [playback](services.md#audio-and-video) and [Android media sessions](media-session.md) | [Sona](../examples/sona/) |
 | Reuse Scheme or publish a plugin | [Package-defined forms](extensions.md), [Scheme syntax](syntax.md), [library locks](libraries.md) and [package authoring](plugins.md) | [Palette](../examples/palette/) |
-| Upgrade moi and pinned packages | [SDK selection](projects.md#pin-a-project-to-an-sdk), [dependency upgrades](libraries.md#upgrade-a-pinned-project) and the [1.0 inventory](sdk-upgrades.md) | [Upgrade rehearsal](../tests/integration/upgrade.ss) |
+| Upgrade moi and pinned packages | [SDK selection](projects.md#pin-a-project-to-an-sdk), [dependency upgrades](libraries.md#upgrade-a-pinned-project) and the [0.85 migration guide](sdk-upgrades.md) | [Upgrade rehearsal](../tests/integration/upgrade.ss) |
 | Select Android SDKs by edition | [Distribution flavors](distribution.md#distribution-flavors), [manifest fields](libraries.md#android-plugin-fields) and [native views](native-views.md) | [Native tiles](../tests/fixtures/distributions/README.md) |
 
 ## Understand the SDK

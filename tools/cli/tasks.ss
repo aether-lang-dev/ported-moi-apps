@@ -5,6 +5,7 @@
   [(package-examples release-guide package-demo package-sdk package-editors release-package) (load "tools/cli/distribute.ss")]
   [(verify-apks verify-demo) (load "tests/distribution.ss")]
   [(build-speed) (load "tests/build-speed.ss")]
+  [(api-manifest) (load "tools/cli/api-manifest.ss")]
   [(unicode) (load "tools/cli/unicode.ss")]
   [(test-cli) (run scheme "--libdirs" "scheme" "--script" "tests/toolchain.ss")]
   [else (fail "Unknown SDK task ~a" input)])

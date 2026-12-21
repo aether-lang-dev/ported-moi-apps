@@ -16,7 +16,8 @@
     (case (car x)
       [(quote quasiquote syntax quasisyntax) (void)]
       [(foreign-procedure)
-       (let ([args (if (eq? (cadr x) '__collect_safe) (cddr x) (cdr x))])
+       ;; A case clause may list the keyword without a declaration.
+       (let ([args (if (and (pair? (cdr x)) (eq? (cadr x) '__collect_safe)) (cddr x) (cdr x))])
          (when (and (list? args) (= (length args) 3) (string? (car args)))
            (apply foreign! symbols file args)
            (set! count (+ count 1))))]
@@ -36,6 +37,8 @@
              (let loop ()
                (let ([x (read port)])
                  (unless (eof-object? x) (visit file x) (loop))))))]))
+(visit "case" '(case form [(foreign-procedure) #t]))
+(expect count => 0)
 (let ([t (make-hashtable string-hash string=?)])
   (foreign! t "in" "copy" '(void* u8* size_t) 'void*)
   (foreign! t "out" "copy" '(u8* void* size_t) 'void*)

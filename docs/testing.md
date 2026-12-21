@@ -199,7 +199,7 @@ Record speech and focus observations separately. A focus outline or a passing AP
 
 Run `moi test` for the Unicode boundary corpus, composition and history regressions. Run `moi test examples/folio` for note recovery, locale changes and reopening from saved rows. The model tests use in-memory rows.
 
-For native testing, create a disposable project with `moi new Writing --id org.moi.writing` and add `moi add moi-i18n@0.3.0 --project Writing`. Copy [writing.moi](../tests/writing.moi) as `Writing/main.moi` and [writing-probe.sls](../tests/writing-probe.sls) beside it. Build a release for the target under test. The entry point runs assertions against the native shaper, then opens a bilingual form. Look for `PASS native writing` in the host log. The probe uses private APIs to inspect the caret.
+For native testing, create a disposable project with `moi new Writing --id org.moi.writing` and add `moi add moi-i18n@0.4.0 --project Writing`. Copy [writing.moi](../tests/writing.moi) as `Writing/main.moi` and [writing-probe.sls](../tests/writing-probe.sls) beside it. Build a release for the target under test. The entry point runs assertions against the native shaper, then opens a bilingual form. Look for `PASS native writing` in the host log. The probe uses private APIs to inspect the caret.
 
 1. Select the embedded English text, drag a selection handle, cut and paste, then undo. Compare the restored punctuation, digits, Arabic marks and emoji. Use Home and End on wrapped lines and Ctrl+Home and Ctrl+End across paragraphs.
 2. With a Japanese keyboard, type nihon and choose 日本. Check that Undo skips the unfinished reading. Repeat with Korean 한글 and Pinyin nihao → 你好. Try cancelling an unfinished word and switching fields. Candidate placement belongs to the keyboard when it uses its own suggestion strip.
@@ -211,7 +211,7 @@ For native testing, create a disposable project with `moi new Writing --id org.m
 
 Start with [the static control gallery](../tests/control-gallery.moi). Copy it into a disposable project as `main.moi` and build a desktop release. It needs no packages or app styling. Choose a page with `PLAIN_PAGE` (`basic`, `plain`, `choices`, `messages`, `menu` or `popover`) and set `PLAIN_W` and `PLAIN_H` in logical units. Start with the default theme, then repeat with `PLAIN_STYLE` set to `day`, `large`, `contrast` and `rtl`. Use the executable’s `--smoke` argument for PNG captures. Check the first frame for sizing and use the interactive probe for settled motion, focus and input.
 
-For a release probe, create a disposable project with `moi new Booking`, run `moi add moi-forms@0.3.0 --project Booking` and replace its `main.moi` with [the booking fixture](../tests/control-form.moi). Run `moi build Booking --target windows --release`. Repeat with `x86_64` or `arm64-v8a` and the [Android signing settings](#release-packages).
+For a release probe, create a disposable project with `moi new Booking`, run `moi add moi-forms@0.4.0 --project Booking` and replace its `main.moi` with [the booking fixture](../tests/control-form.moi). Run `moi build Booking --target windows --release`. Repeat with `x86_64` or `arm64-v8a` and the [Android signing settings](#release-packages).
 
 On a narrow screen, open the City picker, choose Paris, hide the software keyboard if it appears and scroll down to Book. Submit with the first two fields empty. Check that the viewport reveals Name and displays both errors. Type a name, press Tab, type 3 and press Enter. Wait for Saved. Try an outside tap on the More menu, then open it again with the keyboard and dismiss with Escape. On a wide screen, confirm the chips fit on a single line and the controls keep their values after resizing.
 
@@ -331,13 +331,15 @@ Run `moi test --suite maven` after Android setup. It builds a temporary file rep
 
 ## Package migration
 
+Run `moi tools api-manifest` to compare the SDK against the [reviewed baseline](api-stability.md). The `contract` suite checks added, removed and changed rows. The `package-upgrade` suite restores every current and previous pin, upgrades under the new SDK, exercises explicit preview selection, checks flavors and developer dependencies, and rolls back offline. See [SDK migration](sdk-upgrades.md) for release probes and limits.
+
 Run `moi test --suite compat-release` to restore all sixteen cross-platform packages, verify their pins with the registry unavailable and run one release consumer on the current desktop. For Android add `--target arm64-v8a` or `--target x86_64`. A dedicated emulator selected with `--serial` enables runtime checks. To rehearse the 0.85 release before publishing, add `--source tests/fixtures/packages-085.json`. The [manual workflow](../.github/workflows/package-migration.yml) checks out the exact reviewed commits, regenerates the ZIPs and compares each digest before running the probe on Linux and both Macs. Only use trusted commits for a build.
 
 ## Report packages
 
 Run `moi test --suite reports --target windows` to compare a clean baseline with the three individual packages and all three together. The [fixture](../tests/integration/reports.ss) checks asset isolation, notices, the embedded font license and a real conversion. Repeat with `--target arm64-v8a` or `--target x86_64` to inspect release APKs. Supply `--serial emulator-5584` on a matching SDK emulator to sign, install and launch each temporary package. Run one Android target at a time. Use `--source path/to/zips` when testing unpublished candidate archives.
 
-Run `moi test --suite extensions` for the package metadata and editor checks. The independent [CSV](https://github.com/moi-meta/moi-csv/tree/v0.1.0/tests), [calendar](https://github.com/moi-meta/moi-datetime/tree/v0.1.0/tests) and [PDF](https://github.com/moi-meta/moi-pdf/tree/v0.1.0/tests) tests include strict decoding, transition fixtures, bounded pagination and text extraction. See [measurements and limitations](reports.md#release-footprint).
+Run `moi test --suite extensions` for the package metadata and editor checks. The independent [CSV](https://github.com/moi-meta/moi-csv/tree/v0.2.0/tests), [calendar](https://github.com/moi-meta/moi-datetime/tree/v0.2.0/tests) and [PDF](https://github.com/moi-meta/moi-pdf/tree/v0.2.0/tests) tests include strict decoding, transition fixtures, bounded pagination and text extraction. See [measurements and limitations](reports.md#release-footprint).
 
 ## Release packages
 
@@ -354,9 +356,9 @@ Only run this section on an explicit request for example builds. The Stability, 
 Use a clean checkout at the release commit. Keep credentials and the distribution directory outside tracked files. Use the same Android demo keystore across releases. On Windows set `ANDROID_USER_HOME` to the directory containing the established demo `debug.keystore`. The builds use the release profile with a test certificate. Check the certificate against the last release before uploading.
 
 ```powershell
-.\moi.cmd tools package-examples --target windows --output dist/v0.84.0
-.\moi.cmd tools package-examples --target arm64-v8a --output dist/v0.84.0
-.\moi.cmd tools package-examples --target x86_64 --output dist/v0.84.0
+.\moi.cmd tools package-examples --target windows --output dist/v0.85.0
+.\moi.cmd tools package-examples --target arm64-v8a --output dist/v0.85.0
+.\moi.cmd tools package-examples --target x86_64 --output dist/v0.85.0
 ```
 
 Dispatch **Linux desktop** and **macOS desktop** at the same commit with the `examples` input enabled. Download the three artifacts whose names end in `-examples` after confirming the run commit and result. Put their contents directly into the same distribution directory. To reproduce locally use `./moi tools package-examples --target linux` under a desktop session, or `./moi tools package-examples --target macos` on each Mac architecture. The default destination is `build/distribution`.
@@ -368,9 +370,9 @@ The tool builds each top-level `.moi` file and each project containing `moi.json
 For a regular SDK release, run the following from the tested commit. For an explicitly requested release with apps, stage all six collections, standalone demos and both legacy demo upgrades alongside the SDK files and add `--with-examples` to `release-guide`.
 
 ```powershell
-.\moi.cmd tools release-guide --source dist/v0.84.0 --output build/release-notes.md
-gpg --armor --detach-sign dist/v0.84.0/SHA256SUMS.txt
-gpg --verify dist/v0.84.0/SHA256SUMS.txt.asc dist/v0.84.0/SHA256SUMS.txt
+.\moi.cmd tools release-guide --source dist/v0.85.0 --output build/release-notes.md
+gpg --armor --detach-sign dist/v0.85.0/SHA256SUMS.txt
+gpg --verify dist/v0.85.0/SHA256SUMS.txt.asc dist/v0.85.0/SHA256SUMS.txt
 ```
 
 The command checks the exact file list and versioned notes. With `--with-examples`, it also verifies the [app download table](../tools/cli/release-guide.md), all six inventories and archived READMEs before writing `SHA256SUMS.txt` and the guide. Keep the notes outside the upload directory. Use the generated Markdown as the draft body, compare every uploaded file and SHA-256 digest with the local directory, then publish. Never reuse a released version.
@@ -384,14 +386,14 @@ The packaging script stages the mascot as a project and runs the same `--release
 .\moi.cmd tools verify-demo --source build/distribution
 ```
 
-For the older signing key, use `moi tools verify-apks --source dist/v0.84.0 --legacy` with the two downloaded legacy APKs. Packaging and APK verification require no Python.
+For the older signing key, use `moi tools verify-apks --source dist/v0.85.0 --legacy` with the two downloaded legacy APKs. Packaging and APK verification require no Python.
 
 Stage the Windows ZIP and both APKs from `build/distribution/`. Other Windows builds can overwrite the convenience copy in `build/`. Pass `--source build/distribution` to `moi test --suite android` or `moi test --suite stability` to run the exact distribution builds. Android may reject a downgrade or an upgrade signed with another key. Use a fresh test AVD for incompatible installations.
 
-To verify a downloaded release, place `moi-windows-x64.zip`, `moi-arm64-v8a.apk` and `moi-x86_64.apk` together in a directory such as `dist/v0.84.0`. Run this from the matching checkout after preparing the two Android targets.
+To verify a downloaded release, place `moi-windows-x64.zip`, `moi-arm64-v8a.apk` and `moi-x86_64.apk` together in a directory such as `dist/v0.85.0`. Run this from the matching checkout after preparing the two Android targets.
 
 ```powershell
-moi tools verify-demo --source dist/v0.84.0
+moi tools verify-demo --source dist/v0.85.0
 ```
 
 This check compares the packaged boot images with fresh development builds. It decompresses the records without executing the downloaded Scheme code. On Windows, every probe must also match a development build converted to Chez's native VFASL format. The check verifies that the mascot excludes the reload service, REPL compiler, picker, preview controls, frame tracing, native test fixtures, optional SQLite and media backends, and Android camera permission. Use the [release notes](../CHANGELOG.md) to choose between the two Android signing keys for demo upgrades. The demo keys are for testing. Use your own signing configuration for store distribution.

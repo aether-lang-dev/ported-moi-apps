@@ -153,6 +153,8 @@ Use [`moi/files`](services.md#app-files) for relative paths, directories and ato
 
 ## Public libraries
 
+The [stability guide](api-stability.md) lists the status of each SDK library, replacements for compatibility imports and the separate platform guarantees.
+
 Use `moi/ui` for controls with named properties and `moi/view` for the application loop, layout and positional constructors. Both produce the same elements. Libraries under `(moi private …)` are internal.
 
 | Import | Purpose | Example |
