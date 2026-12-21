@@ -114,7 +114,7 @@ Each CPU measurement uses the median of seven warmed samples with collection bef
 For a release workload, start with `moi test --suite workloads --target windows --app daybreak --runs 1`.
 See [performance](performance.md#release-workloads) for comparisons and trace analysis.
 Run the [Linux desktop](linux.md) or [Mac desktop](macos.md) suite on the corresponding host.
-The Windows accessibility suite uses the system .NET Framework compiler for the MSAA client.
+The Windows accessibility suites use the system .NET Framework compiler for their MSAA and UI Automation clients.
 The network suite uses the .NET 8 SDK on PATH or in `$MOI_SDK/dotnet8` for its local HTTPS and WebSocket server.
 
 To add a suite, put a Chez script in `tests/integration/NAME.ss` and use the
@@ -158,6 +158,21 @@ Run `moi tools build-speed --target arm64-v8a` from a Git checkout with a prepar
 The script reports milliseconds and bytes in `build/speed/<run>/results.json`. The reload value is the median of three project compilations after an initial warm-up. It excludes change detection, device transfer and drawing. The first build may include platform provisioning or Gradle downloads. For installation timing, use `moi test --suite install` on Windows. Add `--source path/to/moi-sdk-windows-x64.zip` to check a prebuilt SDK, reject corrupt archives, verify warm caches and build the first Windows release. The test uses a local archive of Git HEAD, a temporary user profile and a disposable SDK. On Unix, point `MOI_SDK` at an empty directory and run `sh tests/install.sh` to exercise the piped installer before Chez is available.
 
 The [Stability workflow](../.github/workflows/stability.yml) runs the Windows packaging job on pushes and pull requests. Release branches and manual runs also exercise the installer, Scheme tests and Android builds on Linux and macOS. The Linux job checks activation in Bash, Zsh and Fish. Emulator and physical device checks run separately.
+
+## Assistive technology
+
+The [accessibility fixture](../tests/accessibility.moi) combines a scrollable form, a 10,000-row list and a dialog. Both suites build temporary projects in release mode. They do not use an example app.
+
+| Environment | Command | Coverage |
+| --- | --- | --- |
+| Windows x64 | `moi test --suite automation` | Read the UI Automation hierarchy, edit and select text, toggle, set a slider, jump to the last row, reject a retired provider, confirm modal isolation and focus return. Check Home, Page Down, End and Enter through Windows key messages. |
+| Dedicated Android emulator | `moi test --suite automation-android --serial emulator-5566` | Run an isolated instrumentation client. Check the virtual tree, password masking, validation, emoji selection, slider and switch actions, page scrolling, stale rows and dialog focus. Substitute the AVD’s serial. |
+
+On Windows, keep the temporary Access window in front while the keyboard-only pass runs. If Windows blocks automatic focus, select that window within 25 seconds. For unattended tests use `moi test --suite automation --background`. This still runs the UI Automation workflow and list navigation but skips typing into the foreground window.
+
+For a manual pass, copy the fixture over `main.moi` in a disposable project. Run it with Narrator on Windows and TalkBack on Android. Submit an empty address, find the error, enter a valid address, change Alerts and Level and select a distant row. Save, check that only the dialog is reachable, then close it and verify focus returns to Save. Repeat on Windows with the reader off using Tab, Shift+Tab, Enter, arrows, Home, Page Down and End. Check visible focus, large text, high contrast and reduced motion. On Android repeat with the keyboard open.
+
+Record speech and focus observations separately. A focus outline or a passing API assertion cannot establish what a reader says. Listen for group names, the error, a single status announcement and the absence of password contents. The 0.77.0 checks observed reader focus and interaction on Windows and an Android emulator. Spoken wording and physical Android hardware remain manual checks.
 
 ## Mixed-script editing
 

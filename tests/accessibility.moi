@@ -1,0 +1,63 @@
+;; Standalone platform fixture. No user files or network access.
+(import
+  moi/ui
+  moi/view
+  moi/controls
+  moi/state
+  moi/layout
+  moi/theme
+  moi/system)
+
+(defstruct Form [email ""] [sent? #f] [level 3] [active? #f] [row #f])
+(def rows (list->vector (iota 10000)))
+
+(defevent update [model event]
+  (on (edit text)
+    => (Form-update model [email text] [sent? #f]))
+  (on (toggle)
+    => (Form-update model [active? (not model.active?)]))
+  (on (level amount)
+    => (Form-update model [level amount]))
+  (on (pick n)
+    => (Form-update model [row n]))
+  (on (submit)
+    => (Form-update model [sent? #t]))
+  (on (close)
+    => (Form-update model [sent? #f]))
+  (else => model))
+
+(defview content [model area]
+  (def valid? (memv #\@ (string->list model.email)))
+  (def error (and model.sent? (not valid?) "Include an @ sign"))
+  (ui/column (options (gap 6))
+    (ui/scroll-view
+      (ui/column (options (gap 6) (semantic-group "Contact"))
+        (ui/text "Contact" (decorative #t))
+        (ui/field "Email" (value model.email) (validation-error error)
+          (accessible-description "For receipts") (on-change (state/event-fn :edit)))
+        (ui/field "PIN" (value "secret") (input-mode :password) (on-change (fn [s] '(ignore))))
+        (ui/switch "Alerts" (checked model.active?) (on-change '(toggle)))
+        (ui/slider "Level" (min 0) (max 10) (step 1) (value model.level)
+          (on-change (state/event-fn :level)))
+        (ui/button "Save" (on-click '(submit)))
+        (ui/text (or error (and model.row (format "Selected ~d" model.row)) "Choose a row")
+          (live-region #t)))
+      (size #f (min 410 (* .72 (layout/height area)))))
+    (ui/lazy-column rows (key :list) (item-key values) (accessible-name "Records")
+      (render (fn [i]
+          (ui/button (format "Row ~d" i) (on-click (list 'pick i)) (selected (eqv? i model.row)))))
+      (row-height 52))))
+
+(defview screen [model area]
+  (def accepted (and model.sent? (memv #\@ (string->list model.email))))
+  (view/themed (theme/scale-text (if (system/high-contrast?) theme/high-contrast theme/day) (system/text-scale))
+    (controls/dialog :dialog (view/inset :page 12 (content model area))
+      (and accepted
+        (view/size 240 136
+          (view/surface :panel :solid 12
+            (ui/column (options (gap 8))
+              (ui/text "Saved")
+              (ui/button "Close" (on-click '(close)))))))
+      '(close))))
+
+(view/run-sized (Form-new) update screen)

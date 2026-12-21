@@ -86,6 +86,8 @@ jobs:
         run: ./moi.cmd test --suite registry
       - name: Verify the optional packages in Windows and Android releases
         run: ./moi.cmd test --suite ecosystem
+      - name: Exercise Windows UI Automation against a release fixture
+        run: ./moi.cmd test --suite automation --background
       - name: Test Windows bundle and Scheme services
         if: inputs.examples
         run: ./moi.cmd test --suite windows
