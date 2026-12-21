@@ -11,7 +11,7 @@
 
 (defview view [selection]
   (ui/column (options (gap 8))
-    (ui/text (if selection (format "Selected ~d" selection) "Choose a row"))
+    (ui/text (if selection (format "Selected ~d" selection) "Choose a row") (live-region #t))
     (ui/lazy-column items (key :list) (item-key values)
       (render (fn [item]
           (ui/inset

@@ -121,6 +121,8 @@ Try `forms/validate-fields` in Daybreak. Hover for an example, use Go to Definit
 
 ## Hover and signature help
 
+Both clients use the SDK’s language server for [accessibility properties](ui.md#accessibility). Try completion in a column’s `options` for `semantic-group`, in a field for `accessible-description` and on text for `decorative` and `live-region`. Hover over `view/semantic-group` for the wrapper form. Restart the language server after switching SDKs.
+
 Both editors get help from the SDK's `moi lsp`. If your editor still shows generated code on hover, check which SDK the launcher uses and restart the language server after updating it. The original 0.31.0 extensions work with the updated server.
 
 Hover over an SDK binding to see its arguments, purpose, result and a short example. This includes native services such as `playback/seek!`, `files/read-text`, `database/query` and `http/request`. Completion and signature help use the same reference. The server follows imports, so these two buttons get different examples.

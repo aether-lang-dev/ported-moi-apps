@@ -23,19 +23,20 @@
   (def error-message
     (and (not (string=? email "")) (not (memv #\@ (string->list email)))
       "Include @ in the email address"))
-  (view/themed (theme/scale-text theme/day (system/text-scale))
+  (view/themed (theme/scale-text (if (system/high-contrast?) theme/high-contrast theme/day) (system/text-scale))
     (view/inset 'page 14
       (view/scroll-view 'scroll 'vertical
-        (view/column 'form 8 'center
-          (view/type-style 'title (view/label 'heading "Write a note"))
-          (view/text-area 0 "Note" (vector-ref model 0) (change 0))
-          (view/validation-error error-message
-            (view/field-content #f
-              (and (not (string=? email ""))
-                (view/icon-button 'clear-email 'close "Clear email" '(change 1 "")))
-              (entry 1 "Email" 'email)))
-          (entry 2 "Number" 'number)
-          (entry 3 "Password" 'password)
-          (view/button 'reset "Reset draft" '(reset)))))))
+        (view/semantic-group "Write a note"
+          (view/column 'form 8 'center
+            (view/decorative #t (view/type-style 'title (view/label 'heading "Write a note")))
+            (view/text-area 0 "Note" (vector-ref model 0) (change 0))
+            (view/validation-error error-message
+              (view/field-content #f
+                (and (not (string=? email ""))
+                  (view/icon-button 'clear-email 'close "Clear email" '(change 1 "")))
+                (view/accessible-description "Use an address with an @ sign" (entry 1 "Email" 'email))))
+            (entry 2 "Number" 'number)
+            (entry 3 "Password" 'password)
+            (view/button 'reset "Reset draft" '(reset))))))))
 
 (view/run initial update view)
