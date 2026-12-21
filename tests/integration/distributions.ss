@@ -6,8 +6,8 @@
 (define desktop-test? (member abi '("windows" "linux" "macos")))
 (when serial
   (ensure (and (option 'build) (not desktop-test?)) "Use --serial with --build and an Android ABI")
-  (check-avd)
-  (temporary-android-key!))
+  (check-avd))
+(when (and (option 'build) (not desktop-test?)) (temporary-android-key!))
 (define (binary-text b) (bytevector->string b (make-transcoder (latin-1-codec))))
 (define (inspect-package file bundle? which other)
   (define prefix (if bundle? "base/" ""))
@@ -50,6 +50,9 @@
     (write-json lock data))
   (let ([apk (built (apply moi (append release '("--offline"))))])
     (inspect-package apk #f which other)
+    (has (apply moi "release" "check" "--project" app "--source" apk flags) "PASS release check" which)
+    (bad "Release flavor differs" "release" "check" "--project" app "--source" apk
+         "--target" abi "--flavor" other)
     (when serial
       (with-apk app-id apk (lambda ()
         (let* ([pid (launch app-id)] [read-log (lambda () (app-log pid))])
@@ -60,7 +63,10 @@
           (expect (launch app-id) => pid)
           (let ([log (await-log read-log "moi: resumed" (cat which " resumed"))])
             (lacks log (cat other " mounted") "NoSuchMethodError" "UnsatisfiedLinkError")))))))
-  (inspect-package (built (apply moi "package" app "--format" "aab" "--offline" flags)) #t which other))
+  (let ([bundle (built (apply moi "package" app "--format" "aab" "--offline" flags))])
+    (inspect-package bundle #t which other)
+    (has (apply moi "release" "check" "--project" app "--source" bundle flags)
+         "Bundle requested permissions" "PASS release check")))
 (when (and (option 'build) (not desktop-test?))
   (has (ok java "-cp" (path sdk "gradle-8.11.1/lib/*") "groovy.ui.GroovyMain"
            (path sample "artifacts.groovy") "platforms/android/maven.gradle" (tmp "artifacts"))
