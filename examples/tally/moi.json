@@ -6,13 +6,17 @@
   "versionCode": 2,
   "dependencies": {
     "moi-csv": {
-      "version": "0.1.0",
-      "source": "https://github.com/moi-meta/moi-csv/releases/download/v0.1.0/moi-csv-0.1.0.zip",
-      "sha256": "fa48eea6b320c9c3f10e25b766379481b118fc8b1def96d0f2271ae6dffc837b",
+      "version": "0.2.0",
+      "source": "https://github.com/moi-meta/moi-csv/releases/download/v0.2.0/moi-csv-0.2.0.zip",
+      "sha256": "1c5a3741f948d08a716fc5ed19a7245386c854e867a803f678e52f2b6ebf8a8f",
       "constraints": {
         "sdk": {
-          "min": "0.84.0",
-          "before": "1.0.0"
+          "min": "0.85.0",
+          "before": "1.1.0",
+          "candidates": [
+            "1.0.0-rc.1",
+            "1.0.0-rc.2"
+          ]
         },
         "targets": [
           "windows-x64",
@@ -25,13 +29,17 @@
       }
     },
     "moi-datetime": {
-      "version": "0.1.0",
-      "source": "https://github.com/moi-meta/moi-datetime/releases/download/v0.1.0/moi-datetime-0.1.0.zip",
-      "sha256": "0705d33e578c7cae7b1373aca91c972f25337f99ba7aae5689b390d7b015308c",
+      "version": "0.2.0",
+      "source": "https://github.com/moi-meta/moi-datetime/releases/download/v0.2.0/moi-datetime-0.2.0.zip",
+      "sha256": "51a572f46fe0cf37b056f993f7b32771c51a353562179705020d25521978b765",
       "constraints": {
         "sdk": {
-          "min": "0.84.0",
-          "before": "1.0.0"
+          "min": "0.85.0",
+          "before": "1.1.0",
+          "candidates": [
+            "1.0.0-rc.1",
+            "1.0.0-rc.2"
+          ]
         },
         "targets": [
           "windows-x64",
@@ -44,13 +52,17 @@
       }
     },
     "moi-pdf": {
-      "version": "0.1.0",
-      "source": "https://github.com/moi-meta/moi-pdf/releases/download/v0.1.0/moi-pdf-0.1.0.zip",
-      "sha256": "6329033efbbc5beb82d169f7b0d7e2408bbf0154cd7017125353e9abb0f7984f",
+      "version": "0.2.0",
+      "source": "https://github.com/moi-meta/moi-pdf/releases/download/v0.2.0/moi-pdf-0.2.0.zip",
+      "sha256": "474e3901ccbead5b68718c7b7f138b2a1ce36556d24c80fa075a247b561416b2",
       "constraints": {
         "sdk": {
-          "min": "0.84.0",
-          "before": "1.0.0"
+          "min": "0.85.0",
+          "before": "1.1.0",
+          "candidates": [
+            "1.0.0-rc.1",
+            "1.0.0-rc.2"
+          ]
         },
         "targets": [
           "windows-x64",

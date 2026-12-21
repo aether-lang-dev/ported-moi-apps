@@ -1,5 +1,7 @@
 # Examples
 
+These sources target moi 0.85.0. Six projects pin external packages. Run `moi deps examples/sona --target windows` for Sona or substitute another project and target. See the [package migration table](../docs/sdk-upgrades.md) before copying pins to an older checkout.
+
 For an editable practice project, run `moi new Travel --template checklist --pin`, then `moi test Travel`. Compare its keyboard test with [Tasks](tasks/), which builds the same control with two UI APIs. Look up `moi api search --filter ui/checkbox` to see which properties the control accepts. To include package APIs, restore a project’s dependencies and run `moi api search --project examples/daybreak --filter moi-forms/validate-fields` from the SDK checkout.
 
 The [Native tiles integration example](../tests/fixtures/distributions/README.md) builds a shared app with two Android providers and a desktop fallback. It requires moi 0.60.0 or later.
