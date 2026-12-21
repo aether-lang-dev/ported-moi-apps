@@ -18,12 +18,12 @@
   ;;; Return the opaque interior of the moving sheet inside a viewport.
   ;;; **Example**  `(covered-area panel screen)` excludes the rounded corners.
   (defn covered-area [panel screen]
-    (let ([x (max (layout/x screen) (+ 2 (layout/x panel)))]
-        [y (max (layout/y screen) (+ 28 (layout/y panel)))]
-        [right (min (+ (layout/x screen) (layout/width screen))
-            (+ (layout/x panel) (layout/width panel) -2))]
-        [bottom (min (+ (layout/y screen) (layout/height screen))
-            (+ (layout/y panel) (layout/height panel) -28))])
+    (let [x (max (layout/x screen) (+ 2 (layout/x panel)))
+        y (max (layout/y screen) (+ 28 (layout/y panel)))
+        right (min (+ (layout/x screen) (layout/width screen))
+          (+ (layout/x panel) (layout/width panel) -2))
+        bottom (min (+ (layout/y screen) (layout/height screen))
+          (+ (layout/y panel) (layout/height panel) -28))]
       (and (< x right) (< y bottom) (layout/bounds x y (- right x) (- bottom y)))))
 
   ;; The same clock drives the modal frame, scrim and every menu painter.
@@ -46,11 +46,11 @@
   ;;; Block the player through exit and restore its keyboard focus after dismissal.
   ;;; **Example**  `(dialog-layer player (and open? menu) #f)` requires explicit dismissal.
   (defn dialog-layer case
-    [(base panel) (dialog-layer base panel #t)]
-    [(base panel dismiss-on-outside?)
+    ([base panel] (dialog-layer base panel #t))
+    ([base panel dismiss-on-outside?]
       (tree/themed (if panel opening closing)
         (tree/animate 'dialog-visibility (if panel 1 0) 'move
-          (tree/modal-layer 'dialog-layer base panel '(dismiss) 'dialog dismiss-on-outside?)))])
+          (tree/modal-layer 'dialog-layer base panel '(dismiss) 'dialog dismiss-on-outside?)))))
 
   ;;; Return a panel that slides in from the bottom and retains its content during exit.
   ;;; **Example**  `(sliding-panel open? x y bottom width height content)`

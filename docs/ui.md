@@ -103,8 +103,8 @@ key, hit target, keyboard handling and accessible name.
 ```scheme
 (view/at 16 24 180 44
   (view/paint-local [tree node w h] (view/button 'open title '(open))
-    (let ([color (case (view/interaction tree node)
-                   [(pressed focus hover) #x64d6b3] [else #xffffff])])
+    (let [color (case (view/interaction tree node)
+                   [(pressed focus hover) #x64d6b3] [else #xffffff])]
       (canvas/label 8 10 16 color (canvas/fit-text title 16 #f (- w 16))))))
 ```
 
@@ -191,7 +191,7 @@ Use [`defevent`](runtime.md#matching-messages) to name the coordinates. For exam
 
 ```scheme
 (defevent dismiss-drag [_ event]
-  (on (drag-end x y dx dy)
+  (on :drag-end [x y dx dy]
     => (and (> dy 48) '(back)))
   (else => #f))
 

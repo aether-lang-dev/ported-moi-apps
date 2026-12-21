@@ -2,22 +2,22 @@
   (export Item initial update)
   (import)
 
-  (defstruct Item id title [packed? #f])
+  (defstruct Item {.id .title .packed? #f})
 
   ;;; A new packing list. **Example**  `(length initial)`
   (def initial
-    (list (Item-new [id 1] [title "Passport"])
-      (Item-new [id 2] [title "Charger"])
-      (Item-new [id 3] [title "Headphones"])))
+    (list (Item-new {.id 1 .title "Passport"})
+      (Item-new {.id 2 .title "Charger"})
+      (Item-new {.id 3 .title "Headphones"})))
 
   ;;; Toggle a row by ID or reverse the list. **Example**  `(update initial '(toggle 2))`
   (defevent update [items event]
-    (on (toggle id)
+    (on :toggle [id]
       => (map (fn [item]
              (if (= id item.id)
-               (Item-update item [packed? (not item.packed?)])
+               (Item-update item {.packed? (not item.packed?)})
                item))
            items))
-    (on (reverse-order)
+    (on :reverse-order []
       => (reverse items))
     (else => items)))

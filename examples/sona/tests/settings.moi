@@ -5,12 +5,12 @@
   (open sona/settings))
 
 (test "Restore settings without starting playback or reapplying a user action"
-  (def state (deck-new [likes '("hello")] [pinned #t] [folder "Music"]))
+  (def state (deck-new {.likes '("hello") .pinned #t .folder "Music"}))
   (expect (decode-settings (prefs/encode preferences (settings state))) => (settings state))
-  (expect (decode-settings "(() .7)") => (settings (deck-new [gain .7])))
+  (expect (decode-settings "(() .7)") => (settings (deck-new {.gain .7})))
   (expect (decode-settings (format "~s" '(("hello") .72 #f #t "Music"))) => (settings state))
   (expect-raises condition? (decode-settings "(moi-settings 2 ())"))
-  (expect (not (settings-changed? state (deck-update state [gain .5] [sheet #t]))))
-  (expect (settings-changed? state (deck-update state [day #t])))
+  (expect (not (settings-changed? state (deck-update state {.gain .5 .sheet #t}))))
+  (expect (settings-changed? state (deck-update state {.day #t})))
   (for-each (fn [s] (expect-raises condition? (decode-settings s)))
     '("(() .7) junk" "((" "((1) .8)" "(() 2)" "(() .4 #t #t 88)" "(() .5 1 #t #f)")))

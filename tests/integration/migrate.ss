@@ -20,23 +20,35 @@
   (moi "migrate" colors "--output" (tmp "again.moi"))
   (expect (text (tmp "again.moi")) => (text colors)))
 (put "conflict.moi" "(import (prefix (app theme) t/) moi/theme)")
-(put "records.moi" "(import)\n(defstruct Point [x y])\n(defmodel Page [count 2])\n(defn read-x [(fields Point x)] x)\n(assert (= (read-x (Point 2 4)) (Page-count (make-Page))))\n(def data '(fields Point x))")
+(put "records.moi" "(import)\n(defstruct Point [x y])\n(defmodel Page [count 2])\n(defn read-x [point] point.x)\n(assert (= (read-x (Point 2 4)) (Page-count (make-Page))))\n(def data '(fields Point x))")
 (moi "migrate" (tmp "records.moi") "--from-054" "--output" (tmp "records-new.moi"))
-(has (text (tmp "records-new.moi")) "(defstruct Point x y)" "(defstruct Page [count 2])"
-     "(defn make-Page [] (Page-new))" "[{Point x}]" "'(fields Point x)")
+(has (text (tmp "records-new.moi")) "(defstruct Point {.x .y})" "(defstruct Page {.count 2})"
+     "(defn make-Page [] (Page-new))" "[point] point.x" "'(fields Point x)")
 (moi "check" (tmp "records-new.moi"))
-(put "arms.moi" "(import)\n(defstruct Item id [active? #t])\n(defevent reduce [s e]\n  [(pick {Item id}) ; => :when\n    :when (positive? id) (when #f (display \"x\")) id]\n  [else s])\n(defn read-id [item] (match item [{Item id} :when (positive? id) id] [else 0]))\n(def data '(match t [a b] [else c]))\n(def n (let match ([i 0]) (if (zero? i) (match 1) i)))")
+(put "arms.moi" "(import)\n(defstruct Item id [active? #t])\n(defevent reduce [s e]\n  [(pick id) ; => :when\n    :when (positive? id) (when #f (display \"x\")) id]\n  [else s])\n(defn read-id [item] (match item [id :when (positive? id) id] [else 0]))\n(def data '(match t [a b] [else c]))\n(def n (let match ([i 0]) (if (zero? i) (match 1) i)))")
 (unchanged (tmp "arms.moi") (lambda ()
   (has (moi "migrate" (tmp "arms.moi") "--from-055") "Preview only" "separate pattern")
   (moi "migrate" (tmp "arms.moi") "--from-055" "--output" (tmp "arms-new.moi"))))
-(has (text (tmp "arms-new.moi")) "(on (pick {Item id}) ; => :when" "when (positive? id) => (when"
-     "(else => s)" "[{Item id} when (positive? id) => id]" "[else => 0]"
-     "'(match t [a b] [else c])" "(match 1)" "(defstruct Item id [active? #t])")
+(has (text (tmp "arms-new.moi")) "(on :pick [id] ; => :when" "when (positive? id) => (when"
+     "(else => s)" "(id when (positive? id) => id)" "(else => 0)"
+     "'(match t [a b] [else c])" "(match 1)" "(defstruct Item {.id .active? #t})")
 (moi "check" (tmp "arms-new.moi"))
 (moi "migrate" (tmp "arms-new.moi") "--from-055" "--output" (tmp "twice.moi"))
 (expect (text (tmp "twice.moi")) => (text (tmp "arms-new.moi")))
 (bad "Choose either" "migrate" (tmp "arms.moi") "--from-055" "--from-054")
-(put "current-record.moi" "(import) (def y 1) (defstruct T [x y])")
+(put "patterns.moi" "(import) (defn title [{Task title}] title)")
+(bad "record destructuring" "migrate" (tmp "patterns.moi") "--from-082" "--output" (tmp "patterns-new.moi"))
+(expect (file? (tmp "patterns-new.moi")) => #f)
+(put "bindings.moi" "(import)\n(defstruct T x [y 2])\n(def t (T-new [x 3]))\n(def v (let* ([x t.x] [y (+ 1 x)]) (cond [(positive? y) y] [else 0])))\n(def q '(cond [else 0]))")
+(moi "migrate" (tmp "bindings.moi") "--from-082" "--output" (tmp "flat.moi"))
+(has (text (tmp "flat.moi")) "(defstruct T {.x .y 2})" "(T-new {.x 3})"
+     "(let* [x t.x y (+ 1 x)] (cond (when (positive? y) => y) (else => 0)))" "'(cond [else 0])")
+(moi "check" (tmp "flat.moi"))
+(put "tight.moi" "(import)\n(defstruct T x[  y 2])\n(def t (T-new [; required\n x 1][y 0]))\n(def v (let* ([x t.x][y x]) (cond [(positive? y)y] [else 0])))\n(defevent f [s e] (on (  tick) => s) (else => s))")
+(moi "migrate" (tmp "tight.moi") "--from-082" "--output" (tmp "tight-new.moi"))
+(has (text (tmp "tight-new.moi")) "; required\n .x 1 .y 0" "[x t.x y x]" "(when (positive? y) => y)" ":tick []")
+(moi "check" (tmp "tight-new.moi"))
+(put "current-record.moi" "(import) (def y 1) (defstruct T {.x y})")
 (moi "migrate" (tmp "current-record.moi") "--output" (tmp "unchanged.moi"))
 (expect (text (tmp "unchanged.moi")) => (text (tmp "current-record.moi")))
 (bad "duplicate namespace" "migrate" (tmp "conflict.moi") "--output" (tmp "conflict-out.moi"))

@@ -7,7 +7,7 @@
     (let loop ([fp 0] [acc '()])
       (let-values ([(x next) (get-datum/annotations p sfd fp)])
         (if (eof-object? x) (reverse acc)
-            (loop next (cons (if (equal? (ext name) "moi") (group-patterns x) x) acc)))))))
+            (loop next (cons (if (equal? (ext name) "moi") (application-form x s) x) acc)))))))
 (define (definition-body forms)
   (if (and (pair? forms) (pair? (annotation-stripped (car forms)))
            (eq? 'library (car (annotation-stripped (car forms)))))

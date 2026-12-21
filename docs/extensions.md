@@ -77,7 +77,7 @@ Save this as `Contact/tests/lookup.moi` and run `moi test Contact`.
   attempt:find)
 
 (test "The caller keeps its own result binding"
-  (let ([result 7] [calls 0])
+  (let [result 7 calls 0]
     (expect (find/when-found [row] (begin (set! calls (+ calls 1)) '(name . 5))
               (+ result (cdr row))) => 12)
     (expect calls => 1)

@@ -106,7 +106,7 @@
       (screen/send! tree (list 'up 15 (- h 5) .1)))
     (mount-scrim #t)
     (expect (tap) => '(back))
-    (let ([box (tree/node-bounds (screen/node tree 'scrim))])
+    (let [box (tree/node-bounds (screen/node tree 'scrim))]
       (expect (= w (layout/width box)))
       (expect (= h (layout/height box))))
     (expect (= 1 (length (tree/semantics tree))))
@@ -117,10 +117,10 @@
 
   (defn check-dialog [w h]
     (defn mount-dialog [open? dismiss?]
-      (let ([player (tree/size w h (tree/button 'player "Play" '(play)))]
-          [menu (and open? (tree/size 220 160
-                (tree/stack 'content 'start 'start
-                  (tree/size 80 44 (tree/button 'choose "Choose" '(choose))))))])
+      (let [player (tree/size w h (tree/button 'player "Play" '(play)))
+          menu (and open? (tree/size 220 160
+              (tree/stack 'content 'start 'start
+                (tree/size 80 44 (tree/button 'choose "Choose" '(choose))))))]
         (screen/render! tree (dialog-layer player menu dismiss?) w h)))
     (defn tap [x y]
       (screen/send! tree (list 'down x y 0))

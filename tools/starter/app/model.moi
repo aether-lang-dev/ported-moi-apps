@@ -7,8 +7,8 @@
   ;;; Return the next count after an increment or reset message.
   ;;; **Example**  `(update initial '(increment))`
   (defevent update [count event]
-    (on (increment)
+    (on :increment []
       => (+ count 1))
-    (on (reset)
+    (on :reset []
       => 0)
     (else => count)))

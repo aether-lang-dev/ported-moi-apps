@@ -31,17 +31,17 @@
   (expect (draft restored) => (draft named))
   (def search (change home '(navigation 1 tab search)))
   (defn matches [query]
-    (let ([m (change search (list 'search query))]) (map note-id (visible m (current m)))))
+    (let [m (change search (list 'search query))] (map note-id (visible m (current m)))))
   (expect (matches "FIRST") => '(1))
   (expect (matches "باد") => '(2))
   (expect (matches "") => '(1 2))
   (expect (matches "DRAFT") => '(1))
   (expect (matches "Folding paper and more") => '())
-  (let* ([items '(#(3 "Travel" "Straße" "aaaab"))]
-      [page (change (loaded items #f) '(navigation 1 tab search))])
+  (let* [items '(#(3 "Travel" "Straße" "aaaab"))
+      page (change (loaded items #f) '(navigation 1 tab search))]
     (for-each
       (fn [q]
-        (let ([m (change page (list 'search q))])
+        (let [m (change page (list 'search q))]
           (expect items => (visible m (current m)))))
       '("STRASSE" "aaab")))
   (def linked (change home '(open-url "moi-folio://note/2")))
@@ -77,16 +77,16 @@
   (def rows '(#(7 "Travel" "Straße" "Yazd") #(3 "Home" "YAZD" "خانه")))
   (def search (change (loaded rows #f) '(navigation 1 tab search)))
   (defn results [state query]
-    (let ([next (change state (list 'search query))]) (visible next (current next))))
+    (let [next (change state (list 'search query))] (visible next (current next))))
   (expect (eq? rows (results search "")))
   (expect (results search "yazd") => rows)
   (expect (results search "STRASSE") => (list (car rows)))
   (expect (results search "sseyazd") => '())
   (expect (results search "خانه") => (cdr rows))
-  (let* ([before (change search '(search "strasse"))]
-      [editing (change before '(open 7))]
-      [saved (committed editing '(#(8 "Home" "Street" "") #(7 "Travel" "Road" "Tabriz")))]
-      [restored (loaded rows (navigation/snapshot (navigation before)))])
+  (let* [before (change search '(search "strasse"))
+      editing (change before '(open 7))
+      saved (committed editing '(#(8 "Home" "Street" "") #(7 "Travel" "Road" "Tabriz")))
+      restored (loaded rows (navigation/snapshot (navigation before)))]
     (expect (visible saved (current saved)) => '())
     (expect (map note-id (results saved "TABRIZ")) => '(7))
     (expect (map note-id (results saved "street")) => '(8))

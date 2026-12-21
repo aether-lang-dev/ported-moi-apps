@@ -8,11 +8,11 @@
   moi-channels/app:inbox
   relay/count)
 
-(defstruct progress [state 'ready] [received 0] [primes 0] [run 0])
+(defstruct progress {.state 'ready .received 0 .primes 0 .run 0})
 
 (defn start-count [run]
   (fn [send!]
-    (let ([jobs (channels/make-scope)] [results (channels/create 8)])
+    (let [jobs (channels/make-scope) results (channels/create 8)]
       ;; Register cleanup before starting any producers. Closing or replacing
       ;; the subscription releases senders even if the buffer is full.
       ((inbox/listen 'primes results
@@ -25,18 +25,18 @@
         (count/count-range results 1)))))
 
 (defevent update [p event]
-  (on (count)
-    => (let ([run (+ p.run 1)])
+  (on :count []
+    => (let [run (+ p.run 1)]
          (moi/with-effects
-           (progress-new [run run] [state 'working])
+           (progress-new {.run run .state 'working})
            (start-count run))))
-  (on (cancel)
-    => (moi/with-effects (progress-update p [state 'cancelled]) (async/cancel 'primes)))
-  (on (partial run n)
+  (on :cancel []
+    => (moi/with-effects (progress-update p {.state 'cancelled}) (async/cancel 'primes)))
+  (on :partial [run n]
     => (if (and (eq? p.state 'working) (= p.run run))
-         (let ([next (progress-update p [received (+ 1 p.received)] [primes (+ n p.primes)])])
+         (let [next (progress-update p {.received (+ 1 p.received) .primes (+ n p.primes)})]
            (if (= next.received count/batches)
-             (moi/with-effects (progress-update next [state 'done]) (async/cancel 'primes))
+             (moi/with-effects (progress-update next {.state 'done}) (async/cancel 'primes))
              next))
          p))
   (else => p))

@@ -13,8 +13,8 @@
   (def saved '(daybreak-v1 7 #t plan ((6 "Walk to the park" 20800 #f 2 #t #t #f))))
   (expect (append (cons 'daybreak-v2 (cdr saved)) '(#f)) => (encode (decode now saved)))
   (expect-raises condition? (decode now '(daybreak-v2 2 #t plan () 1)))
-  (let* ([off (make-state now)] [on (reduce off '(chime))]
-      [done (reduce on '(toggle 1))] [restored (decode now (encode done))])
+  (let* [off (make-state now) on (reduce off '(chime))
+      done (reduce on '(toggle 1)) restored (decode now (encode done))]
     (expect (not (completion-sound? off (reduce off '(toggle 1)) '(toggle 1))))
     (expect (completion-sound? on done '(toggle 1)))
     (expect (not (completion-sound? done (reduce done '(toggle 1)) '(toggle 1))))
@@ -77,7 +77,7 @@
   (expect-raises condition? (decode now '(daybreak-v1 2 #t plan ((1 "x" 0 0 5 #t #f #f)))))
   (with-fixture [path (format "daybreak-test-~a-~a" (get-process-id) (random 100000000))
       (for-each (fn [suffix]
-          (let ([file (string-append path suffix)])
+          (let [file (string-append path suffix)]
             (when (file-exists? file) (delete-file file)))) '("" ".prev" ".new"))]
     (expect (encode (load-tasks path now)) => (encode (make-state now)))
     (store-tasks! path s)
@@ -88,9 +88,9 @@
     (store-tasks! path s)
     (expect (encode s) => (encode (load-tasks path now))))
 
-  (let* ([base (make-state now)] [first (reduce base '(scroll 1))]
-      [again (reduce first '(scroll 1))] [filtered (reduce again '(filter done))]
-      [saved (fold-left reduce filtered '((add) (title "Carry on") (save)))])
+  (let* [base (make-state now) first (reduce base '(scroll 1))
+      again (reduce first '(scroll 1)) filtered (reduce again '(filter done))
+      saved (fold-left reduce filtered '((add) (title "Carry on") (save)))]
     (expect (and first.relative again.relative))
     (expect (= 1 first.offset again.offset))
     (expect (< first.scroll-id again.scroll-id filtered.scroll-id

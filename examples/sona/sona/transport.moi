@@ -15,36 +15,37 @@
   ;; Keep each rasterized label within the native text and texture limits.
   ;; Prefer splitting between words to preserve shaping and kerning.
   (defn title-parts [name size]
-    (let* ([limit (layout/clamp (canvas/texture-limit) 1024 8000)]
-        [cap (max 8 (exact (floor (/ (- limit 32) (* size (canvas/display-scale))))))]
-        [n (string-length name)])
-      (let loop ([i 0])
-        (let* ([end (if (<= (- n i) cap) n
-                (let cut ([k (+ i cap)])
-                  (cond [(<= k (+ i (div cap 2))) (+ i cap)]
-                    [(char-whitespace? (string-ref name (- k 1))) k]
-                    [else (cut (- k 1))])))]
-            [part (substring name i end)])
+    (let* [limit (layout/clamp (canvas/texture-limit) 1024 8000)
+        cap (max 8 (exact (floor (/ (- limit 32) (* size (canvas/display-scale))))))
+        n (string-length name)]
+      (let loop [i 0]
+        (let* [end (if (<= (- n i) cap) n
+              (let cut [k (+ i cap)]
+                (cond
+                  (when (<= k (+ i (div cap 2))) => (+ i cap))
+                  (when (char-whitespace? (string-ref name (- k 1))) => k)
+                  (else => (cut (- k 1))))))
+            part (substring name i end)]
           (cons (cons part (canvas/measure-text size part strong))
             (if (= end n) '() (loop end)))))))
 
   (defn paint-title [d node item x y width size]
-    (let* ([name item.title] [parts (title-parts name size)]
-        [overflow (- (apply + (map (fn [p] (layout/width (cdr p))) parts)) width)]
-        [offset (view/marquee (list 'title item.source name width) overflow)])
+    (let* [name item.title parts (title-parts name size)
+        overflow (- (apply + (map (fn [p] (layout/width (cdr p))) parts)) width)
+        offset (view/marquee (list 'title item.source name width) overflow)]
       (if (not offset)
         (label x y (if (positive? overflow) (fit name size strong width) name) size strong (ink d))
-        (let* ([b (view/node-bounds node)]
-            [left (round (+ x (layout/x b)))] [right (+ left (floor width))]
-            [fade-left (min 14 (* 2 (floor (max 0 offset))))]
-            [fade-right (min 14 (* 2 (floor (max 0 (- overflow offset)))))])
+        (let* [b (view/node-bounds node)
+            left (round (+ x (layout/x b))) right (+ left (floor width))
+            fade-left (min 14 (* 2 (floor (max 0 offset))))
+            fade-right (min 14 (* 2 (floor (max 0 (- overflow offset)))))]
             ;; Scissors are screen-relative. Feather only the edges with hidden
             ;; text so the first and last letters are fully opaque at rest.
             (defn slice [a z alpha]
             (canvas/with ([clip (bounds a (layout/y b) (- z a) (layout/height b))] [opacity alpha])
-              (let loop ([ps parts] [dx (- x offset)])
+              (let loop [ps parts dx (- x offset)]
                 (unless (null? ps)
-                  (let* ([rect (cdar ps)] [end (+ dx (layout/width rect))])
+                  (let* [rect (cdar ps) end (+ dx (layout/width rect))]
                     (when (and (< (+ dx (layout/x b)) z) (> (+ end (layout/x b)) a))
                       (canvas/label dx (- y (* .5 (layout/height rect))) size (ink d) (caar ps) strong))
                     (loop (cdr ps) end))))))
@@ -57,18 +58,18 @@
   (defview range-bar [d key name value high step event color wave]
     (paint
       (fn [tree node w h]
-        (let* ([span (- w 32)] [y (* h .5)] [ratio (/ value high)] [x (+ 16 (* span ratio))]
-            [down (or (eq? node (view/pressed tree)) (and (eq? event 'seek) d.scrub))]
-            [bg (if (daylight? d) #x7f989a #xd2d4d7)])
+        (let* [span (- w 32) y (* h .5) ratio (/ value high) x (+ 16 (* span ratio))
+            down (or (eq? node (view/pressed tree)) (and (eq? event 'seek) d.scrub))
+            bg (if (daylight? d) #x7f989a #xd2d4d7)]
           (when (focus? tree node) (veil .13 3 2 (- w 6) (- h 4) 12 (ink d)))
           (if wave
-            (let* ([total (min (vector-length wave) (max 10 (exact (floor (/ span 4.6)))))]
-                [pitch (/ span total)] [width (* pitch .58)])
+            (let* [total (min (vector-length wave) (max 10 (exact (floor (/ span 4.6)))))
+                pitch (/ span total) width (* pitch .58)]
               (do ([i 0 (+ i 1)]) ((= i total))
-                (let* ([n (div (* i (vector-length wave)) total)]
-                    [v (vector-ref wave n)] [dx (+ 16 (* pitch (+ i .5)))]
-                    [height (+ 4 (min 28 (* .56 (max 0 (- v 28)))))]
-                    [past (<= dx x)])
+                (let* [n (div (* i (vector-length wave)) total)
+                    v (vector-ref wave n) dx (+ 16 (* pitch (+ i .5)))
+                    height (+ 4 (min 28 (* .56 (max 0 (- v 28)))))
+                    past (<= dx x)]
                   (veil (if past 1 .68) (- dx (* .5 width)) (- y (* .5 height))
                     width height (* width .5) (if past color bg))))
               (tile (- x 1.4) (- y 17) 2.8 34 1.4 color)
@@ -77,24 +78,27 @@
               (veil .28 16 (- y 2) span 4 2 (ink d))
               (tile 16 (- y 2) (* ratio span) 4 2 color)
               (disk x y (if down 7 5) color)))))
-      (let ([control (view/slider key name value 0 high step (fn [v] (list event v)))])
+      (let [control (view/slider key name value 0 high step (fn [v] (list event v)))]
         (if (eq? event 'seek)
           (view/slider-preview (state/event-fn :preview-seek) control)
           control))))
 
   (defview seek [d width show-wave]
-    (let* ([item (current d)] [v (display-position d)] [end (max .01 d.duration)]
-        [wave (and show-wave item.bundled? (not item.video?)
-            (vector-ref waves item.art))])
+    (let* [item (current d) v (display-position d) end (max .01 d.duration)
+        wave (and show-wave item.bundled? (not item.video?)
+          (vector-ref waves item.art))]
       (view/disabled (or (zero? d.duration) (memq d.status '(loading failed)))
         (range-bar d 'seek "Seek in seconds" (min v end) end 1 'seek (highlight d) wave))))
 
   (defview play [d]
-    (let ([on (playing? d)])
+    (let [on (playing? d)]
       (button 'play (if on "Pause" "Play") '(play)
         (fn [tree node w h]
-          (let* ([x (* w .5)] [y (* h .5)] [r (* .46 (min w h))]
-              [pad (cond [(eq? node (view/pressed tree)) -2] [(> (active? tree node) 0) 1.3] [else 0])])
+          (let* [x (* w .5) y (* h .5) r (* .46 (min w h))
+              pad (cond
+                (when (eq? node (view/pressed tree)) => -2)
+                (when (> (active? tree node) 0) => 1.3)
+                (else => 0))]
             (when (focus? tree node) (disk x y (+ r 4) (highlight d)))
             (veil .10 0 0 w h (min x y) (ink d))
             (disk x y (+ r pad) (ink d))
@@ -104,8 +108,8 @@
     (icon-button direction (if (eq? direction 'next) "Next" "Previous") (list direction) direction 1.14 (ink d) #f))
 
   (defview controls [d w h]
-    (let* ([loop d.loop] [shuf d.shuffle] [col (highlight d)]
-        [margin (min 39 (* .085 w))] [gap (* .25 (- w (* 2 margin)))] [mid (* .5 w)])
+    (let* [loop d.loop shuf d.shuffle col (highlight d)
+        margin (min 39 (* .085 w)) gap (* .25 (- w (* 2 margin))) mid (* .5 w)]
       (view/stack 'buttons 'start 'center
         (at (- margin 22) 0 44 44 (icon-button 'shuffle "Shuffle" '(shuffle) 'shuffle .96
             (if shuf col (soft d)) shuf))
@@ -125,9 +129,9 @@
   (defview tracks [d]
     (icon-button 'tracks (if d.full "Subtitles" "Audio and subtitles") '(tracks) 'tracks .96 (ink d) #f))
   (defview volume-row [d w]
-    (let* ([volume (if d.muted 0 d.gain)] [video d.playing-video]
-        [multi (and video (not (Track-bundled? (current d))))]
-        [right (- w (if multi 150 (if video 110 58)))])
+    (let* [volume (if d.muted 0 d.gain) video d.playing-video
+        multi (and video (not (Track-bundled? (current d))))
+        right (- w (if multi 150 (if video 110 58)))]
       (view/stack 'volume 'start 'center
         (at -6 0 42 42 (icon-button 'mute (if (zero? volume) "Unmute" "Mute") '(mute)
             (if (zero? volume) 'silent 'sound) .84 (soft d) #f))
@@ -140,10 +144,10 @@
   ;;; Build the main playback controls for the selected item within the supplied dimensions.
   ;;; **Example**  `(transport player width height)`
   (defview transport [d w h]
-    (let* ([s (current d)] [liked (liked? d s)] [pad (min 28 (* w .071))]
-        [inner (- w (* 2 pad))] [compact (< h 253)] [title-size (if (< w 365) 24 28)]
-        [y (if compact 78 (* h .35))] [size (if compact 55 (min 70 (* .25 h)))]
-        [mid (+ y (* .5 (- h y 16)))] [col (highlight d)])
+    (let* [s (current d) liked (liked? d s) pad (min 28 (* w .071))
+        inner (- w (* 2 pad)) compact (< h 253) title-size (if (< w 365) 24 28)
+        y (if compact 78 (* h .35)) size (if compact 55 (min 70 (* .25 h)))
+        mid (+ y (* .5 (- h y 16))) col (highlight d)]
       (view/stack 'transport 'start 'start
         (paint
           (player-painter d (fn [tree node w h]
@@ -152,7 +156,7 @@
               (label pad (if compact 47 59)
                 (fit (or d.notice s.artist) 15 regular (- inner 34)) 15 regular
                 (if d.notice col (soft d)))
-              (let* ([t (+ y 27)] [end (timecode (round d.duration))])
+              (let* [t (+ y 27) end (timecode (round d.duration))]
                 (label pad t (timecode (display-position d)) 12 medium (soft d))
                 (label (- w pad (text-width end 12 medium)) t end 12 medium (soft d)))))
           (view/size w h
@@ -166,7 +170,7 @@
 
   ;;; Return the compact player strip for the current item. **Example**  `(mini player width)`
   (defview mini [d w]
-    (let ([item (current d)])
+    (let [item (current d)]
       (view/stack 'mini 'start 'center
         (layer 'song
           (fn [tree node w h]
@@ -180,8 +184,8 @@
   ;;; Build the inline video controls for the current track.
   ;;; **Example**  `(film-controls player width)`
   (defview film-controls [d w]
-    (let* ([item (current d)] [mid (* .5 w)] [right (min 292 (- mid 124))]
-        [left (- mid 140)] [liked (liked? d item)])
+    (let* [item (current d) mid (* .5 w) right (min 292 (- mid 124))
+        left (- mid 140) liked (liked? d item)]
       (view/stack 'film-controls 'start 'start
         (paint
           (fn [tree node w h]
@@ -201,11 +205,14 @@
   ;;; Return the fullscreen video controls for the available width.
   ;;; **Example**  `(cinema-controls player width)`
   (defview cinema-controls [d w]
-    (let-values ([(inset size step) (toolbar-buttons w (if d.full 54 48))])
+    (let-values [[inset size step] (toolbar-buttons w (if d.full 54 48))]
       (def multi (not (Track-bundled? (current d))))
       (def audio? (and multi d.full))
       (def exit-x (- w inset size))
-      (def right (- exit-x (* step (cond [audio? 2] [multi 1] [else 0]))))
+      (def right (- exit-x (* step (cond
+              (when audio? => 2)
+              (when multi => 1)
+              (else => 0)))))
       (def seek-x (+ inset size 4))
       (def room? (> (- right seek-x) 310))
       (def seek-width (- right seek-x (if room? 144 4)))

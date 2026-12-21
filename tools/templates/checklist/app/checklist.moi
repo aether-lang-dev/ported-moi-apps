@@ -5,11 +5,11 @@
     moi/view
     (open app/model))
 
-  (defview entry [{Item id title packed?}]
+  (defview entry [item]
     (ui/checkbox
-      (name title)
-      (checked packed?)
-      (on-change (list :toggle id))))
+      (name item.title)
+      (checked item.packed?)
+      (on-change (list :toggle item.id))))
 
   ;;; Render a packing list with stable identity. **Example**  `(page initial)`
   (defview page [items]

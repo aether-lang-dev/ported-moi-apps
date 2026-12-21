@@ -31,8 +31,8 @@
 
   ;;; Extract just the five preferences without playback or pending actions.
   ;;; **Example**  `(settings (deck-new))`
-  (defn settings [{deck likes gain day pinned folder}]
-    (entries likes gain day pinned folder))
+  (defn settings [player]
+    (entries player.likes player.gain player.day player.pinned player.folder))
 
   ;;; Return true when a change needs an immediate save. Volume drags settle separately.
   ;;; **Example**  `(settings-changed? before after)`

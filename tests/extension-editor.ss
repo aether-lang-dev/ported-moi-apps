@@ -62,5 +62,5 @@
     "must be last" "2 arguments" "binding name" "clause body" "non-final"))
 (for-each (lambda (s) (expect (diagnostics (parse s)) => '()))
   '("'(v/validate-fields [bad])" "(defn f [v/validate-fields] (v/validate-fields 1))"
-    "(let ([c/select list]) (c/select 1))" "(defn f [c/with-scope] (c/with-scope 42))"))
+    "(let [c/select list] (c/select 1))" "(defn f [c/with-scope] (c/with-scope 42))"))
 (display "PASS package-owned syntax in the shared editor server\n")

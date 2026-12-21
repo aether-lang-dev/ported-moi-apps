@@ -3,7 +3,7 @@
   moi/view)
 
 (defevent update [count event]
-  (on (increment)
+  (on :increment []
     => (+ count 1))
   (else => count))
 

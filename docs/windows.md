@@ -36,7 +36,7 @@ Call `window/titlebar!` in the start handler of a responsive app. Keep the resul
 
 ```scheme
 (defn enable-header []
-  (let* ([id (window/primary)] [mac? (eq? (system/platform) 'macos)])
+  (let* [id (window/primary) mac? (eq? (system/platform) 'macos)]
     (and (window/titlebar! id 56 (if mac? 86 0) (if mac? 100 240))
       (begin (window/minimum-size! id 390 360) #t))))
 ```

@@ -8,9 +8,9 @@
 ;; Keep the choices and clipboard feedback in the model. The packages own no app state.
 (defn color [m] (list-ref (ramp m.hue) m.shade))
 (defevent update [m event]
-  (on (copy)
-    => (palette-update m [message (if (clipboard/write-text! (hex-color (color m)))
-             "Copied" "Clipboard unavailable")]))
+  (on :copy []
+    => (palette-update m {.message (if (clipboard/write-text! (hex-color (color m)))
+             "Copied" "Clipboard unavailable")}))
   (else => (select-color m event)))
 
 (def ink

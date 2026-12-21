@@ -85,7 +85,7 @@
    (remp (("predicate" "list")) "Remove items for which the predicate returns a true value."
     "The remaining elements in order." "(@ even? '(1 2 3 4))  ; (1 3)")
    (partition (("predicate" "list")) "Split a list by a predicate, preserving the order in each group."
-    "Two lists as separate values, matches first." "(let-values ([(yes no) (@ odd? '(1 2 3))])\n  (list yes no))  ; ((1 3) (2))")
+    "Two lists as separate values, matches first." "(let-values [[yes no] (@ odd? '(1 2 3))]\n  (list yes no))  ; ((1 3) (2))")
    (find (("predicate" "list")) "Scan from the front until the predicate succeeds."
     "The first matching item, or `#f`." "(@ negative? '(2 -3 -5))  ; -3")
    (exists (("predicate" "list" "more-lists ...")) "Try the predicate on successive items, stopping at the first true result."
@@ -134,9 +134,9 @@
  '((if (("test" "then" "else") ("test" "then"))
     "Evaluate the test once. Only `#f` selects the else branch. Only the chosen branch runs."
     "The selected result, unspecified for a false test with no else." "(@ (> 3 2) 'yes 'no)  ; yes")
-   (cond (("[test body ...] ..." "[else fallback ...]"))
+   (cond (("(when test => result) ..." "(else => fallback)"))
     "Test clauses in order and run the first successful one. A final `else` handles the remaining cases."
-    "The chosen clause's result, unspecified if no test succeeds." "(@ [(zero? n) 'zero]\n   [(positive? n) 'positive]\n   [else 'negative])")
+    "The chosen clause's result, unspecified if no test succeeds." "(@ (when (zero? n) => :zero)\n   (when (positive? n) => :positive)\n   (else => :negative))")
    (case (("key" "[(datum ...) body ...] ..." "[else fallback ...]"))
     "Evaluate the key once and match it against literal alternatives using `eqv?`. Use unquoted alternatives."
     "The selected clause's result, unspecified if none matches." "(@ 'sat [(sat sun) 'weekend] [else 'weekday])")
@@ -152,27 +152,27 @@
     "The body's last result when run, otherwise unspecified." "(@ (null? items) (display (car items)))")
    (begin (("expression ...")) "Group expressions so they execute in order. In a definition context, group definitions."
     "The last expression's result in an expression context." "(@ (display \"Ready\") (newline))")
-   (let (("([name value] ...)" "body ...") ("loop" "([name initial] ...)" "body ..."))
+   (let (("[name value ...]" "body ...") ("loop" "[name initial ...]" "body ..."))
     "Introduce local names. Each initial value sees the outer scope. Named let also binds a procedure for recursive calls in the body."
-    "The last result of the body." "(@ ([x 2] [y 3]) (+ x y))  ; 5")
-   (let* (("([name value] ...)" "body ...")) "Bind names from left to right. Later initial values can use earlier names."
-    "The body's result." "(@ ([x 2] [y (+ x 3)]) (* x y))  ; 10")
-   (letrec (("([name value] ...)" "body ...")) "Give all initializers access to all the names, typically for mutually recursive functions. Avoid reading a value before initialization."
-    "The body's result." "(@ ([down (fn [n] (if (zero? n) 0 (down (- n 1))))]) (down 3))")
-   (letrec* (("([name value] ...)" "body ...")) "Bind recursive names and initialize them left to right. Later initializers may read earlier values."
-    "The body's result." "(@ ([x 2] [y (+ x 3)]) y)  ; 5")
-   (let-values (("([(name ...) producer] ...)" "body ..."))
+    "The last result of the body." "(@ [x 2 y 3] (+ x y))  ; 5")
+   (let* (("[name value ...]" "body ...")) "Bind names from left to right. Later initial values can use earlier names."
+    "The body's result." "(@ [x 2 y (+ x 3)] (* x y))  ; 10")
+   (letrec (("[name value ...]" "body ...")) "Give all initializers access to all the names, typically for mutually recursive functions. Avoid reading a value before initialization."
+    "The body's result." "(@ [down (fn [n] (if (zero? n) 0 (down (- n 1))))] (down 3))")
+   (letrec* (("[name value ...]" "body ...")) "Bind recursive names and initialize them left to right. Later initializers may read earlier values."
+    "The body's result." "(@ [x 2 y (+ x 3)] y)  ; 5")
+   (let-values (("[[name ...] producer ...]" "body ..."))
     "Bind the separate values from each producer. Producers see the outer scope."
-    "The body's result." "(@ ([(x y) (values 2 3)]) (+ x y))  ; 5")
-   (let*-values (("([(name ...) producer] ...)" "body ..."))
+    "The body's result." "(@ [[x y] (values 2 3)] (+ x y))  ; 5")
+   (let*-values (("[[name ...] producer ...]" "body ..."))
     "Bind multiple values in sequence. Later producers can use earlier names."
-    "The body's result." "(@ ([(x y) (values 2 3)] [(z) (+ x y)]) z)  ; 5")
+    "The body's result." "(@ [[x y] (values 2 3) [z] (+ x y)] z)  ; 5")
    (values (("value ...")) "Pass zero or more results separately. Receive them with `let-values` or `call-with-values`."
-    "Exactly the supplied values." "(let-values ([(x y) (@ 2 3)]) (+ x y))  ; 5")
+    "Exactly the supplied values." "(let-values [[x y] (@ 2 3)] (+ x y))  ; 5")
    (call-with-values (("producer" "consumer")) "Call a zero-argument producer and pass its results as arguments to the consumer."
     "The consumer's results." "(@ (fn [] (values 2 3)) +)  ; 5")
    (set! (("name" "value")) "Replace the value of an existing mutable variable."
-    "An unspecified value. Read the variable to get the new value." "(let ([x 1]) (@ x 2) x)  ; 2")
+    "An unspecified value. Read the variable to get the new value." "(let [x 1] (@ x 2) x)  ; 2")
    (do (("([name initial step] ...)" "(done? result ...)" "body ..."))
     "Repeat the body until the test succeeds. Each optional step uses the current iteration's bindings."
     "The final result expression's value, unspecified if omitted." "(@ ([i 0 (+ i 1)]) ((= i 3) i))  ; 3")
@@ -182,10 +182,10 @@
     "The template with the indicated substitutions." "(@ (sum ,(+ 1 2)))  ; (sum 3)")
    (parameterize (("([parameter value] ...)" "body ..."))
     "Override parameters for the dynamic extent of the body. Previous settings are restored on exit."
-    "The body's results." "(let ([size (make-parameter 12)])\n  (@ ([size 18]) (size)))  ; 18")
+    "The body's results." "(let [size (make-parameter 12)]\n  (@ ([size 18]) (size)))  ; 18")
    (make-parameter (("initial") ("initial" "convert"))
     "Create a setting. Call it with no arguments to read or with one argument to write. An optional converter processes assigned values."
-    "A parameter procedure." "(let ([size (@ 12)]) (size))  ; 12")
+    "A parameter procedure." "(let [size (@ 12)] (size))  ; 12")
    (guard (("(condition clause ...)" "body ..."))
     "Handle exceptions raised by the body with cond-style clauses. Unmatched conditions propagate."
     "The normal result or the matching handler's result." "(@ (e [else 'invalid]) (error 'read-input \"Bad data\"))")
@@ -297,7 +297,7 @@
    (string-append (("text ...")) "Join strings with no separator." "The concatenated string." "(@ \"Hello\" \" \" \"moi\")  ; \"Hello moi\"")
    (string-copy (("text")) "Copy the characters into an independent string." "A mutable string." "(@ \"moi\")")
    (string-set! (("text" "index" "character")) "Replace one character in a mutable string at a zero-based index."
-    "An unspecified value. Changes the string in place." "(let ([s (string-copy \"cat\")]) (@ s 0 #\\b) s)  ; \"bat\"")
+    "An unspecified value. Changes the string in place." "(let [s (string-copy \"cat\")] (@ s 0 #\\b) s)  ; \"bat\"")
    (string=? (("text" "more ...")) "Compare strings character by character, including case." "A boolean." "(@ \"Hi\" \"hi\")  ; #f")
    (string-ci=? (("text" "more ...")) "Compare strings after case folding." "A boolean." "(@ \"Hi\" \"hi\")  ; #t")
    (string<? (("text" "more ...")) "Test whether the strings are in strictly increasing lexicographic order."
@@ -331,7 +331,7 @@
    (vector-length (("vector")) "Count slots in a vector." "A nonnegative integer." "(@ '#(a b c))  ; 3")
    (vector-ref (("vector" "index")) "Read a vector slot using a zero-based index." "The stored element." "(@ '#(a b) 1)  ; b")
    (vector-set! (("vector" "index" "value")) "Replace one slot in a mutable vector using a zero-based index."
-    "An unspecified value. Updates the vector in place." "(let ([v (vector 0 1)]) (@ v 1 7) v)  ; #(0 7)")
+    "An unspecified value. Updates the vector in place." "(let [v (vector 0 1)] (@ v 1 7) v)  ; #(0 7)")
    (vector-copy (("vector") ("vector" "start" "count")) "Copy the vector or a range specified by its start index and element count."
     "A new vector." "(@ '#(a b c d) 1 2)  ; #(b c)")
    (vector-map (("procedure" "vector" "more-vectors ...")) "Apply the procedure to corresponding elements of equal-length vectors."
@@ -344,7 +344,7 @@
    (bytevector-u8-ref (("bytes" "index")) "Read one unsigned byte at a zero-based offset."
     "An integer from 0 to 255." "(@ #vu8(4 255) 1)  ; 255")
    (bytevector-u8-set! (("bytes" "index" "byte")) "Write an integer from 0 to 255 at a zero-based byte offset."
-    "An unspecified value. Changes the buffer." "(let ([b (make-bytevector 1)]) (@ b 0 7) b)")
+    "An unspecified value. Changes the buffer." "(let [b (make-bytevector 1)] (@ b 0 7) b)")
    (bytevector-copy! (("source" "source-start" "destination" "destination-start" "count"))
     "Copy the specified number of bytes between buffers. The source and destination may overlap."
     "An unspecified value. Changes the destination." "(@ source 0 destination 4 8)")
@@ -385,9 +385,9 @@
    (get-line (("port")) "Read a line of text without the line terminator." "A string or the end-of-file object." "(@ (open-input-string \"hello\"))")
    (open-input-string (("text")) "Use a string as the source for text input." "A textual input port." "(read (@ \"42\"))  ; 42")
    (open-output-string (()) "Collect text in memory. Use get-output-string to retrieve it."
-    "A textual output port." "(let ([p (@)]) (display \"hi\" p) (get-output-string p))")
+    "A textual output port." "(let [p (@)] (display \"hi\" p) (get-output-string p))")
    (get-output-string (("port")) "Retrieve the text accumulated by an open-output-string port and reset its buffer."
-    "The accumulated string." "(let ([p (open-output-string)]) (display \"hi\" p) (@ p))")
+    "The accumulated string." "(let [p (open-output-string)] (display \"hi\" p) (@ p))")
    (current-date (() ("zone-offset")) "Read the current calendar date and time, optionally with a zone offset in seconds east of UTC."
     "A date object." "(@)")
    (date-year (("date")) "Read the calendar year." "An integer year." "(@ (current-date))")

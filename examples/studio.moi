@@ -10,34 +10,42 @@
 
 (def rooms '((loft . "Loft") (hall . "Hall") (garden . "Garden") (stage . "Stage")))
 (defn today []
-  (let ([d (current-date)]) (list (date-year d) (date-month d) (date-day d))))
-(defstruct plan [page 'schedule] [room 'loft] [day (today)] [start 570]
-  [expanded? #f] [panel #f] [undo #f] [notice #f])
+  (let [d (current-date)] (list (date-year d) (date-month d) (date-day d))))
+(defstruct plan {
+  .page 'schedule
+  .room 'loft
+  .day (today)
+  .start 570
+  .expanded? #f
+  .panel #f
+  .undo #f
+  .notice #f
+})
 
 (defevent update [m event]
-  (on (day v)
-    => (plan-update m [day v]))
-  (on (time v)
-    => (plan-update m [start v]))
-  (on (toggle)
-    => (plan-update m [expanded? (not m.expanded?)]))
-  (on (room v)
+  (on :day [v]
+    => (plan-update m {.day v}))
+  (on :time [v]
+    => (plan-update m {.start v}))
+  (on :toggle []
+    => (plan-update m {.expanded? (not m.expanded?)}))
+  (on :room [v]
     => (with-effects
-         (plan-update m [room v] [expanded? #f] [page 'schedule]
-           [undo (and (not (eq? v m.room)) m.room)]
-           [notice (string-append "Room · " (cdr (assq v rooms)))])
+         (plan-update m {.room v .expanded? #f .page 'schedule
+             .undo (and (not (eq? v m.room)) m.room)
+             .notice (string-append "Room · " (cdr (assq v rooms)))})
          (after 'dismiss 8)))
-  (on (undo)
+  (on :undo []
     => (with-effects
-         (plan-update m [room (or m.undo m.room)] [undo #f] [notice "Restored"])
+         (plan-update m {.room (or m.undo m.room) .undo #f .notice "Restored"})
          (after 'dismiss 2)))
-  (on (timer :dismiss _)
-    => (plan-update m [undo #f] [notice #f]))
-  (on (tab v)
-    => (plan-update m [page v] [expanded? #f]))
-  (on (panel v)
-    => (plan-update m [panel v] [expanded? #f]))
-  (on (reset)
+  (on :timer [:dismiss _]
+    => (plan-update m {.undo #f .notice #f}))
+  (on :tab [v]
+    => (plan-update m {.page v .expanded? #f}))
+  (on :panel [v]
+    => (plan-update m {.panel v .expanded? #f}))
+  (on :reset []
     => (plan-new))
   (else => m))
 
@@ -54,7 +62,7 @@
             '(toggle) (event-fn :room)))
         (controls/tooltip "Check your room and time"
           (view/selected #t (view/button 'review "Review plan" '(panel details)))))))
-  (let ([height 420])
+  (let [height 420]
     (view/size #f (if (< width 640) (+ 12 (* 2 height)) height)
       (controls/split-view 'planner width 640 12 day slot))))
 
@@ -85,9 +93,10 @@
         (apply view/stack 'body 'center 'end
           (view/scroll-view m.page 'vertical
             (if (eq? m.page 'rooms) (room-grid m width) (schedule m width)))
-          (cond [m.undo (list (controls/snackbar 'undo m.notice "Undo" '(undo)))]
-            [m.notice (list (controls/toast 'notice m.notice))]
-            [else '()]))
+          (cond
+            (when m.undo => (list (controls/snackbar 'undo m.notice "Undo" '(undo))))
+            (when m.notice => (list (controls/toast 'notice m.notice)))
+            (else => '())))
         (controls/navigation-bar 'nav '((schedule . "Schedule") (rooms . "Rooms"))
           m.page (event-fn :tab)))))
   (def menu

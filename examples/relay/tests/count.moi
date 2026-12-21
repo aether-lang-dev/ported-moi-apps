@@ -5,12 +5,12 @@
 
 (test "Relay prime count and cancellation"
   (channels/with-scope [jobs]
-    (let ([messages (channels/create 8)])
+    (let [messages (channels/create 8)]
       (channels/spawn jobs
         (count/count-range messages 0))
       (channels/spawn jobs
         (count/count-range messages 1))
-      (let loop ([remaining count/batches] [sum 0])
+      (let loop [remaining count/batches sum 0]
         (if (= remaining 0)
           (expect (= sum 78498))
           (channels/select
@@ -20,7 +20,7 @@
             [(timeout 5000) (error 'relay "Timed out waiting for a count")])))))
 
   ;; Neither sender can finish a rendezvous without a receiver.
-  (let ([jobs (channels/make-scope)] [messages (channels/create)])
+  (let [jobs (channels/make-scope) messages (channels/create)]
     (channels/spawn jobs
       (count/count-range messages 0))
     (channels/spawn jobs

@@ -47,21 +47,21 @@
                   "The stored field value." "(@ record)"))]
            [(equal? name (string-append type "-new"))
             (let* ([required (filter-map id (cddr (children form)))]
-                   [pairs (map (lambda (key) (format "[~a ~a]" key key)) required)])
-              (make-guide (list pairs)
+                   [pairs (map (lambda (key) (format ".~a ~a" key key)) required)])
+              (make-guide (list (if (null? pairs) '() (list (format "{~a}" (join pairs " ")))))
                 (format "Build `~a` with named fields in any order. Supply required fields once. Omitted optional fields use their defaults. Fields: ~a."
                   type (join fields ", "))
-                result (format "(~a)" (join (cons "@" pairs) " "))))]
+                result (if (null? pairs) "(@)" (format "(@ {~a})" (join pairs " ")))))]
            [(and (eq? (head form) 'defstruct) (equal? name type))
             (make-guide (list fields) "Construct a record with one value per field in declaration order."
               result (format "(~a)" (join (cons "@" fields) " ")))]
            [(equal? name (string-append "make-" type))
             (make-guide '(()) "Initialize all fields from their declared defaults." result "(@)")]
            [(equal? name (string-append type "-update"))
-            (make-guide '(("record" "[field value] ..."))
+            (make-guide '(("record" "{.field value ...}"))
               (format "Copy a `~a` record. Supply each changed field once and keep the remaining values." type)
               "The updated record, or the original when no changes are supplied."
-              (if (pair? fields) (format "(@ record [~a new-value])" (car fields)) "(@ record)"))]
+              (if (pair? fields) (format "(@ record {.~a new-value})" (car fields)) "(@ record)"))]
            [else
             (make-guide '() "Immutable model type. The constructor uses the declared defaults."
               result (format "(%make-~a)" type))]))))

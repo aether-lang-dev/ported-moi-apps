@@ -6,7 +6,7 @@
 
 **Build native apps with Chez Scheme and SDL3.** Describe a screen, send events to an update function and let moi draw the result. Edit a running app, jump from a control to its source, then package the saved program with the same CLI.
 
-[Install](#installation) · [First project](#create-a-project) · [Documentation](docs/README.md) · [Packages](https://moi-meta.github.io/moi-registry/) · [Downloads](https://github.com/moi-meta/moi/releases/latest) · [Release notes for 0.82.0](CHANGELOG.md)
+[Install](#installation) · [First project](#create-a-project) · [Documentation](docs/README.md) · [Packages](https://moi-meta.github.io/moi-registry/) · [Downloads](https://github.com/moi-meta/moi/releases/latest) · [Release notes for 0.83.0](CHANGELOG.md)
 
 <p align="center">
   <img src="docs/daybreak.png" width="240" alt="Daybreak task list at sunrise with a hot air balloon above the mountains">
@@ -82,7 +82,7 @@ This [complete single-file app](examples/minimal.moi) keeps the model as one num
   moi/view)
 
 (defevent update [count event]
-  (on (increment)
+  (on :increment []
     => (+ count 1))
   (else => count))
 
@@ -100,27 +100,31 @@ This [complete single-file app](examples/minimal.moi) keeps the model as one num
 
 Save the snippet as `Count.moi` and run `moi check Count.moi`. The two spacers get distinct [automatic keys](docs/views.md#keep-identity-stable) at compile time. For a list that can change order, use `(ui/each [task tasks] (key task.id) (ui/text task.title))` so identity follows each task.
 
-Use [`moi/ui`](docs/views.md) to compose screens, from a simple row to a searchable list with a modal sheet. `moi/view` runs the screen and supplies lower-level constructors and modifiers. A library can use a readable alias such as `moi-sound:sound`. See the [application language](docs/language.md) for models, field access and destructuring.
+Use [`moi/ui`](docs/views.md) to compose screens, from a simple row to a searchable list with a modal sheet. `moi/view` runs the screen and supplies lower-level constructors and modifiers. A library can use a readable alias such as `moi-sound:sound`. See the [application language](docs/language.md) for models, field access and conditions.
 
 ### Work with records and messages
 
-[Tasks](examples/tasks/) uses one declaration for data and state. A bare field is required and a pair supplies a default. Read each handler from top to bottom. `on` names the event, `when` checks an optional condition and `=>` starts the result.
+[Tasks](examples/tasks/) uses one declaration for data and state. Start each field with a dot. Supply a default to make it optional. Read each handler from top to bottom. `on` names the event, `when` checks an optional condition and `=>` starts the result.
 
 ```scheme
-(defstruct Task id title [done? #f])
-(def first-task (Task-new [id 1] [title "Read a book"]))
+(defstruct Task {
+  .id
+  .title
+  .done? #f
+})
+(def first-task (Task-new {.id 1 .title "Read a book"}))
 
 (defevent update-task [task event]
-  (on (toggle id)
+  (on :toggle [id]
     when (= id task.id)
-    => (Task-update task [done? (not task.done?)]))
+    => (Task-update task {.done? (not task.done?)}))
   (else => task))
 
-(defn caption [{Task title done?}]
-  (if done? (string-append "✓ " title) title))
+(defn caption [task]
+  (if task.done? (string-append "✓ " task.title) task.title))
 ```
 
-See [records and matching](docs/language.md#immutable-records) and the [0.55 migration guide](docs/language.md#upgrading-from-055) before migrating existing declarations.
+See [records and matching](docs/language.md#immutable-records) and the [0.82 migration guide](docs/language.md#upgrading-from-082) before migrating existing declarations.
 
 ### Update one part of a view
 
@@ -239,7 +243,7 @@ Third-party code, fonts and other assets retain their own licenses. See the [pac
 
 ## Versioning
 
-moi follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), starting with `0.1.0`. Git tags use a `v` prefix, as in `v0.82.0`.
+moi follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), starting with `0.1.0`. Git tags use a `v` prefix, as in `v0.83.0`.
 
 - **Before 1.0.0**, compatible fixes increment the patch number. Features, deprecations and breaking changes increment the minor number and reset the patch to zero. The [release notes](CHANGELOG.md) identify breaking changes.
 - **From 1.0.0**, incompatible changes require a major release, compatible features and deprecations require a minor release, and compatible fixes require a patch release.

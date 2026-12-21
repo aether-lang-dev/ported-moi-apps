@@ -140,7 +140,7 @@
 
 (document! "private/workers"
  '((flush (("key" "seconds")) "Wait for the latest job with this key during stop. Use a positive budget up to 30 seconds. Flush each required key separately. Waiting preserves other keys’ results and starts only the requested job and its lane predecessors. A missing job is already finished. Failure and timeout reach the app error handler. Work must cooperate with cancellation."
-    "A shutdown effect. Put it after the final write in moi/with-effects." "(on (stop) => (moi/with-effects state (save state) (@ :save 2)))")
+    "A shutdown effect. Put it after the final write in moi/with-effects." "(on :stop [] => (moi/with-effects state (save state) (@ :save 2)))")
    (watch (("key" "start")) "Subscribe to a source without occupying a worker. Setup receives a thread-safe wake procedure and returns two values, a nonblocking poll and cleanup. Polling pauses during suspension. Under queue pressure, subscriptions and workers take turns with the available slots. Poll on the app thread returns an event, #f while idle or an EOF object to finish. Replacing or cancelling the key disposes the source. During shutdown, every cleanup runs even if one fails."
     "An effect to return with the model." "(@ 'inbox (fn [wake!] (values next-event! (attach! wake!))))")
    (perform "Run `work` with a progress reporter and a cancellation predicate on a worker thread. The optional timeout is in seconds. Use a shared lane to serialize work."
@@ -234,7 +234,7 @@
    (read-text "Read a file under the application root as UTF-8."
     "A string." "(@ root \"notes.txt\")")
    (read-snapshot (("root" "name" "decode")) "Read up to 1 MiB of UTF-8. decode must return one value or raise for invalid data. Try name.prev after missing or invalid content. Both invalid or an I/O error raises. Reading never repairs a file."
-    "Two values, the decoded value and current or previous, or #f and missing." "(let-values ([(v origin) (@ root \"settings\" decode)]) v)")
+    "Two values, the decoded value and current or previous, or #f and missing." "(let-values [[v origin] (@ root \"settings\" decode)] v)")
    (write-snapshot! (("root" "name" "text" "decode")) "Validate UTF-8 text with a pure decoder before replacing a small snapshot. Keep the last valid primary in name.prev. Serialize writers. If no existing copy validates, preserve the files and raise."
     "No useful value. Raises on validation or storage failure." "(@ root \"settings\" (encode prefs) decode)")
    (write-bytes! "Write a bytevector to a temporary file beside the destination, then replace the destination."

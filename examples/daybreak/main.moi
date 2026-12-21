@@ -11,10 +11,10 @@
 (defn load-day []
   (guard (e [else
         (set! path #f)
-        (plan-update (make-state (today)) [tasks '()] [notice "Storage unavailable · session only"])])
-    (let ([file (string-append (or (getenv "DAYBREAK_DATA")
-              (preferences-directory "Daybreak")) "/tasks.scm")])
-      (let ([s (load-tasks file (today))])
+        (plan-update (make-state (today)) {.tasks '() .notice "Storage unavailable · session only"})])
+    (let [file (string-append (or (getenv "DAYBREAK_DATA")
+            (preferences-directory "Daybreak")) "/tasks.scm")]
+      (let [s (load-tasks file (today))]
         (set! path file)
         s))))
 
@@ -33,45 +33,45 @@
 (def clip #f)
 (defn configure-sound! [enabled?]
   (cond
-    [(and enabled? (not clip)) (set! clip (sound/load "sounds/complete.wav"))]
-    [(and clip (not enabled?))
+    (when (and enabled? (not clip)) => (set! clip (sound/load "sounds/complete.wav")))
+    (when (and clip (not enabled?)) =>
       (sound/unload! clip)
-      (set! clip #f)]))
+      (set! clip #f))))
 
 ;; Let the sky come to rest when the planner is idle. Only user actions
 ;; renew the animation, never a clock tick or a change in window size.
 (def cycle 18)
 (defn breeze [s]
   (moi/with-effects
-    (plan-update s [wind (+ s.wind cycle)] [awake #t] [active #f])
+    (plan-update s {.wind (+ s.wind cycle) .awake #t .active #f})
     (moi/after 'rest cycle)))
 
 (defevent update [s event]
-  (on (start)
-    => (let ([initial (load-day)])
+  (on :start []
+    => (let [initial (load-day)]
          (moi/with-effects initial
            (fn [_] (configure-sound! initial.chime))
            (moi/after 'intro .02) (moi/every 'date 45))))
-  (on (resume)
+  (on :resume []
     => (reduce s (list 'tick (today))))
-  (on (timer :intro _)
+  (on :timer [:intro _]
     => (breeze (reduce s '(intro))))
-  (on (timer :rest _)
-    => (if s.active (breeze s) (plan-update s [awake #f])))
-  (on (timer :date _)
+  (on :timer [:rest _]
+    => (if s.active (breeze s) (plan-update s {.awake #f})))
+  (on :timer [:date _]
     => (reduce s (list :tick (today))))
-  (on (timer key _)
+  (on :timer [key _]
     => (reduce s (list key)))
-  (on (pause)
+  (on :pause []
     => s)
-  (on (stop)
+  (on :stop []
     => (configure-sound! #f)
        s)
   (else
-    => (let* ([next (persist s (reduce s event))]
-        [awake? s.awake]
-        [result (if awake? (plan-update next [active #t])
-            (plan-update next [wind (+ s.wind cycle)] [awake #t]))])
+    => (let* [next (persist s (reduce s event))
+        awake? s.awake
+        result (if awake? (plan-update next {.active #t})
+          (plan-update next {.wind (+ s.wind cycle) .awake #t}))]
       (moi/effects result
         [(not (eq? s.chime next.chime)) (fn [_] (configure-sound! next.chime))]
         [(and clip (completion-sound? s next event))

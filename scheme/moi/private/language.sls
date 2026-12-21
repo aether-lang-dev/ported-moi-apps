@@ -10,7 +10,8 @@
       (define (read-body path context)
         (let* ([b (open-file-input-port path)]
                [sfd (make-source-file-descriptor path b #t)]
-               [p (transcoded-port b (current-transcoder))])
+               [text (call-with-port (transcoded-port b (current-transcoder)) get-string-all)]
+               [p (open-string-input-port (if (eof-object? text) "" text))])
           (dynamic-wind
             void
             (lambda ()
@@ -25,7 +26,7 @@
                                (syntax->list #'(body ...))
                                (syntax-violation 'moi "one library per file" (cadr all)))]
                           [_ (cdr all)]))
-                      (loop next (cons (datum->syntax context (group-patterns x)) forms))))))
+                      (loop next (cons (datum->syntax context (application-form x text)) forms))))))
             (lambda () (close-port p)))))
       (syntax-case form ()
         [(k path)
@@ -102,16 +103,6 @@
            #`(unquote-splicing . #,(each #'(expr ...) (- depth 1)))]
           [#(item ...) (> depth 0)
            (with-syntax ([(item ...) (each #'(item ...) depth)]) #'#(item ...))]
-          [(tag type spec ...)
-           (and (= depth 0) (eq? 'fields (syntax->datum #'tag)))
-           (begin
-             (for-each
-               (lambda (spec)
-                 (syntax-case spec ()
-                   [(key alias) (fail spec "write [field as name] in a fields pattern")]
-                   [_ (void)]))
-               (syntax->list #'(spec ...)))
-             (each x depth))]
           [(a . b) (if top? (each x depth) (preserve-form x (each x depth)))]
           [id (and (= depth 0) (identifier? #'id)) (identifier #'id)]
           [_ x]))

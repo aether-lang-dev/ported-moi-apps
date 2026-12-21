@@ -31,16 +31,16 @@
   ;;; **Example**  `(preferred-language root)`
   (defn preferred-language [root]
     (guard (e [else "en"])
-      (let ([code (files/read-text root "subtitle-language")])
+      (let [code (files/read-text root "subtitle-language")]
         (if (member code '("en" "fa" "off")) code "en"))))
   ;;; Persist the subtitle language code in app storage. **Example**  `(set-language! root "en")`
   (defn set-language! [root code] (files/write-text! root "subtitle-language" code))
   (defn request [root path body]
-    (let* ([key (read-key root)]
-        [fields (list (cons "Api-Key" (or key "")) '("User-Agent" . "Sona v0.3.0")
-            '("Accept" . "application/json") '("Content-Type" . "application/json"))]
-        [res (and key (http/fetch (if body "POST" "GET") (string-append host path)
-              fields body 12 2097152))])
+    (let* [key (read-key root)
+        fields (list (cons "Api-Key" (or key "")) '("User-Agent" . "Sona v0.3.0")
+          '("Accept" . "application/json") '("Content-Type" . "application/json"))
+        res (and key (http/fetch (if body "POST" "GET") (string-append host path)
+            fields body 12 2097152))]
       (case (and res (http/status res))
         [(200 201) (json/parse (http/text res))]
         [(#f 401 403) "Check your OpenSubtitles key"]
@@ -50,7 +50,7 @@
   ;;; **Example**  `(find-online root "en" hash #f)`
   (defn find-online [root lang hash query]
     (guard (e [else "Couldn’t reach OpenSubtitles"])
-      (let ([reply (request root (search-path lang hash query) #f)])
+      (let [reply (request root (search-path lang hash query) #f)]
         (if (string? reply) reply (matches reply lang (not query))))))
   (defn cache-name [hash lang]
     (format "caption-~a-~a.srt" (or hash "manual") lang))
@@ -58,56 +58,59 @@
   ;;; **Example**  `(get-online root hash "en" file-id cancelled?)`
   (defn get-online [root hash lang id cancelled?]
     (guard (e [else "Subtitle download failed"])
-      (let* ([body (json/stringify (json/object (cons "file_id" id) (cons "sub_format" "srt")))]
-          [reply (and (not (cancelled?)) (request root "/download" (string->utf8 body)))]
-          [link (and (json/object? reply) (json/ref reply "link"))])
-        (cond [(string? reply) reply]
-          [(or (cancelled?) (not (subtitle-link? link))) "No subtitle file returned"]
-          [else
+      (let* [body (json/stringify (json/object (cons "file_id" id) (cons "sub_format" "srt")))
+          reply (and (not (cancelled?)) (request root "/download" (string->utf8 body)))
+          link (and (json/object? reply) (json/ref reply "link"))]
+        (cond
+          (when (string? reply) => reply)
+          (when (or (cancelled?) (not (subtitle-link? link))) => "No subtitle file returned")
+          (else =>
                ;; The temporary download link receives no credentials.
-               (let* ([res (http/fetch "GET" link '() #f 15 4194304)]
-                [name (if hash (cache-name hash lang) (format "download-~a.srt" id))] [bytes (http/body res)])
+               (let* [res (http/fetch "GET" link '() #f 15 4194304)
+                name (if hash (cache-name hash lang) (format "download-~a.srt" id)) bytes (http/body res)]
               (if (and (= 200 (http/status res)) (not (cancelled?))
                   (> (bytevector-length bytes) 12)
-                  (let ([in (open-input-string (http/text res))])
-                    (let loop ([n 6])
-                      (let ([line (get-line in)])
+                  (let [in (open-input-string (http/text res))]
+                    (let loop [n 6]
+                      (let [line (get-line in)]
                         (and (not (eof-object? line))
                           (or (substring-of? "-->" line)
                             (and (> n 0) (loop (- n 1)))))))))
                 (begin (files/write-bytes! root name bytes) (list 'attach (files/resolve root name)))
-                "Invalid subtitle response"))]))))
+                "Invalid subtitle response")))))))
   (defn substring-of? [part text]
-    (let ([n (string-length part)])
-      (let loop ([i 0])
+    (let [n (string-length part)]
+      (let loop [i 0]
         (and (<= (+ i n) (string-length text))
           (or (string=? part (substring text i (+ i n))) (loop (+ i 1)))))))
   ;;; Prepare a local file or Android document and return an attach action, or #f if unsupported.
   ;;; **Example**  `(local-subtitle root path)`
   (defn local-subtitle [root path]
-    (let* ([name (metadata/display-name path)] [ext (and name (extension name))])
+    (let* [name (metadata/display-name path) ext (and name (extension name))]
       (and (member ext '("srt" "ass" "ssa" "vtt" "sub"))
         (if (content? path)
-          (let ([bytes (documents/read-bytes (documents/from-path path) 4194304)] [file (format "selected-~x.~a" (string-hash path) ext)])
+          (let [bytes (documents/read-bytes (documents/from-path path) 4194304) file (format "selected-~x.~a" (string-hash path) ext)]
             (and bytes (positive? (bytevector-length bytes))
               (begin (files/write-bytes! root file bytes) (list 'attach (files/resolve root file)))))
           (list 'attach path)))))
   ;;; Look for a sidecar, then consider online matches. Return a subtitle action, message or #f.
   ;;; **Example**  `(discover root path embedded? cancelled?)`
   (defn discover [root path embedded? cancelled?]
-    (let* ([name (metadata/display-name path)]
-        [sidecar (and name (exists (fn [suffix]
-                (and (not (cancelled?))
-                  (mpv/relative-document path (string-append (stem name) suffix))))
-              '(".srt" ".ass" ".ssa" ".vtt" ".sub")))]
-        [lang (preferred-language root)])
-      (cond [sidecar (local-subtitle root sidecar)]
-        [(or embedded? (equal? lang "off") (not (read-key root)) (cancelled?)) #f]
-        [else
-          (let* ([hash (mpv/movie-hash path)] [file (and hash (cache-name hash lang))])
-            (cond [(not hash) #f]
-              [(files/exists? root file) (list 'attach (files/resolve root file))]
-              [else
-                (let ([results (find-online root lang hash #f)])
+    (let* [name (metadata/display-name path)
+        sidecar (and name (exists (fn [suffix]
+              (and (not (cancelled?))
+                (mpv/relative-document path (string-append (stem name) suffix))))
+            '(".srt" ".ass" ".ssa" ".vtt" ".sub")))
+        lang (preferred-language root)]
+      (cond
+        (when sidecar => (local-subtitle root sidecar))
+        (when (or embedded? (equal? lang "off") (not (read-key root)) (cancelled?)) => #f)
+        (else =>
+          (let* [hash (mpv/movie-hash path) file (and hash (cache-name hash lang))]
+            (cond
+              (when (not hash) => #f)
+              (when (files/exists? root file) => (list 'attach (files/resolve root file)))
+              (else =>
+                (let [results (find-online root lang hash #f)]
                   (and (pair? results) (not (cancelled?))
-                    (get-online root hash lang (caar results) cancelled?)))]))]))))
+                    (get-online root hash lang (caar results) cancelled?)))))))))))

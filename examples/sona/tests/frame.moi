@@ -6,7 +6,7 @@
 (test "The main menu version stays inside the bottom left safe corner"
   (for-each
     (fn [safe]
-      (let ([box (version-bounds safe)])
+      (let [box (version-bounds safe)]
         (expect (= 18 (- (layout/x box) (layout/x safe))))
         (expect (= 10 (- (+ (layout/y safe) (layout/height safe))
               (+ (layout/y box) (layout/height box)))))

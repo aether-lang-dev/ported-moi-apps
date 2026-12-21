@@ -13,7 +13,7 @@
   (defview welcome-action [d key text event primary?]
     (button key text event
       (fn [tree node w h]
-        (let ([color (if primary? (if d.day white #x211622) (ink d))])
+        (let [color (if primary? (if d.day white #x211622) (ink d))]
           (if primary?
             (tile 0 0 w h (* .5 h) (if d.day #x17343b peach))
             (veil .09 0 0 w h (* .5 h) (ink d)))
@@ -22,19 +22,19 @@
   ;;; Build the empty player screen with actions to open files or a library.
   ;;; **Example**  `(welcome player width height)`
   (defview welcome [d w h]
-    (let* ([mid (* .5 w)] [width (min 314 (- w 24))]
-        [x (- mid (* .5 width))]
+    (let* [mid (* .5 w) width (min 314 (- w 24))
+        x (- mid (* .5 width))
         ;; A wide menu leaves the version beside the buttons. Narrow
         ;; windows need room between the last action and the footer.
-        [available (if (< x 126) (- h 30) h)]
-        [small? (< available 460)]
-        [top (* .5 (- available (if small? 242 432)))]
-        [y (+ top (if small? 14 204))])
+        available (if (< x 126) (- h 30) h)
+        small? (< available 460)
+        top (* .5 (- available (if small? 242 432)))
+        y (+ top (if small? 14 204))]
       (view/stack 'welcome 'start 'start
         (layer 'identity
           (fn [t n w h]
             (unless small?
-              (let ([cy (+ top 74)])
+              (let [cy (+ top 74)]
                 (canvas/with ([opacity .38])
                   (canvas/shadow (bounds (- mid 82) (- cy 70) 164 164) 82 22 #x070911))
                 (canvas/image "art/disc.png" (bounds (- mid 87) (- cy 87) 174 174))

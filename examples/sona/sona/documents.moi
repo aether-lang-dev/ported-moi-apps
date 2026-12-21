@@ -20,13 +20,13 @@
   ;;; Write an M3U document using local relative names where possible. Return the write status.
   ;;; **Example**  `(save-music path files)`
   (defn save-music [path files]
-    (let* ([dir (path-parent path)]
-        [names (map (fn [file]
-              (if (and (not (content? file)) (string-ci=? dir (path-parent file)))
-                (let ([name (path-last file)])
-                  (if (local-path? name) name file))
-                file))
-            files)])
+    (let* [dir (path-parent path)
+        names (map (fn [file]
+            (if (and (not (content? file)) (string-ci=? dir (path-parent file)))
+              (let [name (path-last file)]
+                (if (local-path? name) name file))
+              file))
+          files)]
       (for-each (fn [file] (when (content? file) (documents/retain! (documents/from-path file)))) files)
       (and (not (exists (fn [file] (string-ci=? file path)) files))
         (documents/write-bytes! (documents/from-path path) (write-m3u names))))))

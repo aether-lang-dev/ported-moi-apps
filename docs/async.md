@@ -8,20 +8,20 @@
   moi/async)
 
 (defevent update [model event]
-  (on (start)
+  (on :start []
     => (moi/with-effects model
          (async/perform :count
            (fn [progress! cancelled?]
-             (let loop ([i 0])
-               (cond [(cancelled?) #f]
-                 [(= i 10000) i]
-                 [else
+             (let loop [i 0]
+               (cond (when (cancelled?) => #f)
+                 (when (= i 10000) => i)
+                 (else =>
                    (when (zero? (mod i 1000)) (progress! i))
-                   (loop (+ i 1))])))
+                   (loop (+ i 1))))))
            5)))
-  (on (stop-count)
+  (on :stop-count []
     => (moi/with-effects model (async/cancel :count)))
-  (on (worker :count status value)
+  (on :worker [:count status value]
     when (memq status '(progress done))
     => value)
   (else => model))
@@ -47,7 +47,7 @@ Pass immutable data across threads. Do not call UI, graphics or device functions
 Return `(async/flush key seconds)` from `stop` after the final write, or use it alone to wait for an existing job. [Folio](../examples/folio/main.moi) does both. A close can arrive without a prior pause. Save regularly too, since an OS can kill the process without delivering either event.
 
 ```scheme
-(on (stop)
+(on :stop []
   => (moi/with-effects state
        (write-draft state)
        (async/flush :draft 2)))
@@ -118,11 +118,11 @@ Return a `request` effect from your update procedure. Each request runs on a wor
   moi/json)
 
 (defevent update [model event]
-  (on (start)
+  (on :start []
     => (moi/with-effects model
          (http/request :note "GET" "http://127.0.0.1:8080/note"
            '(("Accept" . "application/json")) #f 5 65536)))
-  (on (worker :note :done response)
+  (on :worker [:note :done response]
     when (= (http/status response) 200)
     => (guard (e [else model])
          (json/ref (json/parse (http/text response)) "title" model)))
@@ -168,7 +168,7 @@ Return `async/watch` from update when an external source can signal that data is
 (moi/with-effects model
   (async/watch 'inbox
     (fn [wake!]
-      (let ([detach! (attach! wake!)])
+      (let [detach! (attach! wake!)]
         (values next-event! detach!)))))
 ```
 

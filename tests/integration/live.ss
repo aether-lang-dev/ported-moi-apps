@@ -174,7 +174,8 @@
   (expect (raw "(map (lambda (x) (guard (e [(syntax-violation? e) #t]) (expand x (environment (quote (chezscheme)) (quote (moi syntax)))) #f)) (quote ((fn case [(x) x] [(y) y]) (fn [(vector x x)] x))))") => "(#t #t)")
   (if application?
       (begin
-        (bad "use def or defn" "repl" "--target" platform-name "--expression" "(let () (define n 0) n)")
+        (bad "use def or defn" "repl" "--target" platform-name "--expression" "(let [] (define n 0) n)")
+        (expect (console "(defstruct Gauge {.id .n 2}) (def gauge (Gauge-new {.id 3})) (let* [n gauge.n total (+ n gauge.id)] (cond (when (positive? total) => total) (else => 0)))") => "5")
         (raw "(define delta 7)")
         (expect (console "(import (open counter)) (def delta 40) (+ model.count delta)") => "41")
         (expect (raw "delta") => "7"))
@@ -330,9 +331,9 @@
     (bad pattern "repl" "--target" platform-name "--replace" file "--expression" s))
   (define (step n)
     (format "(defevent reduce [s event]
-       (on (start) => (counter-update s [count -100]))
-       (on (timer key elapsed) => (counter-update s [extra (+ 1 s.extra)]))
-       (on (increment) => (counter-update s [count (+ (bump s.count) ~a)]))
+       (on :start [] => (counter-update s {.count -100}))
+       (on :timer [key elapsed] => (counter-update s {.extra (+ 1 s.extra)}))
+       (on :increment [] => (counter-update s {.count (+ (bump s.count) ~a)}))
        (else => s))" n))
   (save model-file library)
   (save main-file original)
@@ -407,7 +408,8 @@
     (paint "Second 2 " focus)
     (tap!)
     (paint "Second 12 " focus)
-    (edit model-file "[count 0]" "[count 3] [extra #f]")
+    (if application? (edit model-file ".count 0" ".count 3 .extra #f")
+        (edit model-file "[count 0]" "[count 3] [extra #f]"))
     (eventually 17000 "restart prompt" (lambda () (find-at (log) "incompatible model, run moi restart")))
     (tap!)
     (paint "Second 22 " focus)

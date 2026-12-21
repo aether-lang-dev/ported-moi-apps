@@ -65,30 +65,30 @@
     (ui/spacer)))
 
 (defview screen [model]
-  (let ([root (cond
-          [(string=? page "plain") (sample)]
-          [(string=? page "menu")
+  (let [root (cond
+          (when (string=? page "plain") => (sample))
+          (when (string=? page "menu") =>
             (ui/menu (panel) (anchor :more) (items options-list)
-              (expanded #t) (on-change pick) (on-dismiss '(close)))]
-          [(string=? page "popover")
+              (expanded #t) (on-change pick) (on-dismiss '(close))))
+          (when (string=? page "popover") =>
             (ui/popover (panel) (anchor :more) (content (ui/card (ui/text "Hello")))
-              (on-dismiss '(close)))]
-          [else
-            (ui/form (cond [(string=? page "messages") (messages)]
-                [(string=? page "choices") (choices)]
-                [else (sample)])
+              (on-dismiss '(close))))
+          (else =>
+            (ui/form (cond (when (string=? page "messages") => (messages))
+                (when (string=? page "choices") => (choices))
+                (else => (sample)))
               (errors '((count . "Enter a number from 1 to 12")))
-              (content-padding 12))])])
+              (content-padding 12))))]
     (cond
-      [(string=? style "day") (view/themed theme/day root)]
-      [(string=? style "rtl") (view/direction :rtl root)]
-      [(string=? style "contrast") (view/themed theme/high-contrast root)]
-      [(string=? style "large")
-        (view/themed (theme/derive theme/day '(type control 25) '(type body 26) '(type caption 22)) root)]
-      [else root])))
+      (when (string=? style "day") => (view/themed theme/day root))
+      (when (string=? style "rtl") => (view/direction :rtl root))
+      (when (string=? style "contrast") => (view/themed theme/high-contrast root))
+      (when (string=? style "large") =>
+        (view/themed (theme/derive theme/day '(type control 25) '(type body 26) '(type caption 22)) root))
+      (else => root))))
 
 (defevent update [model event]
-  (on (start)
+  (on :start []
     => (canvas/window-size! width height)
        model)
   (else => model))

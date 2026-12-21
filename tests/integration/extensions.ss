@@ -86,14 +86,14 @@
       (save (path dir "tests/extension.moi")
         (format "(import (open moi/test) moi-forms:~a moi-channels:jobs)
 (test \"field errors are ordered and hygienic\"
-  (let* ([tmp \"\"] [errors \"invalid\"] [calls 0]
-         [once (fn [x] (set! calls (+ 1 calls)) x)]
-         [rule (~a/required errors)]
-         [issues (~a/validate-fields [name (once tmp) (once rule)] [age (once tmp) (once rule)])])
+  (let* [tmp \"\" errors \"invalid\" calls 0
+         once (fn [x] (set! calls (+ 1 calls)) x)
+         rule (~a/required errors)
+         issues (~a/validate-fields [name (once tmp) (once rule)] [age (once tmp) (once rule)])]
     (expect calls => 4)
     (expect issues => (~a/errors (list (list 'name tmp rule) (list 'age tmp rule))))))
 (test \"select binds a name only in its receive arm\"
-  (let ([q (jobs/create 1)] [value 3])
+  (let [q (jobs/create 1) value 3]
     (jobs/send! q 42)
     (expect (jobs/select [(receive q value) value] [(timeout 0) value]) => 42)
     (expect value => 3)

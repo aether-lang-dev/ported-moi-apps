@@ -37,7 +37,10 @@
   (defn mix [a b p]
     (defn byte [v shift] (bitwise-and 255 (ash v (- shift))))
     (defn part [n] (ash (exact (round (lerp (byte a n) (byte b n) (unit p)))) n))
-    (cond [(<= p 0) a] [(>= p 1) b] [else (+ (part 16) (part 8) (part 0))]))
+    (cond
+      (when (<= p 0) => a)
+      (when (>= p 1) => b)
+      (else => (+ (part 16) (part 8) (part 0)))))
   ;;; Return the primary text color at night progress n, from 0 for day to 1 for night.
   ;;; **Example**  `(ink 0.5)`
   (defn ink [n] (mix #x34253c #xfff5ec n))
@@ -122,7 +125,7 @@
   ;;; Draw a line from x and y to a and b with the given thickness and color.
   ;;; **Example**  `(stroke 0 0 32 12 2 (ink n))`
   (defn stroke [x y a b thick color]
-    (let* ([dx (- a x)] [dy (- b y)] [length (sqrt (+ (* dx dx) (* dy dy)))])
+    (let* [dx (- a x) dy (- b y) length (sqrt (+ (* dx dx) (* dy dy)))]
       (when (> length .001)
         (canvas/translate x y (fn []
             (canvas/rotate (atan dy dx)
@@ -150,11 +153,11 @@
             (stroke 0 (* .5 r) r (* -.4 r) 1.65 col))))))
   ;;; Draw a star using selection progress p and night progress n. **Example**  `(star 16 16 9 1 n)`
   (defn star [x y r p n]
-    (let* ([radius (* r (+ 1 (* .27 (sin (* pi (unit p))))))]
-        [points (map (fn [i]
-              (let ([a (* .2 pi i)] [d (* radius (if (odd? i) .53 1))])
-                (list (+ x (* d (sin a))) (- y (* d (cos a)))))) (iota 10))]
-        [color (mix (mix #xc6bec5 #x8e849f n) (sun n) p)])
+    (let* [radius (* r (+ 1 (* .27 (sin (* pi (unit p))))))
+        points (map (fn [i]
+            (let [a (* .2 pi i) d (* radius (if (odd? i) .53 1))]
+              (list (+ x (* d (sin a))) (- y (* d (cos a)))))) (iota 10))
+        color (mix (mix #xc6bec5 #x8e849f n) (sun n) p)]
       (when (> p .01) (canvas/opacity (unit p) (fn [] (canvas/fill-path points color))))
       (path (append points (list (car points))) 1.55 color)))
   ;;; Draw the calendar glyph using the background color for its interior.
@@ -188,13 +191,13 @@
   ;;; Draw the theme icon as night progress moves from 0 to 1.
   ;;; **Example**  `(sun-moon 22 22 n (paper n))`
   (defn sun-moon [x y n bg]
-    (let ([col (ink n)])
+    (let [col (ink n)]
       (dot x y (- 8.2 (* 3.2 n)) col)
       (when (< n 1) (dot (+ x 3.8) (- y 3.3) (* 7.5 (- 1 n)) bg))
       (when (> n .02)
         (canvas/opacity n (fn []
             (do ([i 0 (+ i 1)]) ((= i 8))
-              (let* ([a (+ (* .25 pi i) (* .5 pi n))] [u (cos a)] [v (sin a)])
+              (let* [a (+ (* .25 pi i) (* .5 pi n)) u (cos a) v (sin a)]
                 (stroke (+ x (* 7.5 u)) (+ y (* 7.5 v)) (+ x (* 10 u)) (+ y (* 10 v)) 1.6 col))))))))
   ;;; Draw the delete icon, using the background color for cutouts.
   ;;; **Example**  `(trash 22 22 (ink n) (paper n))`

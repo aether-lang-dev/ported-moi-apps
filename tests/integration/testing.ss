@@ -2,9 +2,9 @@
   (define tests (path app "tests"))
   (define file (path tests "model.moi"))
   (save file "(import (open moi/test))
-(defstruct Counter value)
+(defstruct Counter {.value})
 (test \"Wrong result\"
-  (def state (Counter-new [value 4]))
+  (def state (Counter-new {.value 4}))
   (expect state.value => 8))
 (test-each \"Double\" [a b] [[2 4] [5 10]] (expect (* 2 a) => b))")
   (save (path tests "next.ss")

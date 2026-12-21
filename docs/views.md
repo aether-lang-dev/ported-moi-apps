@@ -23,7 +23,7 @@ available to existing apps and pinned packages. In Scheme libraries use
   moi/view)
 
 (defevent update [count event]
-  (on (add)
+  (on :add []
     => (+ count 1))
   (else => count))
 

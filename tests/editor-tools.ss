@@ -154,7 +154,7 @@
        [sibling (car (last-pair (identifier-offsets b "helper")))])
   (expect (hover-text b call) => "```scheme\n(alias inner)\n```\n\nLocal help")
   (expect (starts? (hover-text b sibling) "```scheme\n(helper outer)")))
-(let* ([b (repair (parse "(import) (let ()\r\n  ;; Private note\r\n  ;;; First\r\n  ;;; Second\r\n  (defview local [x] x) (local "))]
+(let* ([b (repair (parse "(import) (let []\r\n  ;; Private note\r\n  ;;; First\r\n  ;;; Second\r\n  (defview local [x] x) (local "))]
        [pos (cadr (identifier-offsets b "local"))])
   (expect (hover-text b pos) => "```scheme\n(local x)\n```\n\nFirst\nSecond"))
 (let* ([b (parse "(import) (fn [] (def a b) (def b a) (a))")]
@@ -186,21 +186,25 @@
        [b (repair (parse s))])
   (expect (eq? 'null (hover b (- (string-length s) 14)))))
 (define (check s) (diagnostics (parse s)))
-(check-format "(defn f [{Task   id [owner as {User  name}]}] name)"
-              "(defn f [{Task id [owner as {User name}]}] name)")
-(expect (null? (check "(import) (defstruct T id [live? #f]) (T-new [id 1])")))
-(expect (map issue-message (check "(import) (defstruct T id) (T-new [bad 1])")) => '("unknown record field"))
-(expect (map issue-message (check "(import) (defstruct T id) (T-new)")) => '("missing required field id"))
-(expect (map issue-message (check "(import) (defstruct T id) (T-update x [id 1] [id 2])")) => '("duplicate record field"))
-(expect (null? (check "(import) (defstruct Task id) (defn view [task] task.unknown)")))
-(expect (issue-message (car (check "(import) (defstruct Task [id 1]) (def t (Task-new)) t.missing"))) => "Task has no field missing")
+(check-format "(defstruct Task {\n .id\n  .title\n.done? #f\n})"
+              "(defstruct Task {\n  .id\n  .title\n  .done? #f\n})")
+(check-format "(cond (when (< x 3) => #t) (else => #f))"
+              "(cond\n  (when (< x 3) => #t)\n  (else => #f))")
+(check-format "(defstruct Task {.id   .name  .done?   #f})"
+              "(defstruct Task {.id .name .done? #f})")
+(expect (null? (check "(import) (defstruct T {.id .live? #f}) (T-new {.id 1})")))
+(expect (map issue-message (check "(import) (defstruct T {.id}) (T-new {.bad 1})")) => '("unknown record field"))
+(expect (map issue-message (check "(import) (defstruct T {.id}) (T-new)")) => '("missing required field id"))
+(expect (map issue-message (check "(import) (defstruct T {.id}) (T-update x {.id 1 .id 2})")) => '("duplicate record field"))
+(expect (null? (check "(import) (defstruct Task {.id}) (defn view [task] task.unknown)")))
+(expect (issue-message (car (check "(import) (defstruct Task {.id 1}) (def t (Task-new)) t.missing"))) => "Task has no field missing")
 (let* ([path (path+ sdk-root "examples/tasks/probe.moi")]
        [probe (lambda (field)
                 (diagnostics
                   (read-buffer path
-                    (format "(import tasks/card) (defn view [{card/Task ~a}] #t)" field))))])
+                    (format "(import tasks/card) (card/Task-new {.id 1 .~a #f})" field))))])
   (expect (null? (probe "title")))
-  (expect (issue-message (car (probe "titl"))) => "unknown field"))
+  (expect (issue-message (car (probe "titl"))) => "unknown record field"))
 ;; Validate every exported name through the same re-export and lookup path
 ;; as a client. Examples may refer to a model in scope, so read them without
 ;; running application code. Check procedure call arity against the index.
@@ -213,7 +217,7 @@
   (expect (pair? entries))
   (for-each
     (lambda (entry)
-      (let* ([name (string-append "sample/" (car entry))]
+      (let* ([name (if (equal? lib '(moi syntax)) (car entry) (string-append "sample/" (car entry)))]
              [d (cdr entry)] [g (guide-for d)])
         (unless g (error 'help "missing public reference" lib name))
         (let* ([example (example-text name (guide-example g))]
@@ -280,9 +284,9 @@
       ("reactive/dependencies" "first-read order"))))
 ;; Record helpers have distinct signatures even when they point to the
 ;; same declaration. Defaults are never run to get a hover example.
-(let ([b (parse (string-append "(import) (defstruct Counter [count (error 'test)]) "
-                   "(defstruct Task id title) (def task (Task 1 \"Test\")) "
-                   "(Counter-new) (Counter-update state [count 2]) (Counter? state) "
+(let ([b (parse (string-append "(import) (defstruct Counter {.count (error 'test)}) "
+                   "(defstruct Task {.id .title}) (def task (Task 1 \"Test\")) "
+                   "(Counter-new) (Counter-update state {.count 2}) (Counter? state) "
                    "(Task? task) (Task-title task) task.title"))])
   (for-each
     (lambda (item)
@@ -293,13 +297,13 @@
         (expect (contains-text? info "**Example**"))))
     '(("Task" "(Task id title)") ("Task?" "(Task? value)")
       ("Counter-new" "(Counter-new)") ("Counter?" "(Counter? value)")
-      ("Counter-update" "(Counter-update record [field value] ...)")
+      ("Counter-update" "(Counter-update record {.field value ...})")
       ("Task-title" "(Task-title record)") ("task.title" "task.title"))))
 (let* ([b (read-buffer (path+ sdk-root "examples/sona/help.moi")
-            "(import (rename (only sona/model deck-update) [deck-update change])) (change d [day #t])")]
+            "(import (rename (only sona/model deck-update) [deck-update change])) (change d {.day #t})")]
        [info (hover-text b (car (identifier-offsets b "change")))])
-  (expect (contains-text? info "(change record [field value] ...)"))
-  (expect (contains-text? info "(change record [catalog new-value])")))
+  (expect (contains-text? info "(change record {.field value ...})"))
+  (expect (contains-text? info "(change record {.catalog new-value})")))
 (define (check-hover-import root lib entries scheme?)
   (define syntax? (equal? lib '(moi syntax)))
   (define prefix (cond [scheme? "sample:"] [syntax? ""] [else "sample/"]))

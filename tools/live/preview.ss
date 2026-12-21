@@ -27,18 +27,19 @@
 
 (define (component expr width height theme)
   (define env (copy-environment (apply environment application-prelude) #t))
-  (define input (open-input-string expr))
+  (define input (application-input expr))
   (define-top-level-value 'preview-width width env)
   (define-top-level-value 'preview-height height env)
   (define-top-level-value 'preview-theme theme env)
-  (let loop ([value #f])
-    (let ([form (read input)])
+  (let next ([forms input] [value #f])
+    (define (loop result) (next (cdr forms) result))
+    (let ([form (if (null? forms) (eof-object) (car forms))])
       (cond
         [(eof-object? form) (or value (error 'preview "Expected a component expression."))]
         [(and (pair? form) (eq? (car form) 'import))
          (eval (cons 'import (application-imports "<preview>" (cdr form))) env)
          (loop #f)]
-        [else (loop (eval `(moi-form ,(group-patterns form)) env))]))))
+        [else (loop (eval `(moi-form ,form) env))]))))
 
 (define (preview! request)
   (define expr (json:ref request "expression"))

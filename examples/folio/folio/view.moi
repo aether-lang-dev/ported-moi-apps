@@ -22,31 +22,34 @@
       '(color hover #xeaeaf0) '(color pressed #xdee1e9) '(color focus #xa04419)
       '(type control 16) '(type body 17) '(space control 46) '(space field 52)))
   (defn ink [folder]
-    (cond [(equal? folder "Travel") #x9d462d] [(equal? folder "Studio") #x3f578a] [else #x2c6957]))
+    (cond
+      (when (equal? folder "Travel") => #x9d462d)
+      (when (equal? folder "Studio") => #x3f578a)
+      (else => #x2c6957)))
   (defn first-line [text]
-    (let scan ([i 0])
+    (let scan [i 0]
       (cond
-        [(= i (string-length text)) text]
-        [(memv (string-ref text i) '(#\newline #\return)) (substring text 0 i)]
-        [(= i 80) (substring text 0 (text/previous-grapheme text (+ i 1)))]
-        [else (scan (+ i 1))])))
+        (when (= i (string-length text)) => text)
+        (when (memv (string-ref text i) '(#\newline #\return)) => (substring text 0 i))
+        (when (= i 80) => (substring text 0 (text/previous-grapheme text (+ i 1))))
+        (else => (scan (+ i 1))))))
   ;; A lazy row gets rebuilt when its width or note changes. Keep the
   ;; fitted labels here so scrolling and successive matches only draw.
   (defn line-painter [w size color text]
-    (let ([s (canvas/fit-text (first-line text) size #f w)])
+    (let [s (canvas/fit-text (first-line text) size #f w)]
       (if (string=? s "") (fn [x y] (void))
-        (let ([half (* .5 (layout/height (canvas/measure-text size s)))])
+        (let [half (* .5 (layout/height (canvas/measure-text size s)))]
           (fn [x y] (canvas/label x (- y half) size color s))))))
   (defn preview [value width]
-    (let* ([text (first-line value)] [s (canvas/fit-text text 14 #f width)]
-        [limit (- (string-length s) 1)])
+    (let* [text (first-line value) s (canvas/fit-text text 14 #f width)
+        limit (- (string-length s) 1)]
       (if (or (string=? text s) (<= limit 0)) (list s)
-        (let split ([i limit])
+        (let split [i limit]
           (cond
-            [(zero? i) (list (substring text 0 limit) (substring text limit (string-length text)))]
-            [(char-whitespace? (string-ref text i))
-              (list (substring text 0 i) (substring text (+ i 1) (string-length text)))]
-            [else (split (- i 1))])))))
+            (when (zero? i) => (list (substring text 0 limit) (substring text limit (string-length text))))
+            (when (char-whitespace? (string-ref text i)) =>
+              (list (substring text 0 i) (substring text (+ i 1) (string-length text))))
+            (else => (split (- i 1))))))))
   (defview card [item width]
     (def lines (preview (body item) (- width 44)))
     (def accent (ink (folder item)))
@@ -55,10 +58,12 @@
     (def summary (line-painter (- width 44) 14 #x565f69 (car lines)))
     (def continuation (and (pair? (cdr lines)) (line-painter (- width 44) 14 #x565f69 (cadr lines))))
     (defn paint [tree node]
-      (let* ([b (view/node-bounds node)] [x (layout/x b)] [y (layout/y b)]
-          [active? (and (view/focus-visible? tree) (eq? node (view/focused tree)))]
-          [fill (cond [(eq? node (view/pressed tree)) 'pressed]
-              [(eq? node (view/hovered tree)) 'hover] [else 'surface])])
+      (let* [b (view/node-bounds node) x (layout/x b) y (layout/y b)
+          active? (and (view/focus-visible? tree) (eq? node (view/focused tree)))
+          fill (cond
+            (when (eq? node (view/pressed tree)) => 'pressed)
+            (when (eq? node (view/hovered tree)) => 'hover)
+            (else => 'surface))]
         (canvas/rounded-rect (layout/inset b 1) 17 (if active? #xa04419 #xe3e0d9))
         (canvas/rounded-rect (layout/inset b (if active? 3 2)) 16 (theme/color paper fill))
         (canvas/rounded-rect (layout/bounds (+ x 18) (+ y 18) 8 8) 4 accent)
@@ -79,8 +84,8 @@
             (selected (equal? item selected)) (on-click (action item))))
         (ordered locale options))))
   (defview library-view [m visit]
-    (let* ([search? (eq? 'search (navigation/name visit))]
-        [items (visible m visit)] [q (navigation/state visit)])
+    (let* [search? (eq? 'search (navigation/name visit))
+        items (visible m visit) q (navigation/state visit)]
       (ui/inset
         (ui/column (options (key :home) (gap 6))
           (view/size #f 52

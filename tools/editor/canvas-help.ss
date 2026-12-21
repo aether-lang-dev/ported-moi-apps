@@ -8,7 +8,7 @@
    (viewport "Read the entire drawing area including space behind system bars." "A layout rectangle." "(@)")
    (safe-area "Find the space available for controls after system insets." "A layout rectangle." "(@)")
    (insets "Read system-bars, cutout, gestures or keyboard edges in logical units. Use the maximum of overlapping edges. The view tracks changes. On hosts without separate insets, use safe-area."
-    "A record with left, top, right, bottom and supported? fields." "(let ([ime (@ :keyboard)]) ime.bottom)")
+    "A record with left, top, right, bottom and supported? fields." "(let [ime (@ :keyboard)] ime.bottom)")
    (display-scale "Read the ratio of physical pixels to logical units." "The current scale, or 1 on the compatibility canvas." "(@)")
    (backend (()) "Identify the active SDL renderer." "A backend name string." "(@)")
    (accelerated? "Check whether SDL selected a renderer other than its software backend." "A boolean." "(@)")
@@ -16,7 +16,7 @@
    (region (("key" "bounds" "body ..."))
     "Mark part of a painter so the live inspector can jump to its source. Give `key` a unique name within the node using a symbol, string or exact integer. Pass a `layout/bounds` rectangle in the current canvas coordinates. Standalone builds skip the key and bounds, so keep both free of side effects."
     "The values of the last drawing expression. The region adds no input handlers."
-    "(let ([box (layout/bounds 8 8 64 24)])\n  (@ 'badge box\n    (%rounded-rect box 12 #x92f4cd)))")
+    "(let [box (layout/bounds 8 8 64 24)]\n  (@ 'badge box\n    (%rounded-rect box 12 #x92f4cd)))")
    (with (("([scope args ...] ...)" "body ..."))
     "Apply drawing scopes in order and restore them afterward. Use unprefixed `translate`, `scale`, `rotate`, `opacity`, `clip` or `composite` inside the scope list."
     "The result of the body." "(@ ([translate 12 20] [opacity 0.8])\n  (%rectangle box #x92f4cd))")
@@ -76,7 +76,7 @@
     "No useful value. Draws the SVG." "(@ \"icons/play.svg\" box #xffffff)")
    (animation-info "Inspect a GIF asset before playback."
     "Three values, pixel bounds, frame count and duration in seconds."
-    "(let-values ([(box frames duration) (@ \"art/pulse.gif\")])\n  (list frames duration))")
+    "(let-values [[box frames duration] (@ \"art/pulse.gif\")]\n  (list frames duration))")
    (animated-image "Draw a GIF at a nonnegative elapsed time in seconds. By default playback loops. Pass `#f` to hold the last frame."
     "The zero-based index of the drawn frame." "(@ \"art/pulse.gif\" box elapsed #f)")
    (camera-preview "Draw the active camera preview in the given rectangle." "Whether a frame was drawn." "(@ area)")

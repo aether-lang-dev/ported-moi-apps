@@ -17,6 +17,15 @@
     (lab:command! tree (and tree (tree:reduced-motion? tree))
       (lambda (n) (site-component (node-sites n))) request))
   (define (reset-motion!) (when tree (lab:clear! tree)))
+  ;; Keep bracket and brace checks identical to those in source files.
+  ;; Finish reading the entire submission before evaluating its first form.
+  (define (application-input text)
+    (let ([p (open-string-input-port text)]
+          [sfd (make-source-file-descriptor "<live>" (open-bytevector-input-port (string->utf8 text)) #t)])
+      (let loop ([fp 0] [acc '()])
+        (let-values ([(x next) (get-datum/annotations p sfd fp)])
+          (if (eof-object? x) (reverse acc)
+              (loop next (cons (annotation-stripped (application-form x text)) acc)))))))
   (include "tools/live/preview.ss")
   (define (reset-console!) (trace:reset-activity!) (reset-motion!) (reset-inspector!) (set! raw-bindings #f) (set! app-bindings #f) (observe! #f #f))
 
@@ -90,9 +99,11 @@
     ;; must never re-run a previous dispatch or other side effect.
     (define forms
       (guard (e [(incomplete? e) #f])
-        (let loop ([acc '()])
-          (let ([form (read input)])
-            (if (eof-object? form) (reverse acc) (loop (cons form acc)))))))
+        (if application?
+            (let ([text (get-string-all input)]) (if (eof-object? text) '() (application-input text)))
+            (let loop ([acc '()])
+              (let ([form (read input)])
+                (if (eof-object? form) (reverse acc) (loop (cons form acc))))))))
     (if (not forms)
         "Incomplete"
         (let ([out (open-output-string)]
@@ -109,7 +120,7 @@
               [(not application?) form]
               [(and (pair? form) (eq? (car form) 'import))
                (cons 'import (application-imports "<repl>" (cdr form)))]
-              [else `(moi-form ,(group-patterns form))]))
+              [else `(moi-form ,form)]))
           (define-top-level-value 'model model bindings)
           (define-top-level-value 'dispatch! send! bindings)
           (define-top-level-value 'ui-tree ui-tree bindings)

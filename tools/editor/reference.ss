@@ -197,25 +197,25 @@
  '((def (("name" "value") ("name" "docstring" "value"))
     "Bind the result of an expression. An optional documentation string is available to `doc` and editor hover."
     "The named value." "(@ limit \"Page size.\" 20)")
-   (defn (("name" "[args ...]" "body ...") ("name" "docstring" "[args ...]" "body ...") ("name" "case" "[[args ...] body ...]" "...")
-          ("name" "docstring" "case" "[[args ...] body ...]" "..."))
+   (defn (("name" "[args ...]" "body ...") ("name" "docstring" "[args ...]" "body ...") ("name" "case" "([args ...] body ...)" "...")
+          ("name" "docstring" "case" "([args ...] body ...)" "..."))
     "Define a function. Parameters support patterns and a final `& rest`. Put an optional docstring after the name. Use `case` for multiple arities."
     "A procedure whose result is its last expression." "(@ double \"Double a number.\" [n] (* 2 n))")
    (fn (("[args ...]" "body ...") ("docstring" "[args ...]" "body ...")
-        ("case" "[[args ...] body ...]" "...") ("docstring" "case" "[[args ...] body ...]" "..."))
+        ("case" "([args ...] body ...)" "...") ("docstring" "case" "([args ...] body ...)" "..."))
     "Create an anonymous function. Parameters can destructure values. Use `case` for several arities. Binding it with `def` preserves its optional docstring."
     "A procedure that evaluates the body when called." "(map (@ [n] (* n n)) '(1 2 3))")
    (doc (("name"))
     "Read the documentation attached to a binding, including through an import or rename."
     "The docstring, or `#f` if absent." "(def answer \"The result.\" 42)\n(@ answer)")
-   (defstruct (("Name" "field or [field default] ..."))
-    "Define an immutable record. Bare fields are required for Name-new. A pair supplies a default. Use {Name field} in a pattern."
+   (defstruct (("Name" "{.field .optional default ...}"))
+    "Define an immutable record. Start every field with a dot. Fields without defaults are required for Name-new. Read them with object.field."
     "A positional constructor, Name-new, Name-update, a predicate and immutable accessors."
-    "(@ Task id title [done? #f])\n(def task (Task-new [title \"Read\"] [id 1]))\n(Task-update task [done? #t])")
-   (match (("value" "[pattern => result] ..." "[else => fallback]"))
-    "Test one value against ordered patterns. Write `pattern when test => result` for a guard. Use _ to discard and {Type field} to extract a field. (:ok value) matches a tagged list."
+    "(@ Task {.id .title .done? #f})\n(def task (Task-new {.title \"Read\" .id 1}))\n(Task-update task {.done? #t})")
+   (match (("value" "(pattern => result) ..." "(else => fallback)"))
+    "Test one value against ordered patterns. Write `pattern when test => result` for a guard. Use _ to discard, (or :a :b) for literal alternatives and (on :ok [value] => value) for a tagged list."
     "The last expression of the first matching clause with a true guard, or the final else."
-    "(@ reply\n  [(:ok n) when (positive? n) => n]\n  [else => 0])")
+    "(@ reply\n  (on :ok [n] when (positive? n) => n)\n  (else => 0))")
    (defview (("name" "[parameters ...]" "body ..."))
     "Define a component. Put required arguments before optional `[name default]` arguments. Return one element. A single unkeyed UI constructor as the body lets repeated calls in a row or column receive automatic keys. Forwarded elements retain their own keys."
     "A procedure that produces a UI element." "(@ title [task]\n  (ui/text task.title))")
@@ -228,12 +228,12 @@
    (defmemo (("name" "[parameters ...]" "body ...") ("name" "docstring" "[parameters ...]" "body ..."))
     "Define a memoized view. Use `[name default]` for trailing optional parameters. Arguments and reactive reads determine when the body runs. The default key is the name. Use `view/keyed` for repeated siblings."
     "A procedure that returns a deferred UI element." "(@ counter []\n  (ui/text (number->string (reactive/get clicks))))")
-   (defevent (("name" "[model message]" "(on (tag payload ...) => result)" "..." "(else => fallback)"))
+   (defevent (("name" "[model message]" "(on :tag [payload ...] => result)" "..." "(else => fallback)"))
     "Handle an event by tag and payload. The optional `when` guard runs after matching. Write `=>` before the body, :name for a literal and _ to ignore a value. Finish with `else` for unhandled events."
-    "A procedure returning the next model, optionally with effects." "(@ update [count event]\n  (on (add n)\n    when (positive? n)\n    => (+ count n))\n  (else => count))")
-   (bind (("[[pattern value] ...]" "body ..."))
-    "Bind names by matching list, vector or named field patterns. Each input is evaluated once."
-    "The result of the body." "(@ [[(list x y) '(3 4)]] (+ x y))")
+    "A procedure returning the next model, optionally with effects." "(@ update [count event]\n  (on :add [n]\n    when (positive? n)\n    => (+ count n))\n  (else => count))")
+   (bind (("[pattern value ...]" "body ..."))
+    "Bind names by matching list or vector patterns. Each input is evaluated once."
+    "The result of the body." "(@ [(list x y) '(3 4)] (+ x y))")
    (if-let (("[pattern value]" "then" "else"))
     "Evaluate the value once. Bind the pattern only in the truthy branch."
     "The result of the selected branch." "(@ [task (find pending? tasks)] task.title \"Done\")")

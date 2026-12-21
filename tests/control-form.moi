@@ -6,56 +6,56 @@
   moi-forms:forms)
 
 (def cities '((rome . "Rome") (paris . "Paris") (oslo . "Oslo")))
-(defstruct Booking [name ""] [tickets ""] [city ""] [matches? #f]
-  [seat :aisle] [extras #f] [count 1] [note? #f] [menu? #f]
-  [attempt 0] [errors '()] [pending? #f] [saved? #f])
+(defstruct Booking {.name "" .tickets "" .city "" .matches? #f
+  .seat :aisle .extras #f .count 1 .note? #f .menu? #f
+  .attempt 0 .errors '() .pending? #f .saved? #f})
 
 (defn valid-count? [text]
-  (let ([n (string->number text)])
+  (let [n (string->number text)]
     (and (fixnum? n) (<= 1 n 12))))
 
 (defn submit [m]
-  (let ([errors (forms/validate-fields
+  (let [errors (forms/validate-fields
           [name m.name (forms/required "Enter a name")]
-          [tickets m.tickets (forms/satisfies valid-count? "Enter 1 to 12")])])
+          [tickets m.tickets (forms/satisfies valid-count? "Enter 1 to 12")])]
     (if (pair? errors)
-      (Booking-update m [attempt (+ 1 m.attempt)] [errors errors] [saved? #f])
+      (Booking-update m {.attempt (+ 1 m.attempt) .errors errors .saved? #f})
       (state/with-effects
-        (Booking-update m [errors '()] [pending? #t] [saved? #f])
+        (Booking-update m {.errors '() .pending? #t .saved? #f})
         (state/after :save 1)))))
 
 (defevent update [m event]
-  (on (timer :save _)
-    => (Booking-update m [pending? #f] [saved? #t]))
-  (on (submit)
+  (on :timer [:save _]
+    => (Booking-update m {.pending? #f .saved? #t}))
+  (on :submit []
     when (not m.pending?)
     => (submit m))
-  (on (name s)
-    => (Booking-update m [name s] [errors (remp (fn [e] (eq? :name (car e))) m.errors)]))
-  (on (tickets s)
-    => (Booking-update m [tickets s] [errors (remp (fn [e] (eq? :tickets (car e))) m.errors)]))
-  (on (city s)
-    => (Booking-update m [city s] [matches? #t]))
-  (on (match k)
-    => (Booking-update m [city (cdr (assq k cities))] [matches? #f]))
-  (on (suggest)
-    => (Booking-update m [matches? (not m.matches?)]))
-  (on (seat k)
-    => (Booking-update m [seat k]))
-  (on (extra)
-    => (Booking-update m [extras (not m.extras)]))
-  (on (count n)
-    => (Booking-update m [count n]))
-  (on (notes)
-    => (Booking-update m [note? (not m.note?)]))
-  (on (menu)
-    => (Booking-update m [menu? #t]))
-  (on (command :reset)
+  (on :name [s]
+    => (Booking-update m {.name s .errors (remp (fn [e] (eq? :name (car e))) m.errors)}))
+  (on :tickets [s]
+    => (Booking-update m {.tickets s .errors (remp (fn [e] (eq? :tickets (car e))) m.errors)}))
+  (on :city [s]
+    => (Booking-update m {.city s .matches? #t}))
+  (on :match [k]
+    => (Booking-update m {.city (cdr (assq k cities)) .matches? #f}))
+  (on :suggest []
+    => (Booking-update m {.matches? (not m.matches?)}))
+  (on :seat [k]
+    => (Booking-update m {.seat k}))
+  (on :extra []
+    => (Booking-update m {.extras (not m.extras)}))
+  (on :count [n]
+    => (Booking-update m {.count n}))
+  (on :notes []
+    => (Booking-update m {.note? (not m.note?)}))
+  (on :menu []
+    => (Booking-update m {.menu? #t}))
+  (on :command [:reset]
     => (Booking-new))
-  (on (command _)
-    => (Booking-update m [menu? #f]))
-  (on (dismiss)
-    => (Booking-update m [menu? #f] [matches? #f]))
+  (on :command [_]
+    => (Booking-update m {.menu? #f}))
+  (on :dismiss []
+    => (Booking-update m {.menu? #f .matches? #f}))
   (else => m))
 
 (defview booking [m]

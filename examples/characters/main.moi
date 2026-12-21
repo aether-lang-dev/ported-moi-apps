@@ -9,16 +9,16 @@
 (defview code-line [page]
   (def codes page.codes)
   (defn paint [tree node]
-    (let* ([box (view/node-bounds node)] [w (layout/width box)]
-        [text (canvas/measure-text 15 codes)] [overflow (- (layout/width text) w)]
-        [dx (and page.ready? (view/marquee codes overflow))])
+    (let* [box (view/node-bounds node) w (layout/width box)
+        text (canvas/measure-text 15 codes) overflow (- (layout/width text) w)
+        dx (and page.ready? (view/marquee codes overflow))]
       (canvas/with ([clip box])
         (canvas/label (- (layout/x box) (or dx 0)) (layout/y box) 15 #x9bf1c9 codes))))
   (view/paint paint (view/label 'codes codes)))
 
 (defview view [page area]
-  (let* ([width (layout/width area)] [w (layout/clamp (- width 32) 1 460)]
-      [top (max 8 (* .3 (- (layout/height area) 280)))])
+  (let* [width (layout/width area) w (layout/clamp (- width 32) 1 460)
+      top (max 8 (* .3 (- (layout/height area) 280)))]
     (view/stack 'root 'center 'start
       (view/offset 0 top
         (view/size w 160

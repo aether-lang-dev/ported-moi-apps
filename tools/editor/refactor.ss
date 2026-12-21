@@ -78,7 +78,6 @@
                   (when (equal? base key)
                     (let ([xs (append (locals b stack (start a)) bindings*)])
                       (when (or declaration? (same-decl? d (lookup xs key)))
-                        (unless (equal? name (substring (buffer-text b) (start a) (end a))) (deny))
                         (when (and replacement (lookup xs replacement)) (deny))
                         (cond
                           [(or (field-context xs (cons a stack))
@@ -90,6 +89,7 @@
                           [(exists (lambda (form) (memq (head form) '(match fields defstruct))) stack)
                            (deny)]
                           [else
+                           (unless (equal? name (substring (buffer-text b) (start a) (end a))) (deny))
                            (when declaration? (set! has-declaration? #t))
                            (when (<= from pos to) (set! selected (span b from to)))
                            (when replacement

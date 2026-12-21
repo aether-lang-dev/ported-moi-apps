@@ -63,9 +63,9 @@
   ;;; **Example**  `(player-covered? player tree node)`
   (defn player-covered? [d tree node]
     (and (not d.pinned) (or d.sheet (positive? (track tree 'sheet)))
-      (let ([surface (find (fn [n] (eq? (view/node-key n) 'frost)) (view/nodes tree))])
+      (let [surface (find (fn [n] (eq? (view/node-key n) 'frost)) (view/nodes tree))]
         (and surface
-          (let* ([b (view/node-bounds node)] [hidden (sheet/covered-area (view/node-bounds surface) b)])
+          (let* [b (view/node-bounds node) hidden (sheet/covered-area (view/node-bounds surface) b)]
             (and hidden (>= (layout/width hidden) (layout/width b))
               (>= (layout/height hidden) (layout/height b))))))))
   ;;; Return a painter that skips drawing when the floating sheet fully covers the node.
@@ -95,12 +95,12 @@
   ;;; Draw left-aligned text vertically centered at y.
   ;;; **Example**  `(label 16 24 "Library" 18 strong white)`
   (defn label [x y text size font color]
-    (let ([b (canvas/measure-text size text font)])
+    (let [b (canvas/measure-text size text font)]
       (canvas/label x (- y (* .5 (layout/height b))) size color text font)))
   ;;; Draw text centered on the supplied coordinates.
   ;;; **Example**  `(center 120 24 "Play" 16 medium white)`
   (defn center [x y text size font color]
-    (let ([b (canvas/measure-text size text font)])
+    (let [b (canvas/measure-text size text font)]
       (canvas/label (- x (* .5 (layout/width b))) (- y (* .5 (layout/height b))) size color text font)))
   (def fit canvas/fit-text)
   ;;; Return the bundled image path for a cover variant and track.
@@ -109,9 +109,11 @@
   ;;; Draw a square cover using a thumbnail or loaded sleeve, falling back to a media icon.
   ;;; **Example**  `(artwork item 10 9 44 #t #f)`
   (defn artwork [item x y size small? sleeve]
-    (let* ([large (and (not small?) (or item.bundled? sleeve))]
-        [image (cond [item.bundled? (art-path (if small? "small" "") item)]
-            [large (car sleeve)] [else item.art])])
+    (let* [large (and (not small?) (or item.bundled? sleeve))
+        image (cond
+          (when item.bundled? => (art-path (if small? "small" "") item))
+          (when large => (car sleeve))
+          (else => item.art))]
       (if image
         (canvas/masked-image image (if large "art/mask640.png" "art/mask120.png")
           (bounds x y size size) 'alpha)
@@ -128,7 +130,7 @@
   ;;; Paint a rounded glass panel with explicit theme, dimensions, radius and darkness.
   ;;; **Example**  `(glass-surface #f width height 28 0.8)`
   (defn glass-surface [day? w h r darkness]
-    (let ([b (bounds 1 1 (- w 2) (- h 2))])
+    (let [b (bounds 1 1 (- w 2) (- h 2))]
       ;; The view clips to the panel bounds. An outer shadow here leaves square corners.
       (veil .4 0 0 w h r
         (canvas/linear-gradient 'vertical '((0 #xffffff .64) (.48 #xffffff .22) (1 #xffffff .36))))

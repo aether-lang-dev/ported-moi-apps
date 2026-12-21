@@ -15,10 +15,10 @@
            (let* ([name (syntax->datum #'tag)] [group (assq name groups)]
                   [entry #'[(list item ...) body more ...]])
              (unless (memq (syntax->datum #'body) '(when =>))
-               (syntax-violation 'defevent "expected => before the result. Try (on (tag) => state) or (on (tag) when test => state)." form #'body))
+               (syntax-violation 'defevent "expected => before the result. Try (on :tag [] => state) or (on :tag [] when test => state)." form #'body))
              (if group (set-cdr! group (cons entry (cdr group)))
                  (set! groups (cons (list name entry) groups))))]
-          [_ (syntax-violation 'defevent "expected (on (tag pattern ...) => body ...) or (on (tag pattern ...) when test => body ...)" form clause)]))
+          [_ (syntax-violation 'defevent "expected (on :tag [arguments ...] => body ...) or (on :tag [arguments ...] when test => body ...)" form clause)]))
       (syntax-case form ()
         [(_ expr clause ... (fallback-name arrow first other ...))
          (and (eq? (syntax->datum #'fallback-name) 'else) (eq? (syntax->datum #'arrow) '=>))
@@ -45,6 +45,8 @@
         ;; accepts. A variable and a discard are both unrestricted.
         (define (covers? a b)
           (or (eq? a 'any) (equal? a b)
+              (and (pair? b) (eq? (car b) 'or) (for-all (lambda (item) (covers? a item)) (cdr b)))
+              (and (pair? a) (eq? (car a) 'or) (exists (lambda (item) (covers? item b)) (cdr a)))
               (and (pair? a) (pair? b) (memq (car a) '(list vector))
                    (eq? (car a) (car b)) (= (length a) (length b))
                    (for-all covers? (cdr a) (cdr b)))))
@@ -105,6 +107,21 @@
           (define (walk pat src)
             (syntax-case pat (quote)
               [(quote datum) (literal #'datum src)]
+              [(kind item ...) (eq? 'or (syntax->datum #'kind))
+               (let ([choices (syntax->list #'(item ...))])
+                 (when (< (length choices) 2) (bad pat "expected at least two literal alternatives"))
+                 (let ([values
+                        (map (lambda (item)
+                               (syntax-case item (quote)
+                                 [(quote value) #'value]
+                                 [value (let ([v (syntax->datum item)])
+                                          (or (number? v) (boolean? v) (string? v) (char? v) (null? v)))
+                                  item]
+                                 [_ (bad item "or alternatives must be literals")]))
+                             choices)])
+                   (with-syntax ([(value ...) values])
+                     (require! #`(or (equal? #,src 'value) ...)))
+                   (cons 'or (map (lambda (v) (list 'literal (syntax->datum v))) values))))]
               [id (identifier? #'id)
                (begin
                  (unless (eq? '_ (syntax->datum pat))
@@ -157,11 +174,11 @@
              #'(let () first other ...)]
             [([fallback . tail] more ...)
              (eq? (syntax->datum #'fallback) 'else)
-             (bad #'fallback "expected a final [else => body ...]")]
+             (bad #'fallback "expected a final (else => body ...)")]
             [(clause more ...)
              (let* ([body (compile #'clause #'value)] [rest (chain #'(more ...))])
                #`(let ([miss (lambda () #,rest)]) #,body))]
-            [_ (bad form "expected a final [else => body ...]")]))
+            [_ (bad form "expected a final (else => body ...)")]))
         (syntax-case form ()
           [(_ expr clause ...)
            #`(let ([value expr]) #,(chain #'(clause ...)))])))))

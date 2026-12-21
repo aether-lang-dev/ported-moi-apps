@@ -204,8 +204,8 @@
         xs)))
 (define (lookup xs name) (let ([p (and name (assoc name xs))]) (and p (cdr p))))
 (define (inside? a i) (and (annotation? a) (<= (start a) i (end a))))
-(define (ancestors b i)
-  (let loop ([xs (buffer-forms b)] [acc '()])
+(define (ancestors b i . surface)
+  (let loop ([xs (if (pair? surface) (buffer-surface b) (buffer-forms b))] [acc '()])
     (let ([a (find (lambda (a) (inside? a i)) xs)])
       (if a (loop (children a) (cons a acc)) acc))))
 

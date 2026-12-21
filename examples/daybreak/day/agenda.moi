@@ -15,13 +15,13 @@
     ;;; Return the filter tab at zero-based index `i` with its task count.
     ;;; Selecting it sends the filter key, as in `(tab 0 'all "All" total)`.
     (defview tab [i key str count]
-      (let ([active (eq? s.filter key)] [number (if (> count 99) "99+" (number->string count))])
+      (let [active (eq? s.filter key) number (if (> count 99) "99+" (number->string count))]
         (at (+ 12 (* i step)) 0 step h
           (view/selected active
             (tap key (format "~a, ~a" str count) (list 'filter key)
               (fn [tree node w h n]
-                (let* ([a (- 1 (unit (abs (- i (track tree 'tab)))))]
-                    [mid (+ 1 (half h))] [x (+ 23 (measure str 14 bold))])
+                (let* [a (- 1 (unit (abs (- i (track tree 'tab)))))
+                    mid (+ 1 (half h)) x (+ 23 (measure str 14 bold))]
                   (text 10 mid str 14 bold (feedback tree node (mix (muted n) (ink n) a) (accent n)))
                   (tile (- x 9) (- mid 9) 20 18 8
                     (feedback tree node (mix (line n) (action n) a) (if active (inverse n) (ink n))))
@@ -30,7 +30,7 @@
       (view/stack 'tabs 'start 'start
         (layer 'rail (fn [tree node w h n]
             (tile 20 (- h 1) (- w 40) 1 0 (line n))
-            (let* ([v (track tree 'tab)] [end (unit v)] [p (unit (- v 1))])
+            (let* [v (track tree 'tab) end (unit v) p (unit (- v 1))]
               (tile (+ 22 (* v step)) (- h 3) (+ 48 (* 18 end) (* -2 p)) 3 1.5 (action n)))))
         (tab 0 'all "All" total)
         (tab 1 'open "Open" (- total done))
@@ -38,7 +38,7 @@
         (at (- w 54) 2 44 (- h 4)
           (tap 'organize "Sort and filter" '(organize)
             (fn [tree node w h n]
-              (let ([bg (feedback tree node (paper n) (ink n))])
+              (let [bg (feedback tree node (paper n) (ink n))]
                 (dot 22 (half h) 17 bg)
                 (sliders 22 (half h) (ink n) bg))
               (when s.stars (dot 36 11 3.5 (accent n)))))))))
@@ -46,17 +46,17 @@
   (defn burst [x y v n]
     (when (< .01 v .99)
       (do ([i 0 (+ i 1)]) ((= i 9))
-        (let* ([a (+ (* 2 pi (/ i 9)) .18)] [r (+ 12 (* 12 v))]
-            [x1 (+ x (* (cos a) r))] [y1 (+ y (* (sin a) r))])
+        (let* [a (+ (* 2 pi (/ i 9)) .18) r (+ 12 (* 12 v))
+            x1 (+ x (* (cos a) r)) y1 (+ y (* (sin a) r))]
           (stroke x1 y1 (+ x1 (* 3 (cos a))) (+ y1 (* 3 (sin a)))
             (* 2.2 (- 1 v)) (if (odd? i) (accent n) (sun n)))))))
   (defview check-control [t s]
     (view/animate 'check (if t.done? 1 0) (motion/tween .4 'ease-out)
       (widget
         (fn [tree node w h n]
-          (let* ([v (view/animated node 'check)] [q (unit (* v 1.6))]
-              [r (+ 10.1 (* 1.8 (sin (* v pi))))] [x 32] [y (half h)]
-              [green (mix #x4a9982 #x79d8be n)])
+          (let* [v (view/animated node 'check) q (unit (* v 1.6))
+              r (+ 10.1 (* 1.8 (sin (* v pi)))) x 32 y (half h)
+              green (mix #x4a9982 #x79d8be n)]
             (ring x y r 1.6 (mix (mix #xb4a9b5 #x9589a4 n) green q)
               (feedback tree node (mix (paper n) green q) (ink n)))
             (when (> q .01) (tick x y (* 9.7 q) (mix green (paper n) q)))
@@ -64,16 +64,16 @@
         (view/checkbox 'check t.title t.done? (list 'toggle t.id)))))
 
   (defview details [t w]
-    (let* ([tag-name (vector-ref labels t.tag)] [time (clock-label t.minutes)]
-        [name (fit-text t.title 16 bold (- w 8))]
-        [len (measure name 16 bold)] [chip (+ 26 (measure tag-name 11 medium))])
+    (let* [tag-name (vector-ref labels t.tag) time (clock-label t.minutes)
+        name (fit-text t.title 16 bold (- w 8))
+        len (measure name 16 bold) chip (+ 26 (measure tag-name 11 medium))]
       (view/animate 'strike (if t.done? 1 0) (motion/tween .35)
         (tap 'edit (format "Edit ~a, ~a, ~a" t.title tag-name time) (list 'edit t.id)
           (fn [tree node w h n]
-            (let* ([v (view/animated node 'strike)] [y (- (half h) 11)] [meta (+ y 24)]
-                [color (mix (ink n) (mix #x938a95 #xa698b2 n) v)]
-                [fg (mix (tag-ink t.tag n) (muted n) v)]
-                [bg (mix (tag-bg t.tag n) (line n) v)])
+            (let* [v (view/animated node 'strike) y (- (half h) 11) meta (+ y 24)
+                color (mix (ink n) (mix #x938a95 #xa698b2 n) v)
+                fg (mix (tag-ink t.tag n) (muted n) v)
+                bg (mix (tag-bg t.tag n) (line n) v)]
               (canvas/region 'title (layout/bounds 1 (- y 11) (+ 4 len) 22)
                 (text 2 y name 16 bold (feedback tree node color (accent n))))
               (tile 1 y (* (+ 2 len) v) 1.45 .72 color)
@@ -108,10 +108,11 @@
           ;; Each moving row carries its paper so titles stay legible in a reorder.
           (view/animate 'lift (if (eqv? s.burst t.id) 1 0) (motion/tween .4 'ease-out)
             (layer 'base (fn [tree node w h n]
-                (let* ([v (view/animated node 'lift)]
-                    [flash (cond [(eqv? s.highlight t.id) .5]
-                        [(eqv? s.burst t.id) (sin (* pi v))]
-                        [else 0])])
+                (let* [v (view/animated node 'lift)
+                    flash (cond
+                      (when (eqv? s.highlight t.id) => .5)
+                      (when (eqv? s.burst t.id) => (sin (* pi v)))
+                      (else => 0))]
                   (tile 0 0 w h 0 (paper n))
                   (tile 9 2 (- w 18) (- h 4) 15
                     (mix (paper n) (tag-bg (if t.done? 2 t.tag) n) flash)))
@@ -121,75 +122,84 @@
           (place (- w 54) 54 (favorite t))))))
 
   (defview empty-state [s]
-    (let ([str (cond [(and s.stars (null? (listed-tasks s))) "No starred tasks"]
-            [(eq? 'done s.filter) "Nothing completed yet"]
-            [(eq? 'open s.filter) "All caught up"]
-            [else "A fresh start"])])
+    (let [str (cond
+          (when (and s.stars (null? (listed-tasks s))) => "No starred tasks")
+          (when (eq? 'done s.filter) => "Nothing completed yet")
+          (when (eq? 'open s.filter) => "All caught up")
+          (else => "A fresh start"))]
       (widget
         (fn [tree node w h n]
-          (let* ([x (half w)] [y (half h)] [drift (* 4 (sin (track tree 'time)))])
+          (let* [x (half w) y (half h) drift (* 4 (sin (track tree 'time)))]
             (when (> h 123)
               (canvas/image "balloon.png" (layout/bounds (- x 17) (+ y -62 drift) 34 46)))
             (center x (+ y 11) str 24 serif (ink n))
             (when (> h 142)
               (center x (+ y 40)
-                (cond [s.stars "Use the sliders to show all tasks."]
-                  [(eq? 'done s.filter) "Check off a task to see it here."]
-                  [else "Enjoy the quiet or plan something new."]) 13 medium (muted n)))))
+                (cond
+                  (when s.stars => "Use the sliders to show all tasks.")
+                  (when (eq? 'done s.filter) => "Check off a task to see it here.")
+                  (else => "Enjoy the quiet or plan something new.")) 13 medium (muted n)))))
         (view/size #f #f (view/label 'empty str)))))
 
   (defview footer [s w h more?]
     ;;; Return a scroll button or a spacer when the buttons are hidden.
     ;;; Use `(arrow #t)` for earlier tasks and `(arrow #f)` for later ones.
     (defview arrow [up?]
-      (let ([name (if up? 'earlier 'later)])
+      (let [name (if up? 'earlier 'later)]
         (if (and more? (not s.notice))
           (at (if up? 12 (- w 56)) 6 44 48
             (tap name (if up? "Scroll up" "Scroll down") (list 'scroll (if up? -1 1))
               (fn [tree node w h n]
-                (let* ([list-node (find (fn [el] (eq? 'tasks (view/node-key el))) (view/nodes tree))]
-                    [pos (view/scroll-position list-node)]
-                    [edge? (if up? (<= pos 0) (>= pos (view/scroll-limit list-node)))])
+                (let* [list-node (find (fn [el] (eq? 'tasks (view/node-key el))) (view/nodes tree))
+                    pos (view/scroll-position list-node)
+                    edge? (if up? (<= pos 0) (>= pos (view/scroll-limit list-node)))]
                   (dot 22 24 18 (feedback tree node (line n) (ink n)))
                   (chevron 22 24 (if up? pi 0) 5 (if edge? (muted n) (ink n)))))))
           (view/spacer name))))
-    (let* ([undo s.undo] [notice s.notice] [x (if (and more? (not notice)) 62 20)])
+    (let* [undo s.undo notice s.notice x (if (and more? (not notice)) 62 20)]
       (view/stack 'foot 'start 'start
         (arrow #t) (arrow #f)
         (view/transition flow
           (at x 0 (- w (* 2 x)) h
-            (tap 'add (cond [undo "Undo"] [notice "Dismiss warning"] [else "Add task"])
-              (cond [undo '(undo)] [notice '(timeout)] [else '(add)])
+            (tap 'add (cond
+                (when undo => "Undo")
+                (when notice => "Dismiss warning")
+                (else => "Add task"))
+              (cond
+                (when undo => '(undo))
+                (when notice => '(timeout))
+                (else => '(add)))
               (fn [tree node w h n]
-                (let* ([mid (half w)] [y 30] [fg (inverse n)]
-                    [scale (if (eq? node (view/pressed tree)) .975 1)])
+                (let* [mid (half w) y 30 fg (inverse n)
+                    scale (if (eq? node (view/pressed tree)) .975 1)]
                   (canvas/translate (* mid (- 1 scale)) 0 (fn []
                       (canvas/scale scale 1 (fn []
                           (canvas/opacity .21 (fn []
                               (canvas/shadow (layout/bounds 7 11 (- w 14) 48) 24 7 #x3a1c42)))
                           (tile 2 5 (- w 4) 50 25 (feedback tree node (action n) fg))
-                          (cond [undo
+                          (cond
+                            (when undo =>
                               (text 20 y s.notice 13 medium fg)
-                              (text (- w 58) y "Undo" 14 bold fg)]
-                            [notice (center mid y notice 12 bold fg)]
-                            [else (plus (- mid 37) y fg)
-                              (center (+ mid 12) y "Add task" 16 bold fg)])))))))))))))
+                              (text (- w 58) y "Undo" 14 bold fg))
+                            (when notice => (center mid y notice 12 bold fg))
+                            (else => (plus (- mid 37) y fg)
+                              (center (+ mid 12) y "Add task" 16 bold fg)))))))))))))))
 
   ;;; Build the task list and footer below the hero using the day's total and completed counts.
   ;;; **Example**  `(agenda state width height hero total done)`
   (defview agenda [s w h hero total done]
-    (let* ([tasks (visible-tasks s)] [count (length tasks)]
-        [bar (if (< h 570) 48 55)] [foot (if (< h 570) 64 76)]
-        [space (max 1 (- h hero bar foot))]
-        [height (layout/clamp (/ space (max 1 (floor (/ space 56)))) 56 76)]
-        [last (and (pair? tasks) (car (last-pair tasks)))]
-        [seek (if s.relative view/scroll-by view/scroll-to)])
+    (let* [tasks (visible-tasks s) count (length tasks)
+        bar (if (< h 570) 48 55) foot (if (< h 570) 64 76)
+        space (max 1 (- h hero bar foot))
+        height (layout/clamp (/ space (max 1 (floor (/ space 56)))) 56 76)
+        last (and (pair? tasks) (car (last-pair tasks)))
+        seek (if s.relative view/scroll-by view/scroll-to)]
       (view/stack 'agenda 'start 'start
         (heading s hero total done)
         (theme-switch s w)
         (at 0 hero w bar
           (if s.stars
-            (let ([listed (listed-tasks s)])
+            (let [listed (listed-tasks s)]
               (tabs s w bar (length listed) (length (filter Task-done? listed))))
             (tabs s w bar total done)))
         (at 0 (+ hero bar) w space

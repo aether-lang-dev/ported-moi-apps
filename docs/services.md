@@ -44,7 +44,7 @@ For ordinary preferences install `moi add moi-settings@0.1.0`. A declaration giv
 
 (def root (files/open-root "Reader"))
 (def preferences
-  (let-values ([(items origin) (store/restore Preferences root "settings.scm")])
+  (let-values [[items origin] (store/restore Preferences root "settings.scm")]
     (prefs/open Preferences items)))
 
 (defn change-theme [theme]
@@ -65,7 +65,7 @@ For small preferences and navigation state, reserve a filename and its `.prev` s
   (unless (member text '("light" "dark")) (error 'theme "Unknown theme"))
   text)
 
-(let-values ([(theme origin) (files/read-snapshot root "theme" decode-theme)])
+(let-values [[theme origin] (files/read-snapshot root "theme" decode-theme)]
   (case origin
     [(missing) "light"]
     [(previous) (show-recovery-notice theme)]
@@ -117,7 +117,7 @@ After `moi add moi-crypto@0.1.0`, use `crypto/generate-key` for a 32-byte key. B
 (import moi-crypto:crypto)
 
 (defn authentic? [key envelope context]
-  (let ([plain (crypto/unseal key envelope context)])
+  (let [plain (crypto/unseal key envelope context)]
     (and plain (begin (crypto/wipe! plain) #t))))
 ```
 
@@ -168,7 +168,7 @@ Declare an immutable record and its table together. The first field is an intege
 (database/with-database files "tasks.db" (list create-tasks)
   (fn [d]
     (database/save! d task-entity (make-task 1 "Buy lemons" #f))
-    (let ([row (database/find-by-id d task-entity 1)])
+    (let [row (database/find-by-id d task-entity 1)]
       (when row (display (task-title row))))
     (database/query-entities d task-entity "SELECT id, title, done FROM tasks WHERE done=?" #f)))
 ```

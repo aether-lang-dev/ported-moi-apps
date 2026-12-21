@@ -32,11 +32,11 @@ After completing any saves, call `(moi/request-quit!)` from an update or effect.
   (if (eq? (system/appearance) 'dark) theme/night theme/day))
 
 (defevent update [model event]
-  (on (start)
+  (on :start []
     => (system/watch! #t) (palette))
-  (on (system-changed)
+  (on :system-changed []
     => (palette))
-  (on (stop)
+  (on :stop []
     => (system/watch! #f) model)
   (else => model))
 ```
@@ -81,16 +81,16 @@ This example uses a status symbol as its model. Dispatch `'(ask-camera)` from th
   moi/permissions)
 
 (defn try-open-camera []
-  (let ([devices (camera/devices)])
+  (let [devices (camera/devices)]
     (if (null? devices) 'unavailable (camera/open! (car devices)))))
 
 (defevent update [model event]
-  (on (ask-camera)
+  (on :ask-camera []
     => (moi/with-effects model (permissions/request 'camera)))
-  (on (permission :camera result)
+  (on :permission [:camera result]
     when (memq result '(granted unavailable))
     => (try-open-camera))
-  (on (permission :camera :denied)
+  (on :permission [:camera :denied]
     => :denied)
   (else => model))
 ```

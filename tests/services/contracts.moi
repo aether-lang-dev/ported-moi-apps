@@ -18,14 +18,14 @@
   (defn check-matrix [platform modules rows]
     (expect (eq? (system/platform) platform))
     (expect (system/capabilities) => (map car rows))
-    (let ([linked (system/linked-modules)])
+    (let [linked (system/linked-modules)]
       (expect (= (length modules) (length linked)))
       (for-each (fn [owner] (expect (memq owner linked))) modules))
     (for-each
       (fn [row]
-        (let* ([name (car row)] [owner (cadr row)] [status (caddr row)]
-               [enabled? (and (memq status '(supported experimental))
-                              (or (eq? owner 'core) (memq owner modules)) #t)])
+        (let* [name (car row) owner (cadr row) status (caddr row)
+               enabled? (and (memq status '(supported experimental))
+                              (or (eq? owner 'core) (memq owner modules)) #t)]
           (unless (and (eq? status (system/capability-status name))
                        (eq? status (system/capability-status name platform))
                        (eq? enabled? (system/supports? name)))
@@ -33,12 +33,12 @@
       rows))
 
   (defn check-devices []
-    (let ([level (device/battery)])
+    (let [level (device/battery)]
       (expect (or (not level) (<= 0 level 100))))
     (for-each
       (fn [feature sample]
         (when (system/supports? feature)
-          (let ([reading (sample)])
+          (let [reading (sample)]
             (if reading
               (expect (and (vector? reading) (= 3 (vector-length reading))
                            (for-all real? (vector->list reading))))
@@ -49,7 +49,7 @@
     (expect (not (permissions/pending?)))
     (if (system/supports? 'camera-permission)
       (expect (memq (permissions/status 'camera) '(granted denied prompt)))
-      (let ([event #f])
+      (let [event #f]
         (expect (eq? (permissions/status 'camera) 'unavailable))
         ((permissions/request 'camera) (fn [value] (set! event value)))
         (expect event => '(permission camera unavailable)))))
@@ -67,7 +67,7 @@
     (expect (system/web-url? "https://example.org"))
     (expect (not (system/open-url! "file:///no-launch")))
     (system/watch! #t)
-    (let ([main (window/primary)] [monitor (display/primary)])
+    (let [main (window/primary) monitor (display/primary)]
       (expect (positive? main))
       (expect (memv monitor (display/all)))
       (expect (layout/bounds? (display/bounds monitor)))
@@ -81,8 +81,8 @@
     (expect-raises condition? (share/text! "" "test"))
     (expect-raises condition? (clipboard/write-text! (string #\nul)))
     (expect (not (documents/selection)))
-    (let ([root (files/open-root "moi-contract-test")]
-          [name (format "report-~x-~x.txt" (get-process-id) (random 999999))])
+    (let [root (files/open-root "moi-contract-test")
+          name (format "report-~x-~x.txt" (get-process-id) (random 999999))]
       (expect-raises condition? (files/resolve root "../outside"))
       (files/write-text! root name "moi · سلام")
       (expect (files/read-text root name) => "moi · سلام")

@@ -22,7 +22,7 @@
   (view/paint paint (view/label :fonts "Packaged fonts")))
 
 (defevent update [state event]
-  (on (start) => (canvas/window-size! 720 480) state)
+  (on :start [] => (canvas/window-size! 720 480) state)
   (else => state))
 
 (view/run-viewport #f update page)

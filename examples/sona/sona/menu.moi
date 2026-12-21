@@ -17,15 +17,15 @@
   (defn folder-option []
     (if android? (list (option "Allow folder access" '(folder) #f)) '()))
   (defn playlist-options [d]
-    (let ([count (length (local-music d))])
+    (let [count (length (local-music d))]
       (append
         (list (option "Open M3U playlist" '(pick playlist) #f))
         (if (zero? count) '()
           (list (option (format "Save ~a song~a as M3U" count (if (= count 1) "" "s")) '(pick save) #f)))
         (folder-option))))
   (defn item-options [d]
-    (let* ([t d.target] [queued (in-queue d t)]
-        [indexed (find (fn [item] (equal? item.source t.source)) d.catalog)])
+    (let* [t d.target queued (in-queue d t)
+        indexed (find (fn [item] (equal? item.source t.source)) d.catalog)]
       (append
         (if (or (not d.id) (equal? d.id t.source)) '()
           (list (option (if d.shuffle "Play next · turn off shuffle" "Play next") '(move next) #f)))
@@ -66,8 +66,10 @@
         (list (option "Search in English" '(search "en") #f)
           (option "Search in Persian" '(search "fa") #f)
           (option (string-append "Auto-download   ·   "
-              (cond [(equal? d.language "en") "English"]
-                [(equal? d.language "fa") "Persian"] [else "Off"]))
+              (cond
+                (when (equal? d.language "en") => "English")
+                (when (equal? d.language "fa") => "Persian")
+                (else => "Off")))
             '(language) #f)
           (option "Remove API key" '(forget-key) #f))
         (list (option "Back to tracks" '(tracks) #f)))
@@ -83,18 +85,18 @@
   ;; The root keeps ticking after the reducer clears the panel.
   (defn dialog-painter [draw]
     (fn [tree node w h]
-      (let ([level (dialog-progress tree)])
+      (let [level (dialog-progress tree)]
         (when (positive? level)
           (canvas/with ([opacity level]) (draw tree node w h))))))
 
   (defview row [d entry]
-    (bind ([(list title action on?) entry])
+    (bind [(list title action on?) entry]
       (view/selected on?
         (view/size #f 52
           (button (entry-key entry) title action
             (dialog-painter
               (fn [tree node w h]
-                (let ([col (if on? (tint d) (ink d))])
+                (let [col (if on? (tint d) (ink d))]
                   (veil (+ (if on? .16 .055) (active? tree node)) 0 2 w (- h 4) 15 (if on? (tint d) (ink d)))
                   (label 16 (/ h 2) (fit title 15 medium (- w 60)) 15 medium col)
                   (if on? (disk (- w 22) (/ h 2) 4 (tint d))
@@ -102,35 +104,36 @@
   ;;; Build the active player options panel inside the safe area.
   ;;; **Example**  `(menu player screen safe)`
   (defview menu [d screen safe]
-    (let* ([section d.panel]
-        [items (case section [(audio-tracks) (audio-options d)]
-            [(tracks) (track-options d)] [(online) (online-options d)]
-            [(item) (item-options d)] [(folders) (folder-options d)]
-            [(order) (list (option "Sort by title" '(sort title) #f)
-                (option "Sort by artist" '(sort artists) #f)
-                (option "Sort by album" '(sort albums) #f)
-                (option "Keep only current track" '(keep-current) #f))]
-            [(results) (search-options d)] [else (playlist-options d)])]
-        [title (case section [(audio-tracks) "Audio tracks"]
-            [(tracks) (if d.full "Subtitles" "Audio & subtitles")] [(online) "OpenSubtitles"]
-            [(item) (Track-title d.target)] [(order) "Edit queue"] [(folders) "Library folder"]
-            [(results) "Choose a subtitle"] [else "Playlists"])]
-        [note (or d.message
-            (case section
-              [(folders) (or d.summary d.folder-label "Includes subfolders")]
-              [(order) "Sorting turns shuffle off"]
-              [(item) (Track-artist d.target)]
-              [(audio-tracks) (cond [(null? items) "No embedded audio tracks"]
-                  [(null? (cdr items)) "One audio track available"]
-                  [else "Choose the audio to play"])]
-              [(tracks) "Choose a track or add a file"]
-              [(online) (if d.configured "Search shares the title and fingerprint" "Key stays on this device")]
-              [(results) "Tap to download and use"]
-              [else "M3U · Opening replaces the queue"]))]
-        [margin (max 16 (layout/x safe) (- (layout/width screen) (layout/x safe) (layout/width safe)))]
-        [vertical (max 11 (layout/y safe) (- (layout/height screen) (layout/y safe) (layout/height safe)))]
-        [width (min 428 (- (layout/width screen) (* 2 margin)))]
-        [height (min (max 120 (- (layout/height screen) (* 2 vertical))) (+ 122 (* 52 (length items))))])
+    (let* [section d.panel
+        items (case section [(audio-tracks) (audio-options d)]
+          [(tracks) (track-options d)] [(online) (online-options d)]
+          [(item) (item-options d)] [(folders) (folder-options d)]
+          [(order) (list (option "Sort by title" '(sort title) #f)
+              (option "Sort by artist" '(sort artists) #f)
+              (option "Sort by album" '(sort albums) #f)
+              (option "Keep only current track" '(keep-current) #f))]
+          [(results) (search-options d)] [else (playlist-options d)])
+        title (case section [(audio-tracks) "Audio tracks"]
+          [(tracks) (if d.full "Subtitles" "Audio & subtitles")] [(online) "OpenSubtitles"]
+          [(item) (Track-title d.target)] [(order) "Edit queue"] [(folders) "Library folder"]
+          [(results) "Choose a subtitle"] [else "Playlists"])
+        note (or d.message
+          (case section
+            [(folders) (or d.summary d.folder-label "Includes subfolders")]
+            [(order) "Sorting turns shuffle off"]
+            [(item) (Track-artist d.target)]
+            [(audio-tracks) (cond
+                (when (null? items) => "No embedded audio tracks")
+                (when (null? (cdr items)) => "One audio track available")
+                (else => "Choose the audio to play"))]
+            [(tracks) "Choose a track or add a file"]
+            [(online) (if d.configured "Search shares the title and fingerprint" "Key stays on this device")]
+            [(results) "Tap to download and use"]
+            [else "M3U · Opening replaces the queue"]))
+        margin (max 16 (layout/x safe) (- (layout/width screen) (layout/x safe) (layout/width safe)))
+        vertical (max 11 (layout/y safe) (- (layout/height screen) (layout/y safe) (layout/height safe)))
+        width (min 428 (- (layout/width screen) (* 2 margin)))
+        height (min (max 120 (- (layout/height screen) (* 2 vertical))) (+ 122 (* 52 (length items))))]
       (view/size width height
         (view/stack 'options 'start 'start
           (view/transition 'move

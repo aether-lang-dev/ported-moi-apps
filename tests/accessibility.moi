@@ -8,22 +8,22 @@
   moi/theme
   moi/system)
 
-(defstruct Form [email ""] [sent? #f] [level 3] [active? #f] [row #f])
+(defstruct Form {.email "" .sent? #f .level 3 .active? #f .row #f})
 (def rows (list->vector (iota 10000)))
 
 (defevent update [model event]
-  (on (edit text)
-    => (Form-update model [email text] [sent? #f]))
-  (on (toggle)
-    => (Form-update model [active? (not model.active?)]))
-  (on (level amount)
-    => (Form-update model [level amount]))
-  (on (pick n)
-    => (Form-update model [row n]))
-  (on (submit)
-    => (Form-update model [sent? #t]))
-  (on (close)
-    => (Form-update model [sent? #f]))
+  (on :edit [text]
+    => (Form-update model {.email text .sent? #f}))
+  (on :toggle []
+    => (Form-update model {.active? (not model.active?)}))
+  (on :level [amount]
+    => (Form-update model {.level amount}))
+  (on :pick [n]
+    => (Form-update model {.row n}))
+  (on :submit []
+    => (Form-update model {.sent? #t}))
+  (on :close []
+    => (Form-update model {.sent? #f}))
   (else => model))
 
 (defview content [model area]

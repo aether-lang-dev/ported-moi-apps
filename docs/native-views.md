@@ -18,7 +18,7 @@ The first argument is a stable key within its parent. Use distinct keys when you
 
 ```scheme
 (defevent update [model event]
-  (on (native-view key kind data width height)
+  (on :native-view [key kind data width height]
     => (handle-widget model key kind data width height))
   (else => model))
 ```

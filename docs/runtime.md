@@ -6,7 +6,7 @@ This complete `.moi` program uses the drawing loop directly. For interactive con
 (import moi)
 
 (defevent update [count event]
-  (on (tap x y)
+  (on :tap [x y]
     => (+ count 1))
   (else => count))
 
@@ -26,10 +26,10 @@ Use `defstruct` in a `.moi` program when a record has defaults and updates usual
 ```scheme
 (import)
 
-(defstruct planner [tasks '()] [day 1] [night? #f])
+(defstruct planner {.tasks '() .day 1 .night? #f})
 (def initial (planner-new))
 (def tomorrow
-  (planner-update initial [day (+ 1 initial.day)] [night? #t]))
+  (planner-update initial {.day (+ 1 initial.day) .night? #t}))
 ```
 
 The declaration binds the record type `planner`, its predicate `planner?`, the positional constructor `planner`, the named constructor `planner-new`, accessors such as `planner-tasks` and the syntax `planner-update`. Export those names individually from an app library as needed. Field names must be distinct identifiers. The field names `new` and `update` are reserved.
@@ -71,13 +71,13 @@ Match symbols with `:name`, bind names directly and discard values with `_`. Dup
 
 ```scheme
 (defevent update [count event]
-  (on (increment)
+  (on :increment []
     => (+ count 1))
-  (on (add amount)
+  (on :add [amount]
     => (+ count amount))
-  (on (timer :reset _)
+  (on :timer [:reset _]
     => 0)
-  (on (worker :count :done (list id n))
+  (on :worker [:count :done (list id n)]
     when (positive? id)
     => n)
   (else => count))
@@ -97,14 +97,14 @@ Return either one model or `(moi/with-effects next-model effect ...)`. The latte
 
 ```scheme
 (defevent update [distance event]
-  (on (start)
+  (on :start []
     => (moi/with-effects distance (moi/every 'move 1/60)))
-  (on (timer :move dt)
+  (on :timer [:move dt]
     => (+ distance (* 50 dt)))
-  (on (tap _ _)
+  (on :tap [_ _]
     => (moi/with-effects distance (moi/cancel 'move)
          (moi/haptic-effect) (moi/dispatch '(reset))))
-  (on (reset)
+  (on :reset []
     => 0)
   (else => distance))
 ```

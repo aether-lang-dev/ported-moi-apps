@@ -41,9 +41,9 @@ Import `moi/navigation/ui:navigation-ui` to compose a screen host, tab row or ov
   moi/navigation/ui:navigation-ui)
 
 (defevent update [model event]
-  (on (navigation & _)
+  (on :navigation [& _]
     => (navigation/handle model event))
-  (on (open)
+  (on :open []
     => (navigation/push model (navigation/screen :detail)))
   (else => model))
 
@@ -78,7 +78,7 @@ Android starts the app or forwards an intent to the existing top activity. On Wi
 
 ```scheme
 [(open-url)
- (let ([path (navigation/link-parts "moi-notes" (cadr event))])
+ (let [path (navigation/link-parts "moi-notes" (cadr event))]
    (if (equal? path '("settings"))
        (navigation/push model (navigation/screen 'settings))
        model))]

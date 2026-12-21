@@ -43,11 +43,11 @@
       => (map (lambda (name id) (cat "(define op-" (replace (string-downcase name) "_" "-") " " id ")")) names ids))))
 (test "a replacement changes only an annotated outer definition"
   (define before "(library (demo)\r\n  (export bump)\r\n  (import)\r\n  ;; 🍃 (defn bump [x] #f)\r\n  ")
-  (define after "\r\n  (defn other [x] (let () (defn bump [y] y) (bump x))))")
+  (define after "\r\n  (defn other [x] (let [] (defn bump [y] y) (bump x))))")
   (define src (cat before "(defn bump [n] n)" after))
-  (let-values ([(name s) (splice-definition "demo.moi" src "  (defn bump [{Point x}]\n    (+ 1 x))  ")])
+  (let-values ([(name s) (splice-definition "demo.moi" src "  (defn bump [point]\n    (+ 1 point.x))  ")])
     (expect name => 'bump)
-    (expect s => (cat before "(defn bump [{Point x}]\r\n    (+ 1 x))" after)))
+    (expect s => (cat before "(defn bump [point]\r\n    (+ 1 point.x))" after)))
   (for-each (lambda (s) (reject! (lambda () (splice-definition "demo.moi" src s))))
             '("(defn missing [x] x)" "(defn bump [x y] 0)" "(defview bump [x] x)"
               "(defn bump [x] x) (delete-file \"x\")" "(def x 1)" "(defn bump [x]"))
@@ -59,7 +59,7 @@
   (define (signature s) (definition-contract (car (definition-forms "demo.moi" s))))
   (expect (signature "(defn f \"Doc\" case [[a b & more] a] [[x] x])")
           => (signature "(defn f case [[a] a] [[x y & xs] xs])"))
-  (expect (signature "(defmemo f [{Point x} [scale 1]] x)") => '(defmemo (1 2)))
+  (expect (signature "(defmemo f [point [scale 1]] point.x)") => '(defmemo (1 2)))
   (expect (signature "(defn f [x & xs] x)") => '(defn (1 rest))))
 (test "live edits reject stale disk contents and keep the original bytes"
   (scratch (under root "build/scratch") (lambda (dir)

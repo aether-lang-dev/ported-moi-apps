@@ -17,7 +17,7 @@ Android views report density together with system insets. To test a live change,
 Use `canvas/region` inside a view painter to give a part of the drawing its own [picker destination](development.md#pick-a-control). For example, inside `view/paint-local` you can mark a badge in local coordinates.
 
 ```scheme
-(let ([box (layout/bounds 8 8 64 24)])
+(let [box (layout/bounds 8 8 64 24)]
   (canvas/region 'badge box
     (canvas/rounded-rect box 12 #x92f4cd)))
 ```
@@ -128,7 +128,7 @@ A project with `.svg` or `.gif` assets links the SVG and GIF decoders from [SDL3
 
 ```scheme
 (canvas/svg "art/mark.svg" (layout/bounds 16 24 96 96))
-(let-values ([(bounds frames seconds) (canvas/animation-info "art/pulse.gif")])
+(let-values [[bounds frames seconds] (canvas/animation-info "art/pulse.gif")]
   (canvas/animated-image "art/pulse.gif" destination (min elapsed seconds) #f))
 ```
 

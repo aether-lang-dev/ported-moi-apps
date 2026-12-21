@@ -5,14 +5,14 @@
     moi/async
     moi/text)
 
-  (defstruct page [text "Cafe\x301; 👋🏽"] [summary "Reading text…"] [codes "…"] [ready? #f])
+  (defstruct page {.text "Cafe\x301; 👋🏽" .summary "Reading text…" .codes "…" .ready? #f})
   ;;; The empty page before the first edit. **Example**  `(update initial '(edit "Hello"))`
   (def initial (page-new))
 
   ;;; Return the text, character counts and a preview of up to 20 Unicode code points.
   ;;; **Example**  `(describe-text "👋🏽")`
   (defn describe-text [text]
-    (let ([n (string-length text)])
+    (let [n (string-length text)]
       (list text
         (format "Graphemes  ~a   ·   Code points  ~a" (text/grapheme-count text) n)
         (with-output-to-string
@@ -24,21 +24,21 @@
 
   (defn edit [page text]
     ;; Retain the last result during its exit. Rapid edits replace one timer.
-    (state/with-effects (page-update page [text text] [ready? #f])
+    (state/with-effects (page-update page {.text text .ready? #f})
       (if (string=? text "") (state/cancel 'settle) (state/after 'settle .18))))
 
   (defevent step [page event]
-    (on (start)
+    (on :start []
       => (edit page page.text))
-    (on (edit text)
+    (on :edit [text]
       => (edit page text))
-    (on (worker :describe-text :done (list text summary codes))
+    (on :worker [:describe-text :done (list text summary codes)]
       when (equal? text page.text)
-      => (page-update page [summary summary] [codes codes] [ready? #t]))
+      => (page-update page {.summary summary .codes codes .ready? #t}))
     (else => page))
 
   (defevent settled? [_ event]
-    (on (timer :settle _)
+    (on :timer [:settle _]
       => #t)
     (else => #f))
 
@@ -46,7 +46,7 @@
   ;;; **Example**  `(update initial '(edit "Hello"))`
   (defn update [page event]
     (state/extend-effects [next (step page event)]
-      (let ([due? (settled? next event)])
+      (let [due? (settled? next event)]
         (state/effects next
           ;; Any edit cancels the previous worker, even before the next timer.
           [(or due? (eq? (car event) 'edit))

@@ -10,16 +10,16 @@
 (defn cx [box] (+ (layout/x box) (/ (layout/width box) 2)))
 (defn cy [box] (+ (layout/y box) (/ (layout/height box) 2)))
 (defn caption [x y size color text]
-  (let ([b (canvas/measure-text size text)])
+  (let [b (canvas/measure-text size text)]
     (canvas/label (- x (/ (layout/width b) 2)) (- y (/ (layout/height b) 2)) size color text)))
 
 (defn header [area charge theme]
   (def mint (theme/color theme 'accent))
   (def slate (theme/color theme 'muted))
   (def night (theme/color theme 'background))
-  (let* ([left (+ (layout/x area) 4)] [y (cy area)]
-      [right (- (+ (layout/x area) (layout/width area)) 6)]
-      [percent (if charge (format "~a%" charge) "—")])
+  (let* [left (+ (layout/x area) 4) y (cy area)
+      right (- (+ (layout/x area) (layout/width area)) 6)
+      percent (if charge (format "~a%" charge) "—")]
     (caption (+ left 22) y (theme/type-size theme 'title) mint "moi")
     (caption (- right 52) y (theme/type-size theme 'caption) slate percent)
     (canvas/rounded-rect (layout/bounds (- right 26) (- y 7) 24 14) 4 slate)
@@ -34,10 +34,12 @@
   (defn draw [tree node]
     (def theme (view/node-theme node))
     (defn color [key] (theme/color theme key))
-    (let* ([b (view/node-bounds node)] [x (cx b)] [y (cy b)]
-        [wide? (eq? key 'contrast)] [icon (- x (if wide? 30 22))]
-        [fill (color (cond [(eq? node (view/pressed tree)) 'pressed]
-              [(eq? node (view/hovered tree)) 'hover] [else 'control]))])
+    (let* [b (view/node-bounds node) x (cx b) y (cy b)
+        wide? (eq? key 'contrast) icon (- x (if wide? 30 22))
+        fill (color (cond
+            (when (eq? node (view/pressed tree)) => 'pressed)
+            (when (eq? node (view/hovered tree)) => 'hover)
+            (else => 'control)))]
       (when (eq? node (view/focused tree)) (canvas/rounded-rect b 22 (color 'focus)))
       (canvas/rounded-rect (layout/inset b 3) 19 fill)
       (canvas/rounded-rect (layout/bounds (- icon 7) (- y 7) 14 14) 7 (color 'accent))
@@ -99,11 +101,11 @@
   (caption 0 -119 15 slate "Acceleration  ·  m/s²")
   (if reading
     (do ([i 0 (+ i 1)]) ((= i 3))
-      (let* ([v (vector-ref reading i)]
-          [y (+ -62 (* 92 i))]
-          [amount (layout/clamp (* 12 v) -125 125)]
-          [color (vector-ref (vector mint amber sky) i)]
-          [value (format "~,2f" v)])
+      (let* [v (vector-ref reading i)
+          y (+ -62 (* 92 i))
+          amount (layout/clamp (* 12 v) -125 125)
+          color (vector-ref (vector mint amber sky) i)
+          value (format "~,2f" v)]
         (canvas/rounded-rect (layout/bounds -145 (- y 24) 290 78) 18 panel)
         (caption -116 y 18 color (vector-ref '#("X" "Y" "Z") i))
         (caption 95 y 18 frost value)
@@ -115,16 +117,16 @@
 
 (defn focus-ring [tree node]
   (when (eq? node (view/focused tree))
-    (let* ([b (view/node-bounds node)] [theme (view/node-theme node)]
-        [r (theme/radius theme 'panel)])
+    (let* [b (view/node-bounds node) theme (view/node-theme node)
+        r (theme/radius theme 'panel)]
       (canvas/rounded-rect b r (theme/color theme 'focus))
       (canvas/rounded-rect (layout/inset b 2) (max 0 (- r 2)) (theme/color theme 'background)))))
 
 (defview tab [key title active?]
   (view/paint
     (fn [tree node]
-      (let* ([b (view/node-bounds node)] [theme (view/node-theme node)]
-          [frost (theme/color theme 'text)])
+      (let* [b (view/node-bounds node) theme (view/node-theme node)
+          frost (theme/color theme 'text)]
         (when (or (eq? node (view/pressed tree)) (eq? node (view/hovered tree)))
           (canvas/opacity (if (eq? node (view/pressed tree)) .16 .07)
             (fn [] (canvas/rounded-rect (layout/inset b 5) 19 frost))))
@@ -137,16 +139,16 @@
   ;; The same two captions appear under the moving highlight, clipped to
   ;; its current bounds. The semantic buttons stay in their original slots.
   (defn captions [b color]
-    (let ([quarter (/ (layout/width b) 4)])
+    (let [quarter (/ (layout/width b) 4)]
       (caption (- (cx b) quarter) (cy b) 18 color "Hello")
       (caption (+ (cx b) quarter) (cy b) 18 color "Motion")))
   (defn background [_ node]
     (captions (view/node-bounds node) (theme/color (view/node-theme node) 'text)))
   (defn highlight [tree node]
-    (let* ([b (view/node-bounds node)] [theme (view/node-theme node)]
-        [accent (canvas/linear-gradient 'horizontal (theme/color theme 'accent)
-            (theme/color theme 'accent-pressed))]
-        [bar (find (fn [n] (eq? (view/node-key n) 'bar)) (view/nodes tree))])
+    (let* [b (view/node-bounds node) theme (view/node-theme node)
+        accent (canvas/linear-gradient 'horizontal (theme/color theme 'accent)
+          (theme/color theme 'accent-pressed))
+        bar (find (fn [n] (eq? (view/node-key n) 'bar)) (view/nodes tree))]
       (canvas/rounded-rect (layout/inset b 5) (max 0 (- (theme/radius theme 'panel) 5)) accent)
       (canvas/clip (layout/inset b 5) (fn [] (captions (view/node-bounds bar) (theme/color theme 'on-accent))))))
   (def pill (view/transition 'move (view/canvas 'pill highlight)))
@@ -164,8 +166,10 @@
   (def drag state.drag)
   (def bounce (and (not drag) 'bounce))
   (def x (if drag (layout/clamp (car drag) -48 48) 0))
-  (def lift (cond [drag (layout/clamp (- (cdr drag)) -12 32)]
-      [state.raised? 22] [else 0]))
+  (def lift (cond
+      (when drag => (layout/clamp (- (cdr drag)) -12 32))
+      (when state.raised? => 22)
+      (else => 0)))
   (view/with ([view/gestures (fn [ev] (and (memq (car ev) '(drag drag-end cancel)) ev))]
       [view/animate 'x x bounce]
       [view/animate 'lift lift bounce])
@@ -175,8 +179,8 @@
 (defview body [state]
   (def sample state.reading)
   (defn draw [tree node]
-    (let* ([area (view/node-bounds node)]
-        [factor (min 1 (/ (layout/width area) 306) (/ (layout/height area) 422))])
+    (let* [area (view/node-bounds node)
+        factor (min 1 (/ (layout/width area) 306) (/ (layout/height area) 422))]
       (focus-ring tree node)
       (canvas/with ([translate (cx area) (cy area)] [scale factor factor])
         (if state.motion?

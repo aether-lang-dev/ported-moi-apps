@@ -36,7 +36,7 @@
 (define (id a) (and (symbol? (raw a)) (symbol->string (raw a))))
 (define (literal? a)
   (memq (head a) '(quote quasiquote syntax quasisyntax)))
-(define-record-type buffer (fields path text forms errors))
+(define-record-type buffer (fields path text forms errors surface))
 (define-record-type issue (fields from to message))
 (define (message e)
   (let ([m (if (message-condition? e)
@@ -49,14 +49,32 @@
 (define (read-buffer path text)
   (let* ([p (open-string-input-port text)]
          [sfd (make-source-file-descriptor path (open-bytevector-input-port (string->utf8 text)) #t)])
+    (define errors '())
+    (define surface '())
+    (define app? (equal? (path-extension path) "moi"))
+    (define (finish forms)
+      (let ([ordered (reverse forms)])
+        (make-buffer path text ordered (reverse errors) (if app? (reverse surface) ordered))))
+    (define (parse x)
+      (if (not app?) x
+          (let ([grouped (group-patterns x)])
+            ;; Retain delimiters and marker positions for formatting and
+            ;; completions, including a branch the user is still typing.
+            (set! surface (cons grouped surface))
+            (guard (e [(syntax-violation? e)
+                       (let* ([a (syntax->annotation (syntax-violation-form e))]
+                              [where (if (annotation? a) a x)])
+                         (set! errors (cons (make-issue (start where) (end where) (message e)) errors))
+                         grouped)])
+              (lower-application-form grouped text)))))
     (let loop ([fp 0] [forms '()])
       (guard (e [else
                  (let ([at (min (string-length text) (max fp (- (port-position p) 1)))])
-                   (make-buffer path text (reverse forms)
-                     (list (make-issue at (min (string-length text) (+ at 1)) (message e)))))])
+                   (set! errors (cons (make-issue at (min (string-length text) (+ at 1)) (message e)) errors))
+                   (finish forms))])
         (let-values ([(x next) (get-datum/annotations p sfd fp)])
-          (if (eof-object? x) (make-buffer path text (reverse forms) '())
-              (loop next (cons (if (equal? (path-extension path) "moi") (group-patterns x) x) forms))))))))
+          (if (eof-object? x) (finish forms)
+              (loop next (cons (parse x) forms))))))))
 
 (define (library-form b)
   (let ([first (nth (buffer-forms b) 0)]) (and (eq? (head first) 'library) first)))
@@ -69,30 +87,38 @@
           [(eq? (head (imports b)) 'import) (cdr (buffer-forms b))]
           [else (buffer-forms b)])))
 
-;; Markers belong only to the direct clauses of defevent and match.
+;; Markers belong only to the direct clauses of cond, defevent and match.
 ;; In particular a named let can also be called match.
 (define (clause-kind form item)
   (let ([xs (children form)])
     (case (head form)
       [(defevent) (and (>= (length xs) 4) (memq item (cdddr xs))
                        (case (head item) [(on) 'on] [(else) 'fallback] [else #f]))]
+      [(cond) (and (memq item (cdr xs)) (if (eq? (head item) 'else) 'fallback 'condition))]
       [(match) (and (>= (length xs) 3) (memq item (cddr xs))
                     (eq? (head (car (last-pair xs))) 'else)
-                    (if (eq? (head item) 'else) 'fallback 'pattern))]
+                    (case (head item) [(else) 'fallback] [(on) 'on] [else 'pattern]))]
       [else #f])))
+(define (marker-index kind xs)
+  (case kind
+    [(on) (if (id (nth xs 1)) 3 2)]
+    [(condition) 2]
+    [else 1]))
 (define (guard-marker kind xs)
-  (and kind (not (eq? kind 'fallback))
-       (let ([token (nth xs (if (eq? kind 'on) 2 1))])
+  (and kind (not (memq kind '(condition fallback)))
+       (let ([token (nth xs (marker-index kind xs))])
          (and (eq? (raw token) 'when) token))))
 (define (result-marker kind xs guard)
   (and kind
-       (let ([token (nth xs (+ (if (eq? kind 'on) 2 1) (if guard 2 0)))])
+       (let ([token (nth xs (+ (marker-index kind xs) (if guard 2 0)))])
          (and (eq? (raw token) '=>) token))))
 
 ;; Format whitespace between annotated datums. Use the actual header nodes
 ;; so nested import sets, quoted data and application calls stay intact.
 (define exports-per-line 5)
-(define (format-buffer b)
+(define (format-buffer input)
+  (define b (make-buffer (buffer-path input) (buffer-text input) (buffer-surface input)
+                         (buffer-errors input) (buffer-surface input)))
   (define text (buffer-text b))
   (define out (open-output-string))
   (define lib (library-form b))
@@ -147,6 +173,10 @@
         [else (copy i j)])))
   (define (emit a indent kind)
     (let* ([xs (children a)] [i (start a)] [j (end a)]
+           [declaration? (eq? kind 'declaration)]
+           [field-lines? (and declaration?
+                              (or (> (+ indent (- j i)) 78)
+                                  (memv #\newline (string->list (substring text i j)))))]
            [guard (guard-marker kind xs)]
            [arrow (result-marker kind xs guard)]
            [split? (and arrow (or guard (eq? kind 'on)))]
@@ -162,11 +192,13 @@
             (copy i (+ i 1))
             (let loop ([k (+ i 1)] [rest (if (char=? (string-ref text i) #\{) (cdr xs) xs)] [previous #f] [count 0])
               (if (null? rest)
-                  (begin (gap k (- j 1) #f indent) (copy (- j 1) j))
+                  (begin (if field-lines? (line-gap k (- j 1) indent) (gap k (- j 1) #f indent)) (copy (- j 1) j))
                   (let* ([item (car rest)]
+                         [field-block? (char=? (string-ref text (start item)) #\{)]
+                         [decl? (and field-block? (eq? (head a) 'defstruct))]
                          [child-kind (clause-kind a item)]
                          [result? (and body (memq item body))]
-                         [offset (cond [result? 5] [(and guard (eq? previous guard)) 7] [else 2])]
+                         [offset (cond [decl? 0] [result? 5] [(and guard (eq? previous guard)) 7] [else 2])]
                          [entry? (and grouped? previous)]
                          [wrap? (and entry?
                                      (or (and multiline? (zero? count))
@@ -174,7 +206,9 @@
                                          (memq item export-renames) (memq previous export-renames)
                                          (not (joinable? k (start item)))))])
                     (cond
-                      [(or wrap? child-kind (memq item (or lines '())) (and split? (or (eq? item guard) (eq? item arrow))))
+                      [(and decl? previous (joinable? k (start item))) (write-char #\space out)]
+                      [(or wrap? child-kind (and field-lines? (id item) (starts? (id item) "."))
+                           (memq item (or lines '())) (and split? (or (eq? item guard) (eq? item arrow))))
                        (line-gap k (start item) (+ indent 2))]
                       [(and result? (not (eq? previous arrow)))
                        (line-gap k (start item) (+ indent offset))]
@@ -187,7 +221,7 @@
                                      (or (eq? item exports) (eq? item header) (eq? previous header)))))
                        (line-gap k (start item) (+ indent 2))]
                       [else (gap k (start item) previous (+ indent 2))])
-                    (emit item (+ indent offset) child-kind)
+                    (emit item (+ indent offset) (if decl? 'declaration child-kind))
                     (loop (end item) (cdr rest) item
                           (cond [wrap? 1] [entry? (+ count 1)] [else 0])))))))))
   (let loop ([i 0] [rest (buffer-forms b)])

@@ -12,7 +12,7 @@
                 (let* ([close (if (eq? mode 'string) (if (> i n) "\\\"" "\"") "")]
                        [tail (string-append close "\n" (list->string stack))]
                        [copy (read-buffer (buffer-path b) (string-append s tail))])
-                  (make-buffer (buffer-path b) s (buffer-forms copy) (buffer-errors b))))
+                  (make-buffer (buffer-path b) s (buffer-forms copy) (buffer-errors b) (buffer-surface copy))))
             (let ([c (string-ref s i)])
               (cond
                 [(eq? mode 'comment) (loop (+ i 1) stack (if (char=? c #\newline) 'plain mode))]
@@ -45,31 +45,35 @@
          [kind (clause-kind outer arm)] [xs (children arm)]
          [guard (guard-marker kind xs)])
     (and kind token
-         (cond [(and (memq kind '(on fallback)) (eq? token (car xs))) (raw token)]
+         (cond [(and (eq? kind 'condition) (eq? token (car xs)) (eq? (raw token) 'when)) 'condition]
+               [(and (memq kind '(on fallback)) (eq? token (car xs))) (raw token)]
                [(eq? token guard) 'when]
                [(eq? token (result-marker kind xs guard)) '=>]
                [else #f]))))
 (define (marker-help marker)
   (case marker
-    [(on) (list "(on (tag payload ...) when test => result)"
-            "Match an event by its literal tag. Payload names are available in the optional guard and the result.\n\n**Example**  `(on (add n) => (+ count n))`")]
+    [(on) (list "(on :tag [payload ...] when test => result)"
+            "Match an event by its literal tag. Payload names are available in the optional guard and the result.\n\n**Example**  `(on :add [n] => (+ count n))`")]
+    [(condition) (list "(when test => result)"
+             "Test this condition once. A truthy value selects its result and skips the remaining branches.\n\n**Example**  `(cond (when ready? => :open) (else => :wait))`")]
     [(when) (list "when test => result"
-              "Evaluate the guard once after the pattern matches. A false result tries the next clause.\n\n**Example**  `[(:ok n) when (positive? n) => n]`")]
+              "Evaluate the guard once after the pattern matches. A false result tries the next clause.\n\n**Example**  `(on :ok [n] when (positive? n) => n)`")]
     [(=>) (list "=> expression ..."
-            "Start the result of a matching clause. Expressions run in order. The last expression supplies the return values, including effects.\n\n**Example**  `(on (reset) => 0)`")]
+            "Start the result of a matching clause. Expressions run in order. The last expression supplies the return values, including effects.\n\n**Example**  `(on :reset [] => 0)`")]
     [(else) (list "else => fallback"
-              "Required final clause. Runs when all earlier patterns or guards fail.\n\n**Example**  `(else => model)`")]))
+              "Required final clause in match and defevent. In cond it handles the case where every test fails.\n\n**Example**  `(else => model)`")]))
 
 (define (marker-options forms)
   (let* ([token (nth forms 0)] [arm (nth forms 1)] [outer (nth forms 2)]
          [kind (clause-kind outer arm)] [xs (children arm)]
-         [index (if (eq? kind 'on) 2 1)])
+         [index (marker-index kind xs)])
     (cond
       [(not (id token)) '()]
       [(and (eq? (head outer) 'defevent) (eq? token (nth xs 0))
             (>= (length (children outer)) 4) (memq arm (cdddr (children outer))))
        '(on else)]
       [(not kind) '()]
+      [(eq? kind 'condition) (cond [(eq? token (nth xs 0)) '(when else)] [(eq? token (nth xs 2)) '(=>)] [else '()])]
       [(eq? token (nth xs index)) (if (eq? kind 'fallback) '(=>) '(when =>))]
       [(and (guard-marker kind xs) (eq? token (nth xs (+ index 2)))) '(=>)]
       [else '()])))
@@ -78,7 +82,7 @@
   (let* ([path (ancestors b pos)] [xs (at-bindings b pos)]
          [name (word b pos)] [read? (cell-read? b name)])
     (and (not (clause-marker path))
-         (or (field-entry (field-context xs path) name)
+         (or (field-entry (field-context xs path) (if (starts? name ".") (substring name 1 (string-length name)) name))
              (resolve xs (read-name name read?) read?)
              (find (lambda (d) (memq (decl-token d) path)) (map cdr xs))))))
 (include "tools/editor/help.ss")
@@ -278,7 +282,13 @@
 (define (hover b offset)
   ;; Treat the opening parenthesis of a call as part of the hover target.
   ;; The reader supplies the head so strings, comments and data stay inert.
-  (define path (ancestors b offset))
+  (define path
+    (let* ([s (buffer-text b)]
+           [i (if (and (< offset (string-length s)) (char=? (string-ref s offset) #\()) (+ offset 1) offset)]
+           [bounds (token-bounds b i)])
+      (if (member (substring s (car bounds) (cdr bounds)) '("on" "when" "=>" "else"))
+          (ancestors b offset #t)
+          (ancestors b offset))))
   (define inner (nth path 0))
   (define op
     (and inner (= offset (start inner)) (symbol? (head inner))
@@ -336,7 +346,12 @@
     (if (and form (eq? (car forms) (nth (children form) 0)))
         (header-options b form) '()))
   (define xs (at-bindings b pos))
+  (define source-path (ancestors b pos #t))
+  (define markers (marker-options source-path))
   (define type (or (field-context xs forms)
+                   (and (starts? fragment ".") (nth source-path 1)
+                        (char=? #\{ (string-ref (buffer-text b) (start (nth source-path 1))))
+                        (let ([owner (record-call xs (nth source-path 2))]) (and owner (car owner))))
                    (and (pair? (cdr parts)) (receiver xs (reverse (cdr parts)) #t read?))))
   (define seen (make-hashtable string-hash string=?))
   (define range (span b (- pos (string-length prefix)) (cdr bounds)))
@@ -366,12 +381,12 @@
                           (item (car p) 14 (clause-label (car p) (cdr p))
                                 (markdown (clause-description (cdr p)))))
                         (json:members clauses))))]
-    [(pair? (marker-options forms))
+    [(pair? markers)
      (list->vector
        (filter-map (lambda (marker)
                      (let ([info (marker-help marker)])
                        (item (symbol->string marker) 14 (car info) (markdown (cadr info)))))
-                   (marker-options forms)))]
+                   markers))]
     [type
      (list->vector
        (filter-map (lambda (f) (and (id f) (item (id f) 5 (id (decl-token type)) ""))) (decl-fields type)))]

@@ -8,8 +8,8 @@
   (open credential-check))
 
 (defevent update [model event]
-  (on (start) => (moi/log-line (check-credentials ~s)) model)
-  (on (tap x y) => (+ model 1))
+  (on :start [] => (moi/log-line (check-credentials ~s)) model)
+  (on :tap [x y] => (+ model 1))
   (else => model))
 (moi/run 0 update (fn [model] (moi/clear #x202629)))" id))
 (for-each

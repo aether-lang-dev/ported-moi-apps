@@ -10,13 +10,18 @@
   moi/window)
 
 ;; Report two counts without keeping the contents in application state.
-(defstruct report [mode #f] [summary #f] [source #f] [preview #f]
-  [status "Choose a text file or a folder"])
+(defstruct report {
+  .mode #f
+  .summary #f
+  .source #f
+  .preview #f
+  .status "Choose a text file or a folder"
+})
 
 (defn count-items [doc]
   (if (documents/folder? doc)
     (if-let [items (documents/children doc)]
-      (let ([folders (length (filter documents/folder? items))])
+      (let [folders (length (filter documents/folder? items))]
         (list (format "Files   ~a" (- (length items) folders)) (format "Folders   ~a" folders)))
       #f)
     (if-let [text (documents/read-text doc)]
@@ -33,61 +38,63 @@
   s)
 
 (defn selected [s doc]
-  (let ([saving? (eq? s.mode 'save)] [path (documents/locator doc)])
+  (let [saving? (eq? s.mode 'save) path (documents/locator doc)]
     (moi/with-effects
-      (report-update s [mode 'working] [status (if saving? "Saving…" "Counting…")])
+      (report-update s {.mode 'working .status (if saving? "Saving…" "Counting…")})
       (moi/cancel 'picker)
       (async/perform s.mode
         (fn [report-progress cancelled?]
           (if saving?
             (and (not (equal? s.source path))
               (documents/write-text! doc (format "~a\n~a\n" (car s.summary) (cadr s.summary))))
-            (let ([counts (count-items doc)])
+            (let [counts (count-items doc)]
               (and counts (list path counts)))))
         30))))
 
 (defevent update [s event]
-  (on (start)
+  (on :start []
     => (window/title! (window/primary) "Tally")
     ;; Discard a result after process death. Never save a lost report.
        (documents/selection)
        s)
-  (on (choose kind)
+  (on :choose [kind]
     => (if (case kind
            [(file) (documents/open! '("txt" "md"))]
            [(folder) (documents/folder!)]
            [(save) (documents/save! "Tally.txt")])
-         (moi/with-effects (report-update s [mode kind] [status "Waiting for selection…"])
+         (moi/with-effects (report-update s {.mode kind .status "Waiting for selection…"})
            (moi/every 'picker .15))
-         (report-update s [status "Dialog unavailable"])))
-  (on (timer :picker _)
-    => (let ([result (documents/selection)])
-         (cond [(not result) s]
-           [(pair? result) (selected s (car result))]
-           [else (moi/with-effects (report-update s [mode #f]
-                 [status (if (eq? result 'cancelled) "Cancelled" "Selection unavailable")])
-               (moi/cancel 'picker))])))
-  (on (worker :save :done saved?)
+         (report-update s {.status "Dialog unavailable"})))
+  (on :timer [:picker _]
+    => (let [result (documents/selection)]
+         (cond
+           (when (not result) => s)
+           (when (pair? result) => (selected s (car result)))
+           (else => (moi/with-effects (report-update s {.mode #f
+                   .status (if (eq? result 'cancelled) "Cancelled" "Selection unavailable")})
+               (moi/cancel 'picker))))))
+  (on :worker [:save :done saved?]
     when saved?
-    => (report-update s [mode #f] [status "Report saved"]))
-  (on (worker :save _ _)
-    => (report-update s [mode #f] [status "Choose a new report file"]))
-  (on (worker key :done (list path counts))
-    => (refresh (report-update s [mode #f] [source path] [summary counts]
-           [status (if (eq? key :folder) "Top level only" "UTF-8 text")])))
-  (on (worker _ _ _)
-    => (report-update s [mode #f] [status "Couldn’t read selection"]))
-  (on (preview)
+    => (report-update s {.mode #f .status "Report saved"}))
+  (on :worker [:save _ _]
+    => (report-update s {.mode #f .status "Choose a new report file"}))
+  (on :worker [key :done (list path counts)]
+    => (refresh (report-update s {.mode #f .source path .summary counts
+             .status (if (eq? key :folder) "Top level only" "UTF-8 text")})))
+  (on :worker [_ _ _]
+    => (report-update s {.mode #f .status "Couldn’t read selection"}))
+  (on :preview []
     => (if s.preview
-         (begin (window/close! s.preview) (report-update s [preview #f]))
+         (begin (window/close! s.preview) (report-update s {.preview #f}))
          (if-let [id (window/open! "Tally" 320 144)]
-           (refresh (report-update s [preview id]))
-           (report-update s [status "Preview unavailable"]))))
-  (on (window id kind a b)
-    => (cond [(not (eqv? id s.preview)) s]
-         [(eq? kind 'closed) (report-update s [preview #f])]
-         [(memq kind '(resized pixels exposed scale)) (refresh s)]
-         [else s]))
+           (refresh (report-update s {.preview id}))
+           (report-update s {.status "Preview unavailable"}))))
+  (on :window [id kind a b]
+    => (cond
+         (when (not (eqv? id s.preview)) => s)
+         (when (eq? kind 'closed) => (report-update s {.preview #f}))
+         (when (memq kind '(resized pixels exposed scale)) => (refresh s))
+         (else => s)))
   (else => s))
 
 (defview view [s]

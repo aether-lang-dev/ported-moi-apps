@@ -52,15 +52,16 @@
   (defview caption-button [d key name event symbol]
     (button key name event
       (fn [tree node w h]
-        (let* ([x (* w .5)] [y (* h .5)] [active (active? tree node)]
-            [danger? (and (eq? symbol 'close) (positive? active))]
-            [color (if danger? white (ink d))])
-          (cond [danger? (disk x y 16 (if (eq? node (view/pressed tree)) #xa62c34 #xcd414a))]
-            [else (veil active (- x 16) (- y 16) 32 32 16 color)])
+        (let* [x (* w .5) y (* h .5) active (active? tree node)
+            danger? (and (eq? symbol 'close) (positive? active))
+            color (if danger? white (ink d))]
+          (cond
+            (when danger? => (disk x y 16 (if (eq? node (view/pressed tree)) #xa62c34 #xcd414a)))
+            (else => (veil active (- x 16) (- y 16) 32 32 16 color)))
           (canvas/with ([translate x y]) (window-symbol symbol color))))))
 
   (defview caption-buttons [d width]
-    (let ([step (/ width 3)])
+    (let [step (/ width 3)]
       (view/stack 'window-actions 'start 'start
         (layer 'rail
           (fn [tree node w h]
@@ -79,10 +80,10 @@
   ;;; Place the draggable identity, playback actions and desktop controls in one row.
   ;;; **Example**  `(titlebar player 1040)`
   (defview titlebar [d w]
-    (let* ([left (frame-left d.frame)] [width (frame-controls d.frame)]
-        [actions (if d.id frame-actions 138)]
-        [x (+ (- w (frame-right d.frame)) (- frame-actions actions))]
-        [room (- x left)])
+    (let* [left (frame-left d.frame) width (frame-controls d.frame)
+        actions (if d.id frame-actions 138)
+        x (+ (- w (frame-right d.frame)) (- frame-actions actions))
+        room (- x left)]
       (view/stack 'titlebar 'start 'start
         (layer 'signature
           (fn [tree node w h]

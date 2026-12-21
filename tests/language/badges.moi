@@ -4,8 +4,8 @@
     moi/ui
     shop)
 
-  (defview badge [{shop/Product price} [color :primary]]
-    (ui/text (number->string price) (color color)))
+  (defview badge [item [color :primary]]
+    (ui/text (number->string item.price) (color color)))
 
   (defview pair-of-badges [a b]
     (ui/row (options (gap :md))

@@ -98,7 +98,7 @@ Input and accessibility follow the animated bounds. Reduced motion skips the tra
 A panel needs a destination, an offscreen position and a way to stop receiving input when dismissed. Before, a custom panel combined three modifiers and had to distinguish first entry from a hidden first mount.
 
 ```scheme
-(let ([open? (panel-open? model)])
+(let [open? (panel-open? model)]
   (if open?
       (view/enter-from 0 (- bottom y) rise (view/offset x y panel))
       (view/inert #t (view/transition fall (view/offset x bottom panel)))))
@@ -151,8 +151,8 @@ Use a stable key such as `(list 'title track-id)`. Call it only while the animat
 Call `view/marquee` inside a painter. Supply a stable identity and the amount by which the text exceeds the available width. The result is a nonnegative offset to subtract from the text position, or `#f` if the text fits or motion is reduced. Zero is a valid offset in Scheme. Clip the text to its available region and choose how to render the static fallback.
 
 ```scheme
-(let* ([overflow (- text-width available)]
-       [dx (view/marquee (list 'title id name) overflow)])
+(let* [overflow (- text-width available)
+       dx (view/marquee (list 'title id name) overflow)]
   (if dx
       (draw-clipped-title (- x dx) name)
       (draw-fitted-title x name)))

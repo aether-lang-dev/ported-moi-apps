@@ -15,20 +15,20 @@
 (defn goal [mode] (if (eq? mode 'pages) 30 60))
 
 (defevent update [mode event]
-  (on (theme)
+  (on :theme []
     => (reactive/update! dark? not)
        mode)
-  (on (awake)
-    => (let ([next (not (reactive/get awake?))])
+  (on :awake []
+    => (let [next (not (reactive/get awake?))]
          (when (system/keep-awake! 'reading next)
            (reactive/set-value! awake? next)))
        mode)
-  (on (unit next)
+  (on :unit [next]
     => next)
-  (on (amount n)
+  (on :amount [n]
     => (reactive/set-value! (amount mode) n)
        mode)
-  (on (more)
+  (on :more []
     => (reactive/update! (amount mode) (fn [n] (min (goal mode) (+ 1 n))))
        mode)
   (else => mode))

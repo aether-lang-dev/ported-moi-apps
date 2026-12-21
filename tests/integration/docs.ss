@@ -39,7 +39,7 @@
       (moi "lint" "." "--check")
       ;; Exercise the guide's entire button -> event -> model test example.
       (insert-before "main.moi" "(ui/button \"Reset\"" "(ui/button \"Add ten\" (on-click '(add 10)))")
-      (insert-before "app/model.moi" "(else => count)" "(on (add amount) => (+ count amount))")
+      (insert-before "app/model.moi" "(else => count)" "(on :add [amount] => (+ count amount))")
       (insert-before "tests/model.moi" "(expect (update 3" "(expect (update 2 '(add 10)) => 12)")
       (save guide "Local conventions")
       (unchanged guide (lambda () (bad "Already exists" "new" app)))

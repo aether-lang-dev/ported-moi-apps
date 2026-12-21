@@ -3,7 +3,7 @@
   (open palette/model))
 
 (test "Selection clears clipboard feedback and hue wraps both ways"
-  (def m (palette-new [hue 0] [message "Copied"]))
+  (def m (palette-new {.hue 0 .message "Copied"}))
   (def chosen (select-color m '(pick 4)))
   (expect chosen.shade => 4)
   (expect (not chosen.message))

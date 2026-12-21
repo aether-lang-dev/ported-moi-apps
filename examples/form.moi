@@ -3,30 +3,30 @@
   moi/view
   moi/ui)
 
-(defstruct Form [name ""] [excited? #f] [attempt #f] [errors '()] [pending? #f])
+(defstruct Form {.name "" .excited? #f .attempt #f .errors '() .pending? #f})
 
 (defevent update [model event]
-  (on (rename text)
-    => (Form-update model [name text] [errors '()]))
-  (on (toggle)
-    => (Form-update model [excited? (not model.excited?)]))
+  (on :rename [text]
+    => (Form-update model {.name text .errors '()}))
+  (on :toggle []
+    => (Form-update model {.excited? (not model.excited?)}))
   ;; Enter sends the form event. Simulate a short save without blocking input.
-  (on (submit)
+  (on :submit []
     when (not model.pending?)
     => (if (for-all char-whitespace? (string->list model.name))
-         (Form-update model [attempt (+ 1 (or model.attempt 0))]
-           [errors '((name . "Enter your name"))])
+         (Form-update model {.attempt (+ 1 (or model.attempt 0))
+             .errors '((name . "Enter your name"))})
          (state/with-effects
-           (Form-update model [pending? #t] [errors '()])
+           (Form-update model {.pending? #t .errors '()})
            (state/after :save 0.6))))
-  (on (timer :save _)
-    => (Form-update model [pending? #f]))
-  (on (reset)
+  (on :timer [:save _]
+    => (Form-update model {.pending? #f}))
+  (on :reset []
     => (Form-new))
   (else => model))
 
 (defview view [model]
-  (let ([empty? (string=? model.name "")])
+  (let [empty? (string=? model.name "")]
     (ui/form
       (ui/column (options (gap 10))
         (ui/spacer)
