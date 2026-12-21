@@ -19,33 +19,25 @@
   (#match? @_declaration "^(defn|defview|defmemo|defevent)$"))
 (list "(" . (symbol) @_declaration . [(comment) (block_comment)]* . (symbol) @type
   (#match? @_declaration "^(defstruct)$"))
-(list "{" . (symbol) @type)
+((symbol) @property (#match? @property "^\\.[^0-9.][^ .]*$"))
 
-; Only direct children of an event definition or match are clauses.
-(list "(" . (symbol) @_event
-  (list "(" . (symbol) @keyword)
-  (#eq? @_event "defevent")
-  (#match? @keyword "^(on|else)$"))
-(list "(" . (symbol) @_event
-  (list "(" . (symbol) @_on . (list "(" . (symbol) @constant))
-  (#eq? @_event "defevent")
-  (#eq? @_on "on"))
+; Markers only have a special meaning directly under a branch owner.
 (list "(" . (symbol) @_owner
-  (list . (_) . [(comment) (block_comment)]* . (symbol) @keyword)
-  (#eq? @_owner "match")
-  (#eq? @keyword "when"))
-(list "(" . (symbol) @_event
-  (list . (symbol) @_on . (list) . [(comment) (block_comment)]* . (symbol) @keyword)
-  (#eq? @_event "defevent")
+  (list "(" . (symbol) @keyword)
+  (#match? @_owner "^(defevent|match|cond)$")
+  (#match? @keyword "^(on|else|when)$"))
+(list "(" . (symbol) @_owner
+  (list "(" . (symbol) @_on . (symbol) . (list "[") . [(comment) (block_comment)]* . (symbol) @keyword)
+  (#match? @_owner "^(defevent|match)$")
   (#eq? @_on "on")
   (#eq? @keyword "when"))
 (list "(" . (symbol) @_owner
-  (list "[" . (symbol) @keyword)
+  (list "(" . (_) . [(comment) (block_comment)]* . (symbol) @keyword)
   (#eq? @_owner "match")
-  (#eq? @keyword "else"))
+  (#eq? @keyword "when"))
 (list "(" . (symbol) @_owner
-  (list (symbol) @operator)
-  (#match? @_owner "^(match|defevent)$")
+  (list "(" (symbol) @operator)
+  (#match? @_owner "^(cond|match|defevent)$")
   (#eq? @operator "=>"))
 
 (list "(" . (symbol) @_assertion

@@ -91,21 +91,19 @@ async function run() {
     check("(v/validate-fields [name title (v/required message)])",
           [["v/validate-fields", "entity.name.function.call", "function"],
            ["v/required", "entity.name.function.call", "function"]]);
-    check("(defn read [{Task [title as label]} count] label)",
-          [["label", "variable.parameter", "variable"], args[0]], "read");
+    check("(defn read [item count] item.title)",
+          [["item", "variable.parameter", "variable"], args[0]], "read");
     check('(ui/form (ui/wrap (options (item-width 120)) (ui/chip "A" (on-click pick))) (errors issues))',
           ["ui/form", "ui/wrap", "item-width", "ui/chip", "on-click", "errors"].map(s => [s, "entity.name.function.call", "function"]));
     check('(ui/stack (options (horizontal :start)) (ui/lazy-column items (item-key Task-id) (render row)))',
           ["ui/stack", "options", "horizontal", "ui/lazy-column", "item-key", "render"].map(s => [s, "entity.name.function.call", "function"]));
     check('(ui/row (ui/spacer) (ui/text "A") (ui/text "B") (ui/spacer))',
           ["ui/row", "ui/spacer", "ui/text"].map(s => [s, "entity.name.function.call", "function"]));
-    check("(defstruct State [count 0])", [["State", "entity.name.type", "type"]], "State");
-    check("(defstruct Point x y)", [["Point", "entity.name.type", "type"]], "Point");
-    check("(defn render [{Task id [owner as {User name}]}] name)",
-          [["Task", "entity.name.type", "type"], ["id", "variable.parameter", "variable"],
-           ["User", "entity.name.type", "type"], ["name", "variable.parameter", "variable"]], "render");
-    check("(match task [{Task title} => title] [else => #f])",
-          [["match", "keyword.control", "keyword"], ["Task", "entity.name.type", "type"]]);
+    check("(defstruct State {.id .count 0 .active? #t})",
+          [["State", "entity.name.type", "type"], [".id", "variable.other.property", "property"],
+           [".active?", "variable.other.property", "property"]], "State");
+    check("(Task-update task {.done? (not task.done?)})",
+          [[".done?", "variable.other.property", "property"], ["not", "entity.name.function.call", "function"]]);
     const marker = ["=>", "keyword.operator", "operator"];
     check('(test "totals" (expect (+ 1 2) => 3))',
           [["test", "keyword.control", "keyword"], ["expect", "keyword.control", "keyword"], marker]);
@@ -115,17 +113,19 @@ async function run() {
           [["with-fixture", "keyword.control", "keyword"], ["expect-raises", "keyword.control", "keyword"]]);
     const guard = ["when", "keyword.control", "keyword"];
     const fallback = ["else", "keyword.control", "keyword"];
-    check("(defevent update [count event]\n  (on (add n)\n    when (positive? n)\n    => (+ count n))\n  (else => count))",
-          [...args, ["on", "keyword.control", "keyword"], ["add", "constant.other.event", "constant"],
-           ["n", "variable.other.readwrite", "variable"], guard, marker, fallback], "update");
-    check("(match reply [(:ok n) when n => n] [else => 0])",
+    check("(defevent update [count event]\n  (on :add [n]\n    when (positive? n)\n    => (+ count n))\n  (else => count))",
+          [...args, ["on", "keyword.control", "keyword"], [":add", "constant.language", "constant"],
+           ["n", "variable.parameter", "variable"], guard, marker, fallback], "update");
+    check("(match reply (on :ok [n] when n => n) (else => 0))",
           [[":ok", "constant.language", "constant"], guard, marker, fallback]);
     check("(defn named [on when] (list on when))",
           [["on", "variable.parameter", "variable"], ["when", "variable.parameter", "variable"]]);
-    check("(defevent route [s e] (on (set {Task title}) => (when title (show title)) s) (else => s))\n(defn after [x] x)",
-          [["Task", "entity.name.type", "type"], ["show", "entity.name.function.call", "function"],
+    check("(defevent route [s e] (on :set [task] => (when task.title (show task.title)) s) (else => s))\n(defn after [x] x)",
+          [["task", "variable.parameter", "variable"], ["show", "entity.name.function.call", "function"],
            ["after", "entity.name.function", "function"]]);
-    check("(let ([count 1]) (display count))", [["count", "variable.other.readwrite", "variable"]]);
+    check("(cond (when (positive? n) => n) (else => 0))", [guard, marker, fallback]);
+    check("(match mode (:on => #t) (else => #f))", [[":on", "constant.language", "constant"], marker, fallback]);
+    check("(let [count 1] (display count))", [["count", "variable.other.readwrite", "variable"]]);
     check("(import (open app/model))", [["open", "keyword.control", "keyword"]]);
     console.log("PASS VS Code TextMate and Zed Tree-sitter declarations, parameters and calls");
 }

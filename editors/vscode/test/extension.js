@@ -61,19 +61,19 @@ exports.run = async function () {
         assert.ok(links.some(link => link.uri.path.endsWith("/" + name + ".sls")), name);
     }
     await checkHover(app, "suppress-greeting", 3, /startup banner/);
-    await checkHover(app, "(on (worker :save-music", 2, /literal tag/);
+    await checkHover(app, "(on :worker [:save-music", 2, /literal tag/);
     await checkHover(app, "when saved?", 2, /guard once/);
     await checkHover(app, "=> (deck-update", 1, /last expression/);
     const guard = await run("vscode.executeDefinitionProvider", app.uri, at(app, "when saved?", 7));
     assert.ok(guard.some(link => link.range.start.isEqual(at(app, ":save-music :done saved?", 18))), "event guard binding");
     await checkHover(app, "playback/volume!", 10, /player volume/);
-    await checkHover(app, "(deck-update ", 3, /deck-update record \[field value\][\s\S]*Returns[\s\S]*Example/);
+    await checkHover(app, "(deck-update ", 3, /deck-update record \{\.field value[\s\S]*Returns[\s\S]*Example/);
     await checkHover(doc, "(Task-new", 2, /Task-new[\s\S]*named fields[\s\S]*immutable/);
     const card = await vscode.workspace.openTextDocument(path.join(path.dirname(file), "tasks/card.moi"));
     await vscode.window.showTextDocument(card);
     await checkHover(card, "Task-update", 3, /Copy a `Task` record/);
-    const title = await run("vscode.executeDefinitionProvider", card.uri, at(card, "ui/text title", 10));
-    assert.ok(title.some(link => link.range.start.isEqual(at(card, "{Task id title", 9))), "record pattern binding");
+    const title = await run("vscode.executeDefinitionProvider", card.uri, at(card, "ui/text task.title", 10));
+    assert.ok(title.some(link => link.range.start.isEqual(at(card, "task-card [task]", 11))), "record parameter binding");
     const root = await run("vscode.executeDefinitionProvider", app.uri, at(app, "    moi", 5));
     assert.ok(root.some(link => link.uri.path.endsWith("/scheme/moi.sls")), "root SDK import");
     const pin = require(path.join(sona, "../moi.json")).dependencies["moi-mpv"];
