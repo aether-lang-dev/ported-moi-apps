@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.81.0](https://github.com/moi-meta/moi/releases/tag/v0.81.0) brings the common runtime and all four hosts together under [platforms](platforms/). The [upgrade notes](platforms/README.md#upgrading-a-source-checkout) cover direct CMake builds and plugin tests. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.82.0](https://github.com/moi-meta/moi/releases/tag/v0.82.0) adds three [optional packages](docs/services.md#recoverable-settings) for preferences, credentials and cryptography. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,7 +10,6 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.82.0](#0820--cryptography-secure-storage-and-settings) | Cryptography, secure storage and settings | Validate optional packages and OS-backed storage without adding default dependencies. |
 | [0.83.0](#0830--data-exchange-dates-and-reports) | CSV, date and time, PDF | Exchange data and produce localized reports through optional packages. |
 | [0.84.0](#0840--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
 | [Release candidates](#phase-3--release-candidates) | Production validation | Exercise clean installs, upgrades and real devices with the frozen API. |
@@ -696,13 +695,13 @@ A platform port should show which pieces it supplies and which pieces it inherit
 
 ### 0.82.0 · Cryptography, secure storage and settings
 
-Applications need safe ways to store credentials and protect data. Keeping these concerns separate lets an app use the platform credential store without shipping a cryptography engine.
+Applications need recoverable preferences and a safe place for credentials. These are three independent packages with no default native dependencies.
 
-- [ ] Ship `moi-settings` for ordinary preferences. Provide declared defaults, validation, reactive reads, versioned migrations and recovery. Upgrade Sona without losing older preferences. Keep credentials out of settings.
-- [ ] Prototype optional `moi-crypto` using an established, audited library such as libsodium. Start with secure random bytes, hashing and authenticated encryption. Use high-level operations, explicit binary formats and test vectors. Keep general networking and SDK archive verification independent.
-- [ ] Design optional `moi-secure-storage` for small secrets and key handles. Evaluate Android Keystore, Windows credential protection, macOS Keychain and Linux Secret Service. Specify per-app scope, update, deletion, user cancellation, locked or missing stores and invalidated keys. Never fall back to plaintext.
-- [ ] Use effects for blocking calls. Limit copies and lifetimes, keep secrets out of logs, inspector snapshots and replay, and document what the runtime can and cannot erase. Report capabilities and failure semantics per target.
-- [ ] Test interoperability, tamper rejection, restarts, cancellation and unavailable services. Verify apps that omit the packages ship neither their dependencies nor extra permissions. Document the threat model, supported algorithms, recovery limits and upgrade path before stabilizing the APIs.
+- [x] [moi-settings](https://github.com/moi-meta/moi-settings/tree/v0.1.0) declares validated, reactive fields and versioned snapshots. [Sona](examples/sona/sona/settings.moi) migrates both legacy layouts. A newer revision stops backup rotation.
+- [x] [moi-crypto](https://github.com/moi-meta/moi-crypto/tree/v0.1.0) uses OS randomness and Monocypher 4.0.3 for BLAKE2b-256 and XChaCha20-Poly1305. Check the v1 envelope against libsodium and reject modified messages. Networking and package verification remain independent.
+- [x] [moi-secure-storage](https://github.com/moi-meta/moi-secure-storage/tree/v0.1.0) supports Android Keystore, Windows Credential Manager, macOS Keychain and Linux Secret Service. Keep the Android wrapping key inside Keystore. Document scope, failure, cancellation, recovery and [threat limits](docs/services.md#credentials-and-encrypted-data). A portable application-facing key handle API needs a separate use case.
+- [x] Expose status-only worker effects, clear borrowed buffers and test interrupted operations, invalid input, reopening and release isolation. No plaintext fallback. The [release probes](docs/testing.md) exercise a disposable app on Windows and Android.
+- [x] Share schema formatting, field diagnostics, signatures and usage examples in VS Code and Zed through package metadata.
 
 ### 0.83.0 · Data exchange, dates and reports
 

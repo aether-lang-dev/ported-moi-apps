@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.82.0 · Preferences and data protection
+
+- Add [moi-settings](https://github.com/moi-meta/moi-settings/tree/v0.1.0) for declared preferences, per-field reactive reads, validated migration and backup recovery. Sona reads both older preference layouts. Back up `settings.scm` before downgrading after a save.
+- Install [moi-secure-storage](https://github.com/moi-meta/moi-secure-storage/tree/v0.1.0) for small credentials or [moi-crypto](https://github.com/moi-meta/moi-crypto/tree/v0.1.0) for authenticated encryption, hashing and random bytes. Both are optional. Review [platform limits and recovery](https://github.com/moi-meta/moi/blob/v0.82.0/docs/services.md#credentials-and-encrypted-data).
+- macOS plugins can request the Security framework. VS Code, Zed and the CLI understand named rows with optional validators through the SDK language server. Run `moi deps .` to restore package help.
+- The catalog adds three independent 0.1.0 releases across all six targets. Existing pins remain unchanged.
+
 ## 0.81.0 · Shared native host
 
 - Build the four hosts from [platforms](https://github.com/moi-meta/moi/tree/v0.81.0/platforms). Shared SDL and Chez code lives in `platforms/shared/`. Android owns JNI callbacks and document access. Windows owns the Win32 clipboard and memory sampler.
