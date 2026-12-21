@@ -1,19 +1,19 @@
 # moi roadmap
 
-[SDK 0.85.0](https://github.com/moi-meta/moi/releases/tag/v0.85.0) freezes the planned 1.0 feature set. See the [API inventory](docs/api-stability.md), [package upgrade guide](docs/sdk-upgrades.md) and [release notes](CHANGELOG.md). Unchecked items are planned work.
+[SDK 1.0.0-rc.1](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.1) is available for [opt-in testing](docs/sdk-upgrades.md#try-rc1). [0.85.0](https://github.com/moi-meta/moi/releases/tag/v0.85.0) remains the default. See the [API inventory](docs/api-stability.md), [package upgrade guide](docs/sdk-upgrades.md) and [release notes](CHANGELOG.md). Unchecked items are planned work.
 
 ## Next milestones
 
 The goal for **1.0.0** is a framework that a new developer can learn, use to ship an application and upgrade with confidence. Windows and Android are the planned stable targets. [Linux](docs/linux.md) and [macOS](docs/macos.md) can graduate from preview independently after validation on native hardware.
 
-The remaining work focuses on clean installations and upgrades, physical devices, keyboard and accessibility behavior, and application recovery under real use.
+RC2 focuses on sustained use, physical devices, keyboard and accessibility behavior, distribution and recovery.
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [Release candidates](#phase-3--release-candidates) | Production validation | Exercise clean installs, upgrades and real devices with the frozen API. |
+| [1.0.0-rc.2](#100-rc2--production-validation) | Production validation | Exercise the frozen SDK on Windows and physical Android hardware, including updates from previous installs. |
 | [1.0.0](#100--stable-release) | Stable release | Meet the published acceptance criteria and begin the 1.x compatibility commitment. |
 
-Use the [application validation plan](#application-validation) throughout these milestones. Release candidates follow 0.85.0 directly. Allow extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
+Use the [application validation plan](#application-validation) throughout these milestones. Allow extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
 
 ## Original prototype
 
@@ -736,9 +736,10 @@ The [public API policy](README.md#versioning) now has a [reviewed baseline](api/
 
 ### 1.0.0-rc.1 · Feature freeze
 
-- [ ] Publish an opt-in SDK candidate. Verify the migrated packages and registry against that build. Keep stable installations on the stable channel. Enforce the frozen syntax, API and ABI contracts and accept only fixes and necessary compatibility corrections.
-- [ ] Exercise clean SDK installation on Windows, Linux and both Mac architectures. Set up Android development from a clean host and install the resulting app on a device. Check both editors and follow the onboarding and upgrade guides from start to finish.
-- [ ] Run the migration matrix against real published archives. Build representative applications from clean checkouts, verify release isolation and cold-start them without development tools. Use disposable fixtures by default and run example builds only on explicit request.
+- [x] Make [RC1](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.1) opt-in. The installer preserves an existing launcher. Select the candidate per project with [`.moi-version`](docs/sdk-upgrades.md#try-rc1). Compare all 1,527 public contract rows against [0.85.0](api/0.85.0.scm), including the grammar and plugin ABI 2. Accept only fixes and necessary compatibility corrections.
+- [x] Check the Windows installer with the source and prebuilt archives, the stable launcher, pinned CLI and language server, VS Code activation, Zed WebAssembly and both highlighters. [Clean runners](https://github.com/moi-meta/moi/actions/runs/50849081995) installed the SDK on Linux x64 and both Mac architectures. A fresh Android toolchain built a pinned counter that cold-started and preserved its count across Home and resume on the 16 KiB x86-64 emulator.
+- [x] Verify [23 published packages](docs/sdk-upgrades.md#validation) across 112 resolver combinations and check offline rollback. Launch the combined release on all four desktop targets and the emulator. Keep Gradle task history separate across concurrent releases. Check both Android ABIs, store isolation and preview packages. Android ARM64 is build-only for RC1.
+- [x] Check all 18 example sources for Windows and Android ARM64 and run 47 host tests across eight example projects. Use disposable fixtures for release checks. Keep example binaries manual and out of SDK downloads.
 
 ### 1.0.0-rc.2 · Production validation
 

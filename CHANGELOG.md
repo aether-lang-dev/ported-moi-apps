@@ -1,5 +1,13 @@
 # Release notes
 
+## 1.0.0-rc.1 · First release candidate
+
+- [Try RC1 in one project](docs/sdk-upgrades.md#try-rc1). Explicit prerelease installs preserve the existing launcher on Windows, Linux and macOS. A fresh installation uses the first SDK you select. The default download remains 0.85.0.
+- The [0.85.0 feature freeze](docs/api-stability.md) continues. RC1 retains the language, all 47 SDK libraries and plugin ABI 2. Only fixes and necessary compatibility corrections are in scope during validation.
+- Use the [23 reviewed package versions](docs/sdk-upgrades.md#package-migration-table). RC1 rejects old pins that exclude this candidate. Move those dependencies on 0.85.0 first. Keep the original SDK, project pin, dependency graph and locks together for rollback.
+- Android release and flavor builds keep Gradle task history with each output directory. Concurrent builds can no longer share the index that removes stale resources before R8 runs. Downloaded dependencies remain shared.
+- VS Code and Zed 0.48.1 include corrected download links and project pin instructions. Restart the language server after switching SDKs.
+
 ## 0.85.0 · API stabilization and ecosystem migration
 
 - Review the [47 SDK libraries](docs/api-stability.md) in VS Code and Zed 0.48.0. Hover over an import for its stability and replacement guidance. All existing compatibility libraries remain available to Scheme consumers.
