@@ -67,10 +67,18 @@
     (define work (column part 3))
     (define count-over (length (filter (lambda (v) (> v (* period 1.5))) work)))
     (define allocations (total (column part 12)))
-    (define duration (total (column part 2)))
+    ;; Re-marking a phase resets the recorder's previous time. Keep that
+    ;; local delta for the first frame, then use presentation timestamps
+    ;; so delays between scripted keystrokes count towards elapsed time.
+    (define intervals
+      (if (null? part) '()
+          (cons (at (car part) 2)
+            (map (lambda (a b) (- (at b 1) (at a 1)))
+                 (list-head part (- n 1)) (cdr part)))))
+    (define duration (total intervals))
     (ensure (or (null? sync) (= n (length probes))) "Incomplete GPU probe for ~a" key)
     (ensure (pair? events) "No response for ~a" key)
-    (ensure (and (> duration 0) (for-all positive? work)) "Invalid timing for ~a" key)
+    (ensure (and (for-all positive? intervals) (for-all positive? work)) "Invalid timing for ~a" key)
     (obj (cons "workload" (cat app "/" backend "/" key)) (cons "hz" (rounded (/ 1000000.0 period) 1))
          (cons "archive_bytes" archive-bytes) (cons "frames" n) (cons "launch_ms" launch) (cons "native_ms" (/ (at start 2) 1000.0))
          (cons "chez_ms" (/ (- (at start 1) (at start 0)) 1000.0))
@@ -92,7 +100,7 @@
          (cons "frame_ms" (/ (quantile work 50) 1000.0)) (cons "p95_ms" (/ (quantile work 95) 1000.0))
          (cons "max_ms" (/ (apply max work) 1000.0)) (cons "app_fps" (/ (* 1000000.0 n) duration))
          (cons "event_p95_ms" (/ (quantile events 95) 1000.0))
-         (cons "interval_p95_ms" (/ (quantile (column part 2) 95) 1000.0))
+         (cons "interval_p95_ms" (/ (quantile intervals 95) 1000.0))
          (cons "over_budget_pct" (/ (* 100.0 (length (filter (lambda (v) (> v period)) work))) n))
          (cons "slow_pct" (/ (* 100.0 count-over) n)) (cons "event_ms" (/ (quantile events 50) 1000.0))
          (cons "layout_us" (quantile (column part 6) 95)) (cons "semantics_us" (quantile (column part 7) 95))

@@ -61,3 +61,11 @@
 (apply bad "Invalid texture counters" args)
 (fixture 3 frames)
 (apply bad "Cannot mix missing and present" args)
+
+;; The second action arrives after a wait. Its local marker reports
+;; 1 ms to present, while the actual gap between presents is 20 ms.
+(for-each (lambda (n) (fixture n (replace frames "220000 20000 20000 0" "220000 1000 1000 1000"))) '(1 2 3))
+(apply moi args)
+(check-metrics '(("interval_p95_ms" 20) ("app_fps" 66.667) ("event_p95_ms" 9) ("p95_ms" 10)))
+(fixture 3 (replace frames "220000 20000" "190000 20000"))
+(apply bad "Invalid timing" args)
