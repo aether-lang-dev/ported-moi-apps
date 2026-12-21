@@ -11,6 +11,27 @@
 
   ;; Keep property names contextual. Only the values enter the user's
   ;; expression environment. No dictionary or property parser at run time.
+  ;; Suggest a single unambiguous edit, only among this control's keys.
+  (meta define (unsupported key allowed)
+    (define name (symbol->string key))
+    (define (near? other)
+      (let* ([s (symbol->string other)] [n (string-length name)] [m (string-length s)])
+        (define (same? i j) (string=? (substring name i n) (substring s j m)))
+        (and (<= (abs (- m n)) 1)
+             (let loop ([i 0])
+               (cond [(= i (min n m)) #t]
+                     [(char=? (string-ref name i) (string-ref s i)) (loop (+ i 1))]
+                     [(> m n) (same? i (+ i 1))]
+                     [(< m n) (same? (+ i 1) i)]
+                     [else (or (same? (+ i 1) (+ i 1))
+                               (and (< (+ i 1) n)
+                                    (char=? (string-ref name i) (string-ref s (+ i 1)))
+                                    (char=? (string-ref name (+ i 1)) (string-ref s i))
+                                    (same? (+ i 2) (+ i 2))))])))))
+    (let ([matches (filter near? allowed)])
+      (if (= (length matches) 1)
+          (format "unsupported property ~a. Did you mean ~a?" key (car matches))
+          "unsupported property")))
   (meta define (properties who form items)
     (define required (ui-required who))
     (define optional (ui-optional who))
@@ -28,7 +49,7 @@
                     [arity (ui-arities key)]
                     [conflict (ui-conflicts key)])
                (unless (or (memq key required) (memq key optional))
-                 (syntax-violation who "unsupported property" form #'name))
+                 (syntax-violation who (unsupported key (append required optional)) form #'name))
                (when (assq key seen)
                  (syntax-violation who "duplicate property" form #'name))
                (for-each (lambda (other)

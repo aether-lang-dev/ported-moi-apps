@@ -26,8 +26,14 @@
         [(_ name value) (identifier? #'name) #'(define name value)]
         [_ (syntax-violation 'def "expected a name, optional docstring and value" form)])))
   (define-syntax defn
-    (syntax-rules ()
-      [(_ name args ...) (begin (def name (fn args ...)) (function-source name))]))
+    (lambda (form)
+      (syntax-case form ()
+        [(_ name first more ...)
+         (identifier? #'name)
+         #'(begin (def name (fn first more ...)) (function-source name))]
+        [(_ name args ...)
+         (syntax-violation 'defn "expected (defn name [arguments] body ...). Use [] for no arguments." form #'name)]
+        [_ (syntax-violation 'defn "expected (defn name [arguments] body ...)" form)])))
 
   ;; Preserve the cell as the public binding for updates, batching, watches
   ;; and inspection. Only a computed expression is deferred.
@@ -145,9 +151,15 @@
     (syntax-rules ()
       [(_ expr clause ...) (match-value expr clause ...)]))
   (define-syntax defevent
-    (syntax-rules ()
-      [(_ name (state message) clause ...)
-       (define (name state message) (match-message message clause ...))]))
+    (lambda (form)
+      (syntax-case form ()
+        [(_ name (state message) clause ...)
+         (and (identifier? #'name) (identifier? #'state) (identifier? #'message))
+         #'(define (name state message) (match-message message clause ...))]
+        [(_ name args clause ...)
+         (identifier? #'name)
+         (syntax-violation 'defevent "expected two names, such as [state event]" form #'args)]
+        [_ (syntax-violation 'defevent "expected (defevent name [state event] ... (else => state))" form)])))
 
   (define (check-shape kind value n rest?)
     (let ([size (case kind
@@ -266,6 +278,8 @@
                  (if rest
                      #'[(tmp ... . extras) (bind-patterns ([pat tmp] ... [tail extras]) first more ...)]
                      #'[(tmp ...) (bind-patterns ([pat tmp] ...) first more ...)]))))]
+          [(args rest ...)
+           (syntax-violation 'fn "expected a parameter list and body. Write [x] for one argument or [] for none." form #'args)]
           [_ (syntax-violation 'fn "expected a parameter list and body" form part)]))
       (syntax-case form (case)
         [(_ text args ...) (string? (syntax->datum #'text)) #'(fn args ...)]

@@ -12,6 +12,8 @@ explicitly to select one.
 
 ## Format and lint
 
+The compiler and editors point to a malformed argument, event arm or property. For example, `(ui/text "Name" (font-szie 16))` underlines `font-szie` and suggests `font-size`. The suggestion appears only when a single supported key is one edit away. Use `(defn answer [] 42)` for a function with no arguments. A reducer takes two names, as in `(defevent update [state event] (else => state))`.
+
 Run `moi fmt MyApp` or `moi fmt file.moi` to normalize spacing and two-space indentation. The formatter puts each import set on its own line and groups exported names in rows of up to five. Short lists such as `(export initial update)` stay on one line. An export `rename` groups up to five pairs per line. Comments and blank lines keep groups separate.
 
 Outside export lists, the formatter preserves existing line breaks. It also preserves comments, grouped delimiters, strings and quoted data. Directory mode visits `.moi` files, skipping links, hidden directories, assets and build outputs. Check formatting without writing in CI with `moi fmt MyApp --check`.

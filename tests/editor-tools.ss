@@ -56,6 +56,10 @@
 (expect (null? (issues "(import) (def x 'define) (defn sum [x] (+ x 1))")))
 (expect (= 10 (issue-from (car (issues "(import) (define bad 1)")))))
 (expect (issue-message (car (issues "(import (prefix (moi ui) ui/)) (ui/text 3 (bad 4))"))) => "unsupported property")
+(let* ([prefix "(import moi/ui) (ui/text 3 ("] [i (car (issues (string-append prefix "font-sze 14))")))])
+  (expect (issue-message i) => "unsupported property font-sze. Did you mean font-size?")
+  (expect (issue-from i) => (string-length prefix))
+  (expect (issue-to i) => (+ (string-length prefix) 8)))
 (expect (pair? (issues "(import (prefix (shop) shop:))")))
 (expect (application-imports "test" '(moi moi/ui moi/canvas:draw moi-forms:forms
                                                (open app/model) (only app/tools clamp))) => '((prefix (moi) moi/) (prefix (moi ui) ui/) (prefix (moi canvas) draw/)

@@ -14,6 +14,8 @@
            (and (eq? (syntax->datum #'on) 'on) (identifier? #'tag))
            (let* ([name (syntax->datum #'tag)] [group (assq name groups)]
                   [entry #'[(list item ...) body more ...]])
+             (unless (memq (syntax->datum #'body) '(when =>))
+               (syntax-violation 'defevent "expected => before the result. Try (on (tag) => state) or (on (tag) when test => state)." form #'body))
              (if group (set-cdr! group (cons entry (cdr group)))
                  (set! groups (cons (list name entry) groups))))]
           [_ (syntax-violation 'defevent "expected (on (tag pattern ...) => body ...) or (on (tag pattern ...) when test => body ...)" form clause)]))
