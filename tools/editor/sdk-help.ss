@@ -75,6 +75,8 @@
    (high-contrast "Use the built-in high contrast palette." "A theme value." "(view/themed @ page)")
    (derive "Override existing tokens with lists of group, key and value. Later changes take precedence."
     "A theme that leaves the base unchanged." "(@ %day '(color accent #x08735b) '(space md 14))")
+   (scale-text "Scale the base theme's type sizes by a positive finite factor such as system/text-scale. Use the original theme on each change. Minimum control and field heights grow with text. Explicit pixel sizes stay fixed."
+    "A theme with scaled type sizes (1–1024). A factor of 1 returns the original theme." "(@ %day (system/text-scale))")
    (color "Look up a palette key such as `:background`, `:text` or `:accent`." "An RGB integer." "(@ %night :accent)")
    (type-size "Resolve `:caption`, `:body`, `:control`, `:title` or `:display`." "A font size." "(@ %day :title)")
    (font "Look up the theme's font family." "An asset path or `#f` for the default font." "(@ %day)")

@@ -49,7 +49,7 @@ You can also call these queries once at startup. Watching is off by default. Whe
 | `reduced-motion?` | Whether to limit motion. The view runtime already checks the OS setting. |
 | `high-contrast?` | Whether to emphasize outlines and text contrast. |
 | `reduced-transparency?` | Whether to avoid translucent layers. Built-in glass surfaces also become opaque for increased contrast. |
-| `text-scale` | A positive multiplier, default 1.0. Apply it to type sizes independently of [window density](windows.md). |
+| `text-scale` | A positive multiplier, default 1.0. Apply it to type sizes independently of [window density](windows.md) using `(theme/scale-text theme/day (system/text-scale))`. |
 | `locales` | Preferred language tags in OS order with region when available, for example `("fa-IR" "en-US")`. SDL may omit script or region. An empty list means no preferences were reported. |
 | `locale` | The first tag, or `"und"` for an undetermined language. |
 

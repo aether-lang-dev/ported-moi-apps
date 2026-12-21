@@ -1,5 +1,5 @@
 (library (moi theme)
-  (export theme? night day high-contrast derive color type-size font space radius motion
+  (export theme? night day high-contrast derive scale-text color type-size font space radius motion
           contrast-ratio contrast-issues glass-opacity)
   (import (chezscheme) (prefix (moi motion) m:))
 
@@ -54,6 +54,21 @@
   (define (derive base . changes)
     (unless (theme? base) (error 'derive "expected a base theme" base))
     (fold-left override base changes))
+
+  ;; Apply the user's type preference independently of display density.
+  ;; Retain padding and never shrink a control's minimum touch target.
+  (define (scale-text base factor)
+    (unless (and (theme? base) (dimension? factor) (> factor 0))
+      (error 'scale-text "expected a theme and a positive finite multiplier" base factor))
+    (if (= factor 1) base
+        (let* ([sizes (map (lambda (k)
+                             (list 'type k (min 1024 (max 1 (* factor (type-size base k))))))
+                           '(caption body control title display))]
+               [scaled (apply derive base sizes)]
+               [growth (max 0 (- (type-size scaled 'control) (type-size base 'control)))])
+          (derive scaled
+            (list 'space 'control (+ (space base 'control) (* 1.55 growth)))
+            (list 'space 'field (+ (space base 'field) (* 1.55 growth)))))))
 
   (define night
     (make-theme

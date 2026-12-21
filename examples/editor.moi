@@ -1,10 +1,11 @@
 (import
   moi/state
+  moi/system
   moi/view
   moi/theme)
 
 ;; A local draft. No messages or credentials leave this example.
-(def initial '#("سلام دنیا 👋\nمرحبا بالعالم 🌍" "" "" ""))
+(def initial '#("قیمت (USB 3.0) ۱۲۳٫۴۵ ریال\nID 42: السَّلام، ١٢! 👩🏽‍💻" "" "" ""))
 (defevent update [model event]
   (on (change index value)
     => (let ([next (vector-copy model)])
@@ -22,7 +23,7 @@
   (def error-message
     (and (not (string=? email "")) (not (memv #\@ (string->list email)))
       "Include @ in the email address"))
-  (view/themed theme/day
+  (view/themed (theme/scale-text theme/day (system/text-scale))
     (view/inset 'page 14
       (view/scroll-view 'scroll 'vertical
         (view/column 'form 8 'center

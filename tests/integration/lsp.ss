@@ -260,6 +260,8 @@
 (for-each (lambda (w) (hover w (cat "(" w " import-set") "Effect" "Example")) '("import" "prefix" "only"))
 (change "(import moi/system)\n(system/supports? 'haptics)")
 (hover "system/supports?" "hardware" "Returns" "Example")
+(change "(import moi/theme)\n(theme/scale-text theme/day 1.5)")
+(hover "theme/scale-text" "base" "factor" "system/text-scale" "Returns" "Example")
 (change "(import moi/system)\n(system/watch! #t)\n(system/open-url! url)")
 (hover "system/watch!" "system-changed" "Example")
 (hover "system/open-url!" "HTTPS" "Example")
