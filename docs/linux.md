@@ -1,6 +1,6 @@
-# Linux desktop preview
+# Linux x64 desktop
 
-The CLI target is `linux`. Package manifests use `linux-x64`. Use [Relay](../examples/relay/) for a small example with a Scheme dependency or [Daybreak](../examples/daybreak/) to exercise a native sound plugin. For development tools and portable archives, see [live development](development.md) and [distribution](distribution.md#linux-x64-preview).
+The CLI target is `linux`. Package manifests use `linux-x64`. Use [Relay](../examples/relay/) for a small example with a Scheme dependency or [Daybreak](../examples/daybreak/) to exercise a native sound plugin. For development tools and portable archives, see [live development](development.md) and [distribution](distribution.md#linux-x64).
 
 Build native Linux x64 applications from a checkout on Ubuntu 24.04 or inside WSL 2 with WSLg. Run the commands in Linux. Use a Linux filesystem for the checkout and SDK so symlinks, file modes and case-sensitive paths work. A Windows SDK directory cannot double as the Linux toolchain.
 
@@ -33,7 +33,7 @@ tar -xzf build/release/org.moi.examples.tasks/Tasks-0.1.0-linux-x64.tar.gz -C bu
 
 Keep the executable, boot files, notices and optional `content/` together. The executable contains SDL3 and the Chez kernel. It uses system libraries including glibc, Pango, Cairo, Fontconfig, the ATK bridge, zlib and LZ4. Use `ldd` to check dependencies on the destination. Build on the oldest system you intend to support. No moi installation is required to run the extracted app.
 
-The preview targets X11 and Wayland. Pango shapes text and maps caret positions, and AT-SPI exposes controls through the session bus. Test hardware acceleration, screen readers and input methods on a real Linux desktop before distribution. WSLg and virtual displays do not reproduce every desktop environment.
+Linux x64 is a stable target in moi 1.0. Ubuntu 24.04 is the reference environment for X11 and Wayland. Pango shapes text and maps caret positions, and AT-SPI exposes controls through the session bus. Test hardware acceleration, screen readers and input methods on a real Linux desktop before distribution. WSLg and virtual displays do not reproduce every desktop environment.
 
 Use packages that explicitly support `linux-x64` when a pin has target restrictions. Native plugins can ship shared libraries in `lib/` next to the executable. Existing Windows and Android package constraints still apply. The Tasks example and generated starter need no packages.
 
@@ -79,8 +79,8 @@ Check for `D3D12` and the adapter name. This selects Mesa's OpenGL path. Check S
 
 ## Integration tests
 
-Install `xvfb xauth xdotool at-spi2-core libatspi2.0-dev dbus-x11 fonts-noto-color-emoji` alongside the build dependencies. Run `SDL_VIDEO_DRIVER=x11 dbus-run-session -- xvfb-run -a ./moi test --suite linux` from the checkout. The test extracts Counter, Tasks and Characters releases, runs them outside the build tree and drives controls through X11 and an independent AT-SPI client. It checks text editing, Unicode grapheme counts and preservation of the counter model across a live edit. A separate test app loads two fonts from Daybreak and checks that their measurements differ and remain stable after drawing.
+Install `xvfb xauth xdotool at-spi2-core libatspi2.0-dev dbus-x11 fonts-noto-color-emoji` alongside the build dependencies. Run `SDL_VIDEO_DRIVER=x11 dbus-run-session -- xvfb-run -a ./moi test --suite linux` from the checkout. The default suite extracts a Counter release, runs it outside the build tree and drives controls through X11 and an independent AT-SPI client. It checks that a live edit preserves the count. Pass `--with-examples` explicitly to add Tasks and Characters for text editing and Unicode grapheme checks. A separate test app loads two fonts from Daybreak and checks that their measurements differ and remain stable after drawing.
 
 Set `MOI_LINUX_OPENGL=1` and `MOI_LINUX_VULKAN=1` to check OpenGL and SDL_GPU with Vulkan. The Ubuntu runner uses Mesa software drivers. The tests check both the requested renderer and the presence of a device name.
 
-Install `weston` and set `MOI_LINUX_WAYLAND=1` to render the first Tasks frame under a headless Wayland compositor with X11 disabled. The input and accessibility checks still use X11.
+Install `weston` and set `MOI_LINUX_WAYLAND=1` to render the first Counter frame (Tasks with `--with-examples`) under a headless Wayland compositor with X11 disabled. The input and accessibility checks still use X11.

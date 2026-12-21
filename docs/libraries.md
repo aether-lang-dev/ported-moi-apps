@@ -194,7 +194,7 @@ Windows targets can specify `"exports": {"example.dll": ["example_init"]}` to li
 
 ## Android purchases and banners
 
-The [live catalog](https://moi-meta.github.io/moi-registry/) offers five optional Android packages for arm64-v8a and x86_64. Each sample has a complete `moi.json` and `main.moi`. Use the matching store flavor from that sample. The commands below use the versions with packaged editor help and support SDK 0.85.0 and both 1.0.0 candidates.
+The [live catalog](https://moi-meta.github.io/moi-registry/) offers five optional Android packages for arm64-v8a and x86_64. Each sample has a complete `moi.json` and `main.moi`. Use the matching store flavor from that sample. The commands below use the versions with packaged editor help and support SDK 0.85.0, both candidates and stable 1.0.0.
 
 | Package and sample | Install in the sample | Import | Purpose |
 | --- | --- | --- | --- |
@@ -258,7 +258,7 @@ For Scheme libraries, use `(prefix (moi-playback) playback/)` and `(prefix (moi-
 
 Existing `moi/playback` and `(moi playback)` imports still work. When no explicit pin exists, the CLI stages `moi-playback` and `moi-metadata` from the bundled snapshot. The CLI selects the newest compatible stable release for the target in that snapshot. Linux and macOS also require a playback provider. For the six-target configuration, see [Sona’s project manifest](../examples/sona/moi.json). The first build needs network access or the corresponding SHA-256 verified ZIPs in the SDK cache. No registry lookup or project edit is required. Add explicit dependencies when migrating so the lock data travels with your app.
 
-Use `moi add moi-mpv@4.0.0` for the [moi-mpv package](https://github.com/moi-meta/moi-mpv) with moi 0.85.0 or 1.0.0-rc.1. Keep 3.2.2 on SDKs 0.71–0.84 and moi-mpv 3.2.0 on SDKs 0.54–0.70. Use moi-mpv 3.0.0 on SDKs 0.46–0.53. It depends on moi-playback and works without moi-metadata. Restart the development host after changing native packages.
+Use `moi add moi-mpv@4.0.0` for the [moi-mpv package](https://github.com/moi-meta/moi-mpv) with moi 0.85.0 or 1.0.0. Keep 3.2.2 on SDKs 0.71–0.84 and moi-mpv 3.2.0 on SDKs 0.54–0.70. Use moi-mpv 3.0.0 on SDKs 0.46–0.53. It depends on moi-playback and works without moi-metadata. Restart the development host after changing native packages.
 
 Starting with moi 0.61.0, the registry lists only the current package names. Before upgrading, use your previous SDK to remove old direct pins for `mpv`, `swatches`, `spectrum` and `moi-test`. If you already upgraded, remove those entries and their unused indirect pins from `moi.json` together. Review flavor-specific dependencies too. The CLI no longer resolves `sdk:` sources.
 

@@ -6,7 +6,7 @@ The SDK includes these guides. Run `moi docs` for a topic list or `moi docs inde
 
 To find an API without an editor, try `moi api search --filter ui/button`. [Export an offline reference or compare signatures across SDKs](projects.md#search-and-compare-apis).
 
-See the [library stability policy](api-stability.md) and [checked API manifest](../api/0.85.0.scm) for the frozen feature set. [Try 1.0.0-rc.2](sdk-upgrades.md#try-rc2) alongside 0.85.0 or review the [package migration table](sdk-upgrades.md#package-migration-table).
+See the [library stability policy](api-stability.md) and [checked API manifest](../api/0.85.0.scm) for the frozen feature set. [Upgrade to 1.0.0](sdk-upgrades.md#upgrade-a-project) or review the [package migration table](sdk-upgrades.md#package-migration-table).
 
 ## From a counter to an application
 
@@ -37,6 +37,6 @@ Examples use the installed `moi` command unless they refer to files in the SDK c
 ## Understand the SDK
 
 - [Architecture](architecture.md) connects the compiler, event loop, native host and package system. [Toolchain](toolchain.md) covers launchers and host dependencies.
-- [Platform hosts](../platforms/) describes the Android and desktop adapters. See the [Linux](linux.md) and [macOS](macos.md) setup guides for host-specific requirements and preview limits.
+- [Platform hosts](../platforms/) describes the Android and desktop adapters. See the [Linux](linux.md) and [macOS](macos.md) setup guides for Linux x64 requirements and macOS preview limits.
 - [Testing](testing.md) lists the available suites, emulator checks and distribution procedures. [Contributor guidance](../AGENTS.md) maps changes to source files and checks.
 - [Performance](performance.md), [build times](build-speed.md) and [historical Android stability runs](stability.md) record measured configurations. Compare like builds and devices when reproducing a result.

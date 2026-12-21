@@ -1,18 +1,10 @@
 # moi roadmap
 
-[SDK 1.0.0-rc.2](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.2) is available for [opt-in testing](docs/sdk-upgrades.md#try-rc2). [0.85.0](https://github.com/moi-meta/moi/releases/tag/v0.85.0) remains the default. See the [API inventory](docs/api-stability.md), [package upgrade guide](docs/sdk-upgrades.md) and [release notes](CHANGELOG.md). Unchecked items are planned work.
+[SDK 1.0.0](https://github.com/moi-meta/moi/releases/tag/v1.0.0) starts the 1.x compatibility commitment. See the [API inventory](docs/api-stability.md), [upgrade instructions](docs/sdk-upgrades.md), [validation evidence](docs/testing.md#stable-release-coverage) and [release notes](CHANGELOG.md). Unchecked items are planned work.
 
-## Next milestones
+## After 1.0
 
-The goal for **1.0.0** is a framework that a new developer can learn, use to ship an application and upgrade with confidence. Windows and Android are the planned stable targets. [Linux](docs/linux.md) and [macOS](docs/macos.md) can graduate from preview independently after validation on native hardware.
-
-Review [RC2 evidence and limitations](#100-rc2--production-validation) before promoting the candidate. Keep the 0.85.0 API and plugin ABI 2 frozen.
-
-| Version | Focus | Evidence of completion |
-| --- | --- | --- |
-| [1.0.0](#100--stable-release) | Stable release | Meet the published acceptance criteria and begin the 1.x compatibility commitment. |
-
-Use the [application validation plan](#application-validation) throughout these milestones. Allow extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
+Maintain Windows x64, Android and [Linux x64](docs/linux.md) as stable targets. Keep [macOS](docs/macos.md) in preview until distribution and native desktop validation are complete. Preserve the reviewed 1.0 application language, public interfaces and plugin ABI 2. Use [application validation](#application-validation) to prioritize fixes and compatible additions. See also [deferred work](#work-deferred-beyond-10).
 
 ## Original prototype
 
@@ -749,14 +741,14 @@ The [public API policy](README.md#versioning) now has a [reviewed baseline](api/
 
 ### 1.0.0 · Stable release
 
-Ship when the following conditions hold. Adopt the [1.x versioning rules](README.md#versioning) and use the accepted API manifest as the baseline for future releases.
+The [1.x versioning rules](README.md#versioning) apply. The 1.0 release uses the [0.85.0 contract](api/0.85.0.scm) unchanged. See [production validation](docs/testing.md#stable-release-coverage) for the scope of the sign-off.
 
-- [ ] **Public contract.** The application language, public APIs and native contracts are documented, reviewed and protected by compatibility tests. No fundamental syntax redesign is pending.
-- [ ] **Ecosystem.** Every active package has a compatible release verified on its advertised targets. Existing applications have a documented, tested migration path. Previous SDKs can still restore their original pins.
-- [ ] **Platforms.** Windows and Android pass the production workflows, including physical ARM64 testing. Linux and macOS have current preview evidence and explicit limitations or have independently met their promotion criteria.
-- [ ] **Usability.** Primary workflows pass keyboard and screen reader checks. The onboarding guide, API reference, examples, migration instructions and both editor integrations agree with the release.
-- [ ] **Reliability and performance.** No release-blocking correctness or stability defects remain. Reference hardware has documented release budgets and automated regression checks.
-- [ ] **Distribution.** Clean builds produce independently runnable applications. Verify signing where applicable, the signed SDK tag, checksums, archive contents, notices and published downloads using the [release checklist](docs/testing.md#release-packages).
+- [x] **Public contract.** Retain 1,527 checked contract rows, the application grammar and native plugin ABI 2. Protect the 40 stable libraries, document the three experimental libraries and retain four compatibility imports.
+- [x] **Ecosystem.** Check all 23 active package releases across 112 resolution combinations, combined runtime fixtures, offline restoration and rollback. Preserve earlier pins.
+- [x] **Platforms.** Support Windows x64, Android ARM64 and x86-64, and Linux x64 with Ubuntu 24.04 as the reference desktop. Keep macOS on Intel and Apple silicon in preview. Document hardware limitations by target.
+- [x] **Usability.** Check Windows keyboard navigation, accessibility actions, physical TalkBack speech and mixed-script editing. Align the upgrade guide, examples and both editors. Track the remaining manual cases below.
+- [x] **Reliability and performance.** Check signed updates, 432 persisted records, 24 Android resumes, 180 Windows window lifetimes and release scaling against the [regression budgets](docs/performance.md).
+- [ ] **Distribution.** Verify clean installations, signed tag, archives, notices, checksums and published downloads using the [release checklist](docs/testing.md#release-packages).
 
 ## Application validation
 
@@ -765,7 +757,7 @@ Use real applications to find gaps before freezing an API. Keep application-spec
 - [x] Measure Daybreak startup with both renderers, Folio scroll and search, and Sona panel and list interactions on an unlocked Windows desktop and a physical Galaxy A34. Record Windows live updates, Android artwork and active video workloads, and [SurfaceFlinger latch rates](docs/performance.md#0790-reference-runs).
 - [ ] Reduce long frames during Sona Library opening and list motion. Check per-buffer presentation deadlines against 8.33 ms at 120 Hz and measure unplugged idle energy separately. Promote repeatable limits to CI only after matching hardware, renderer, profile and cache state.
 - [ ] Recheck the [build goals](#0790--performance-and-build-speed) after reducing link and Gradle work. Investigate Windows live update latency and rendering oversized list artwork on Android.
-- [ ] Listen to Narrator and TalkBack on physical devices during the [assistive technology workflow](docs/testing.md#assistive-technology). Check announcement order, pronunciation, duplicate status updates and password privacy. The 0.77.0 sessions verified visual focus and actions only.
+- [ ] Finish the [assistive technology workflow](docs/testing.md#assistive-technology) with Narrator and Orca. Check pronunciation and duplicate status updates across readers. A listener verified TalkBack form labels, validation and PIN privacy on the A34.
 
 | Application | Workflows to preserve and test |
 | --- | --- |
@@ -790,7 +782,7 @@ An offline-first business application would exercise connected records, dense da
 - [ ] Expand visual and interaction regressions across themes, scaling, screen sizes, renderers, keyboard navigation, screen readers, input methods and mixed scripts. Test platform fallbacks and the absence of unused modules. Keep release workloads separate from development diagnostics.
 - [x] Run [the standalone release check](tests/integration/live.ss) on Windows x64 and Android x86_64. Pick a control, edit behavior, rewind an event, tune a transition and save selected changes. A temporary helper yields 909 in development. A cold release from a clean Git checkout yields the saved −95 on both targets.
 - [ ] Inspect releases for the correct runtime, boot images, assets, native libraries and notices. Exclude the development compiler, REPL, inspector, session data and recorded history. Keep example compilation and publication manual and explicitly requested.
-- [ ] Validate Linux and macOS on native desktops before promoting each preview. Record hardware acceleration, performance, scaling, input methods, screen reader behavior, packaging and installation on each supported architecture. Document any remaining gaps in the [capability matrix](docs/capabilities.md).
+- [ ] Expand native Linux coverage across GPUs, display scaling, input methods and Orca. Before promoting macOS, validate both architectures on real desktops, including VoiceOver, performance, installation, signing and distribution. Document any remaining gaps in the [capability matrix](docs/capabilities.md).
 
 ## Work deferred beyond 1.0
 

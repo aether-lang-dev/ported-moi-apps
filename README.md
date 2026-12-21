@@ -8,7 +8,7 @@
 
 [Install](#installation) · [First project](#create-a-project) · [Documentation](docs/README.md) · [Packages](https://moi-meta.github.io/moi-registry/) · [Stable downloads](https://github.com/moi-meta/moi/releases/latest) · [Release notes](CHANGELOG.md)
 
-**[Try moi 1.0.0-rc.2](docs/sdk-upgrades.md#try-rc2)** in one project. The default installer stays on 0.85.0. RC2 uses the [frozen API and plugin ABI](docs/api-stability.md).
+**[moi 1.0.0](docs/sdk-upgrades.md)** supports Windows x64, Linux x64 and Android. macOS remains in preview on Apple silicon and Intel. See the [1.x compatibility policy](docs/api-stability.md).
 
 <p align="center">
   <img src="docs/daybreak.png" width="240" alt="Daybreak task list at sunrise with a hot air balloon above the mountains">
@@ -44,7 +44,7 @@ Review the [Windows](install.ps1) or [Unix](install.sh) installer before running
 | Build host | Desktop target | What to have ready |
 | --- | --- | --- |
 | Windows x64 | `windows` | Visual Studio 2022 with **Desktop development with C++** and the Windows SDK for native builds. Fresh installs can use the prebuilt Chez toolchain. |
-| Linux x64 | [`linux` preview](docs/linux.md) | A C compiler, Make, curl, tar, unzip, zlib development files and libcrypto.so.3. See the [desktop dependencies](docs/linux.md) before building. |
+| Linux x64 | [`linux`](docs/linux.md) | A C compiler, Make, curl, tar, unzip, zlib development files and libcrypto.so.3. See the [desktop dependencies](docs/linux.md) before building. |
 | Intel or Apple silicon Mac | [`macos` preview](docs/macos.md) | Xcode command line tools, CMake and Ninja. Some Android tools may require Rosetta on Apple silicon. |
 
 All three hosts can build Android ARM64 and x86-64 apps. Desktop builds use the host OS and architecture. Check the [capability matrix](docs/capabilities.md) and each package’s targets before choosing a service.
@@ -247,11 +247,11 @@ Third-party code, fonts and other assets retain their own licenses. See the [pac
 
 ## Versioning
 
-moi follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), starting with `0.1.0`. Git tags use a `v` prefix, as in `v0.85.0`.
+moi follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), starting with `0.1.0`. Git tags use a `v` prefix, as in `v1.0.0`.
 
 - **Before 1.0.0**, compatible fixes increment the patch number. Features, deprecations and breaking changes increment the minor number and reset the patch to zero. The [release notes](CHANGELOG.md) identify breaking changes.
 - **From 1.0.0**, incompatible changes require a major release, compatible features and deprecations require a minor release, and compatible fixes require a patch release.
 
-The [API stability guide](docs/api-stability.md) classifies all 47 SDK libraries. Follow the [0.85 upgrade guide](docs/sdk-upgrades.md) to move a project and its packages together.
+The [API stability guide](docs/api-stability.md) classifies all 47 SDK libraries. Follow the [1.0 upgrade guide](docs/sdk-upgrades.md) to move a project and its packages together.
 
 The public API covers the documented CLI commands, project settings, [runtime behavior](docs/runtime.md) and [Scheme procedures and macros](docs/runtime.md#public-libraries). Libraries under `(moi private …)` are internal. See the [roadmap](PLAN.md) for milestone status.

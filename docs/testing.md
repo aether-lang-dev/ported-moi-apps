@@ -226,6 +226,19 @@ With the earlier sequential measurement, a single A34 process reported 0.4933 ms
 
 The benchmark measures CPU work before rendering. The first outlier remains unexplained. No runtime speedup is implied.
 
+## Stable release coverage
+
+The 1.0.0 review used SDK release fixtures. The 1,527 public contract rows still match the [reviewed baseline](api-stability.md). The [package tests](sdk-upgrades.md#validation) check 112 resolver combinations. Runtime checks combine the 16 packages shared by all targets in one application.
+
+| Environment | Evidence and limits |
+| --- | --- |
+| Windows 11 x64 | An RC2 archive wrote 432 multilingual records. Each of 20 processes using the 1.0.0 replacement restored them. Median process time was 202.5 ms for three software frames and exit. The 180-cycle resource test, foreground keyboard sequence, UI Automation, selection, validation and modal focus return passed. Narrator started, but speech capture was inconclusive. |
+| Galaxy A34, Android 16, ARM64 over USB | An in-place signed update from the RC2 fixture retained the 432 records. All 24 idle resumes passed the pixel check. A cold restart restored the data. Three accessibility passes and five scaling runs passed. A listener confirmed that TalkBack spoke the controls and validation error without reading the test PIN. The writing probe passed grapheme, wrapping and IME geometry assertions. Editing, saving and reopening a mixed Persian and English note in the form worked across a language change. |
+| Linux x64 | The [Ubuntu 24.04 suite](../.github/workflows/linux-desktop.yml) checks X11 with Xvfb, headless Wayland, software Mesa OpenGL and Vulkan, packaged fonts, AT-SPI actions and extracted releases. With RC2, WSLg also ran X11 and Wayland using Mesa D3D12 on a Quadro P3200 for OpenGL. Vulkan used llvmpipe. No claim of native GPU throughput or universal desktop compatibility follows from these runs. |
+| macOS 15 preview | The [Intel and Apple silicon jobs](../.github/workflows/macos-desktop.yml) check packaging, ad-hoc signing, Metal, input and accessibility actions. Local signing does not cover Developer ID distribution or notarization. |
+
+The manual checks still open are spoken Narrator and Orca output, duplicate announcements, pronunciation and physical Chinese, Japanese and Korean IME candidate placement. Native Linux graphics drivers and fractional display scaling also need broader coverage. The writing form reopens an in-memory value. The separate production fixture checks persistent data across processes. These checks do not replace testing an application's own signed update or store integration.
+
 ## Assistive technology
 
 The [accessibility fixture](../tests/accessibility.moi) combines a scrollable form, a 10,000-row list and a dialog. Both suites build temporary projects in release mode. They do not use an example app.
@@ -239,7 +252,7 @@ On Windows, keep the temporary Access window in front while the keyboard-only pa
 
 For a manual pass, copy the fixture over `main.moi` in a disposable project. Run it with Narrator on Windows and TalkBack on Android. Submit an empty address, find the error, enter a valid address, change Alerts and Level and select a distant row. Save, check that only the dialog is reachable, then close it and verify focus returns to Save. Repeat on Windows with the reader off using Tab, Shift+Tab, Enter, arrows, Home, Page Down and End. Check visible focus, large text, high contrast and reduced motion. On Android repeat with the keyboard open.
 
-Record speech and focus observations separately. A focus outline or a passing API assertion cannot establish what a reader says. Listen for group names, the error, a single status announcement and the absence of password contents. The 0.77.0 checks observed reader focus and interaction on Windows and an Android emulator. Spoken wording and physical Android hardware remain manual checks.
+Record speech and focus observations separately. A focus outline or a passing API assertion cannot establish what a reader says. Listen for group names, the error, a single status announcement and the absence of password contents. See [stable release coverage](#stable-release-coverage) for the physical TalkBack check and remaining speech tests.
 
 ## Mixed-script editing
 
@@ -404,9 +417,9 @@ Only run this section on an explicit request for example builds. The Stability, 
 Use a clean checkout at the release commit. Keep credentials and the distribution directory outside tracked files. Use the same Android demo keystore across releases. On Windows set `ANDROID_USER_HOME` to the directory containing the established demo `debug.keystore`. The builds use the release profile with a test certificate. Check the certificate against the last release before uploading.
 
 ```powershell
-.\moi.cmd tools package-examples --target windows --output dist/v1.0.0-rc.2
-.\moi.cmd tools package-examples --target arm64-v8a --output dist/v1.0.0-rc.2
-.\moi.cmd tools package-examples --target x86_64 --output dist/v1.0.0-rc.2
+.\moi.cmd tools package-examples --target windows --output dist/v1.0.0
+.\moi.cmd tools package-examples --target arm64-v8a --output dist/v1.0.0
+.\moi.cmd tools package-examples --target x86_64 --output dist/v1.0.0
 ```
 
 Dispatch **Linux desktop** and **macOS desktop** at the same commit with the `examples` input enabled. Download the three artifacts whose names end in `-examples` after confirming the run commit and result. Put their contents directly into the same distribution directory. To reproduce locally use `./moi tools package-examples --target linux` under a desktop session, or `./moi tools package-examples --target macos` on each Mac architecture. The default destination is `build/distribution`.
@@ -418,9 +431,9 @@ The tool builds each top-level `.moi` file and each project containing `moi.json
 For a regular SDK release, run the following from the tested commit. For an explicitly requested release with apps, stage all six collections, standalone demos and both legacy demo upgrades alongside the SDK files and add `--with-examples` to `release-guide`.
 
 ```powershell
-.\moi.cmd tools release-guide --source dist/v1.0.0-rc.2 --output build/release-notes.md
-gpg --armor --detach-sign dist/v1.0.0-rc.2/SHA256SUMS.txt
-gpg --verify dist/v1.0.0-rc.2/SHA256SUMS.txt.asc dist/v1.0.0-rc.2/SHA256SUMS.txt
+.\moi.cmd tools release-guide --source dist/v1.0.0 --output build/release-notes.md
+gpg --armor --detach-sign dist/v1.0.0/SHA256SUMS.txt
+gpg --verify dist/v1.0.0/SHA256SUMS.txt.asc dist/v1.0.0/SHA256SUMS.txt
 ```
 
 The command checks the exact file list and versioned notes. With `--with-examples`, it also verifies the [app download table](../tools/cli/release-guide.md), all six inventories and archived READMEs before writing `SHA256SUMS.txt` and the guide. Keep the notes outside the upload directory. Use the generated Markdown as the draft body, compare every uploaded file and SHA-256 digest with the local directory, then publish. Never reuse a released version.
@@ -434,14 +447,14 @@ The packaging script stages the mascot as a project and runs the same `--release
 .\moi.cmd tools verify-demo --source build/distribution
 ```
 
-For the older signing key, use `moi tools verify-apks --source dist/v1.0.0-rc.2 --legacy` with the two downloaded legacy APKs. Packaging and APK verification require no Python.
+For the older signing key, use `moi tools verify-apks --source dist/v1.0.0 --legacy` with the two downloaded legacy APKs. Packaging and APK verification require no Python.
 
 Stage the Windows ZIP and both APKs from `build/distribution/`. Other Windows builds can overwrite the convenience copy in `build/`. Pass `--source build/distribution` to `moi test --suite android` or `moi test --suite stability` to run the exact distribution builds. Android may reject a downgrade or an upgrade signed with another key. Use a fresh test AVD for incompatible installations.
 
-To verify a downloaded release, place `moi-windows-x64.zip`, `moi-arm64-v8a.apk` and `moi-x86_64.apk` together in a directory such as `dist/v1.0.0-rc.2`. Run this from the matching checkout after preparing the two Android targets.
+To verify a downloaded release, place `moi-windows-x64.zip`, `moi-arm64-v8a.apk` and `moi-x86_64.apk` together in a directory such as `dist/v1.0.0`. Run this from the matching checkout after preparing the two Android targets.
 
 ```powershell
-moi tools verify-demo --source dist/v1.0.0-rc.2
+moi tools verify-demo --source dist/v1.0.0
 ```
 
 This check compares the packaged boot images with fresh development builds. It decompresses the records without executing the downloaded Scheme code. On Windows, every probe must also match a development build converted to Chez's native VFASL format. The check verifies that the mascot excludes the reload service, REPL compiler, picker, preview controls, frame tracing, native test fixtures, optional SQLite and media backends, and Android camera permission. Use the [release notes](../CHANGELOG.md) to choose between the two Android signing keys for demo upgrades. The demo keys are for testing. Use your own signing configuration for store distribution.
@@ -454,6 +467,6 @@ Run `moi test --suite package-cli`, `moi tools test-cli` and `moi test --suite p
 
 For the real [Palette project](../examples/palette), run `moi test --suite access --app palette --background` on Windows. Run `moi test --suite palette --target arm64-v8a --serial emulator-5580` on a dedicated moi emulator, adjusting the serial and ABI as needed. This test publishes the packages into a scratch project, installs and runs that app, selects a color and copies a hex value to the emulator clipboard. It removes its own app afterward.
 
-Run `moi test --suite upgrade` for an isolated [SDK upgrade and rollback](sdk-upgrades.md#rehearsal). It checks both Android ABI pins without compiling an app. The [Windows installation suite](../tests/integration/install.ss) accepts `--source PATH` to test the prebuilt toolchain ZIP with a clean user profile.
+Run `moi test --suite upgrade` for an isolated [SDK upgrade and rollback](sdk-upgrades.md#validation). It checks both Android ABI pins without compiling an app. The [Windows installation suite](../tests/integration/install.ss) accepts `--source PATH` to test the prebuilt toolchain ZIP with a clean user profile.
 
 Run `moi test --suite registry --target windows --build` and repeat with `arm64-v8a` and `x86_64`. The suite installs all SDK catalog releases and creates a second local index with upgrades, invalid entries and deliberate conflicts. It builds a fresh app with registry access disabled before and after updates and removal. Omit `--build` for a compile-only pass.

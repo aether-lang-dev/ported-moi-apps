@@ -1,12 +1,12 @@
 # Examples
 
-These sources work with 0.85.0 and [1.0.0-rc.2](../docs/sdk-upgrades.md#try-rc2). Use the launcher from the SDK checkout you want to test. No example requires switching the system default to RC2. Six projects pin external packages. Run `moi deps examples/sona --target windows` for Sona or substitute another project and target. See the [package migration table](../docs/sdk-upgrades.md) before copying pins to an older checkout.
+These sources work with 0.85.0 and [1.0.0](../docs/sdk-upgrades.md#upgrade-a-project). Use the launcher from the SDK checkout you want to test. Six projects pin external packages. Run `moi deps examples/sona --target windows` for Sona or substitute another project and target. See the [package migration table](../docs/sdk-upgrades.md) before copying pins to an older checkout.
 
 For an editable practice project, run `moi new Travel --template checklist --pin`, then `moi test Travel`. Compare its keyboard test with [Tasks](tasks/), which builds the same control with two UI APIs. Look up `moi api search --filter ui/checkbox` to see which properties the control accepts. To include package APIs, restore a project’s dependencies and run `moi api search --project examples/daybreak --filter moi-forms/validate-fields` from the SDK checkout.
 
 The [Native tiles integration example](../tests/fixtures/distributions/README.md) builds a shared app with two Android providers and a desktop fallback. It requires moi 0.60.0 or later.
 
-For [0.55 record syntax](../docs/language.md#immutable-records), start with [Tasks](tasks/tasks/card.moi), then compare the guarded worker result in [Characters](characters/characters/model.moi) with the timer and media handlers in [Sona](sona/sona/app.moi). [Daybreak](daybreak/day/model.moi) combines named construction with positional restoration of saved tasks.
+For [record syntax](../docs/language.md#immutable-records), start with [Tasks](tasks/tasks/card.moi), then compare the guarded worker result in [Characters](characters/characters/model.moi) with the timer and media handlers in [Sona](sona/sona/app.moi). [Daybreak](daybreak/day/model.moi) combines named construction with positional restoration of saved tasks.
 
 Use a source checkout for these paths. Run from the repository root with `./moi` on Unix or `.\moi.cmd` on Windows. The commands below show a Linux desktop run and a Windows desktop run of the same project.
 

@@ -1,5 +1,7 @@
 # Native capabilities
 
+In 1.0, Windows x64, Android ARM64 and x86-64, and [Linux x64](linux.md) are stable targets. [macOS](macos.md) is in preview on Intel and Apple silicon. The table below describes individual services. A stable target can have experimental or unavailable services. See [release coverage](testing.md#stable-release-coverage) for the tested environments.
+
 **Embedded controls** are a separate experimental [view host](native-views.md). Use `(view/native-views?)` with `moi/view`. It is available on Android builds that select a view provider. Windows, Linux and macOS return false. This checks the adapter, independent of the service matrix or a particular provider’s readiness.
 
 A target can support a native service while a particular build omits it or a device denies access. Check the target when choosing dependencies, the built application when presenting controls and the operation result before updating your model. [Package target lists](libraries.md) apply separately.

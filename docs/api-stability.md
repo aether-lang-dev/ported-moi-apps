@@ -4,7 +4,7 @@ Use the status of the **import** to choose an interface. In VS Code or Zed, hove
 
 ## Library inventory
 
-The [0.85.0 baseline](../api/0.85.0.scm) covers all 47 non-private SDK libraries. The planned 1.0 feature set is frozen. During candidate validation we can still correct defects and compatibility problems. The major-version commitment begins with 1.0.0.
+The [reviewed contract](../api/0.85.0.scm) frozen in 0.85.0 is the 1.0.0 baseline. All 1,527 rows are unchanged. Of the 47 public SDK libraries, 40 are stable, three are experimental and four remain for compatibility. See [how to compare a proposed change](#review-a-change).
 
 | Stable interfaces | Imports |
 | --- | --- |
@@ -25,7 +25,7 @@ Four **compatibility-only** imports remain available to existing Scheme consumer
 | `moi/container/tree`, `moi/ui/tree` | Import `moi/view/tree` for low-level nodes and routing. |
 | `moi/playback` | Pin [moi-playback and moi-metadata](libraries.md) explicitly. Use the former for playback and the latter for media tags and cover art. Choose a provider for the target. |
 
-Libraries under `(moi private …)` are implementation details. External packages follow their own release histories. A stable interface can expose a service that is unavailable on some targets. Handle its documented fallback. Windows and Android are the planned stable platforms. Linux and macOS remain previews pending independent validation.
+Libraries under `(moi private …)` are implementation details. External packages follow their own release histories. A stable interface can expose a service that is unavailable on some targets. Handle its documented fallback. Stable targets are Windows x64, Android ARM64 and x86-64, and [Linux x64](linux.md). [macOS](macos.md) remains in preview on Apple silicon and Intel.
 
 ## Change policy
 

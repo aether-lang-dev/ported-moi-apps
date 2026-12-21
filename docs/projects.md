@@ -119,7 +119,7 @@ Older projects inherit the framework value for each omitted version setting. Whe
 | `moi build Counter --release --target windows` | Create a GUI executable and a portable [release archive](distribution.md). |
 | `moi run Counter --serial DEVICE_ID` | Build, install and launch on an authorized ARM64 device. |
 | `moi run Counter --target x86_64 --serial EMULATOR_ID` | Build, install and launch on an x86-64 emulator. |
-| `./moi run Counter --target linux` | Run the [Linux x64 desktop preview](linux.md) from a source checkout. |
+| `./moi run Counter --target linux` | Run the [Linux x64 desktop](linux.md) from a source checkout. |
 | `moi run Counter --target macos` | Run on a Mac with the native Intel or Apple silicon toolchain. |
 | `moi build Counter --target macos --release` | Package a [macOS app](macos.md) with its private resources and an ad-hoc signature. |
 | `moi run Counter --target windows` | Build and open the desktop app on Windows x64. |
@@ -194,7 +194,7 @@ To warm common libraries from a checkout, run `moi prepare --release --target ar
 
 ### Pin a project to an SDK
 
-Commit a file named `.moi-version` alongside `moi.json` containing one exact SDK version, for example `0.85.0`. This is separate from the application version. When you pass the project to the installed CLI, it selects that version from the local SDK directory. The portable CLI selects SDKs from 0.44.0 onward. For earlier projects, use the matching checkout. If the exact SDK is missing, set `MOI_VERSION` and run the installer once. A source checkout checks the pin and reports a mismatch. Projects without a pin use the active SDK. [VS Code and Zed](editors.md#use-the-project-sdk) pass the project root to the launcher when starting the language server.
+Commit a file named `.moi-version` alongside `moi.json` containing one exact SDK version, for example `1.0.0`. This is separate from the application version. When you pass the project to the installed CLI, it selects that version from the local SDK directory. The portable CLI selects SDKs from 0.44.0 onward. For earlier projects, use the matching checkout. If the exact SDK is missing, set `MOI_VERSION` and run the installer once. A source checkout checks the pin and reports a mismatch. Projects without a pin use the active SDK. [VS Code and Zed](editors.md#use-the-project-sdk) pass the project root to the launcher when starting the language server.
 
 The SDK reads its version from `VERSION` at the framework root. For older installations the launcher also understands both historical Android layouts. App releases default to `0.1.0` and Android code `1`. Older projects that omitted these fields could inherit the Android demo version. Before updating a published app, set both values explicitly in `moi.json` and increase the code beyond the last distributed build.
 

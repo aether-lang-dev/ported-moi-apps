@@ -30,7 +30,7 @@ Set `executable`, `version` and `id` in [moi.json](projects.md). The executable 
 
 Run `moi build Counter --release --target macos` on a Mac. The ZIP under `build/release/<id>/` contains an ad-hoc signed `.app` for the host CPU. The macOS demo archives are local testing builds with the same signing limitations. Gatekeeper can block downloaded apps. Build from verified source on your Mac for local testing or use Developer ID signing and notarization for public distribution. See the [macOS guide](macos.md).
 
-## Linux x64 preview
+## Linux x64
 
 Run `./moi build Counter --release --target linux` from the checkout on Linux. Distribute the resulting `build/release/<id>/<executable>-<version>-linux-x64.tar.gz`. Extract it with `tar -xzf` to preserve the executable bit and keep the boot files, notices and content next to the executable. Check the [Linux runtime requirements](linux.md#release-builds) on a clean destination.
 
@@ -83,7 +83,7 @@ Save the matching `<name>-apk-mapping.txt` or `<name>-aab-mapping.txt` privately
 
 To isolate a release-only problem, repeat the same build with `--no-shrink`. The flag takes precedence over all saved settings. For example, `moi build Counter --release --no-shrink` and `moi package Counter --format aab --no-shrink` produce separate `-unshrunk` files without a mapping. The flag disables both R8 optimization and resource shrinking for that invocation. Signing and dependency verification still apply. Use the same lock for both builds.
 
-Test native calls, reflection, store services and resources loaded by name with the optimized build. Review missing-class errors against the dependency graph before adding any [plugin exceptions](libraries.md#android-plugin-fields). Apps using Adivery need `moi-adivery@0.2.0` or later for R8. Use `moi-adivery@0.3.0` with SDK 0.85.0 or 1.0.0-rc.2. The earlier 0.2.1 release supports SDK 0.71.0.
+Test native calls, reflection, store services and resources loaded by name with the optimized build. Review missing-class errors against the dependency graph before adding any [plugin exceptions](libraries.md#android-plugin-fields). Apps using Adivery need `moi-adivery@0.2.0` or later for R8. Use `moi-adivery@0.3.0` with SDK 0.85.0 or 1.0.0. The earlier 0.2.1 release supports SDK 0.71.0.
 
 ### Distribution flavors
 
