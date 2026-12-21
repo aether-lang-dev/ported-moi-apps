@@ -23,6 +23,12 @@
   (apply + (map (lambda (p) (size (path d p))) (walk d))))
 (mkdirs fixture)
 (mkdirs test-sdk)
+;; The Windows build tools can initialize WinINet in this disposable
+;; profile. Reserve the legacy cache name as an ordinary directory so
+;; Windows cannot add a Content.IE5 junction during the build. Scratch
+;; cleanup must still reject any unexpected link.
+(define legacy-cache (under home "AppData/Local/Microsoft/Windows/INetCache/Content.IE5"))
+(mkdirs legacy-cache)
 (ok "git" "archive" "--format=zip" (cat "--prefix=moi-" release "/") (cat "--output=" (path fixture archive)) "HEAD")
 ;; Reuse only source downloads. The runtime and framework cache must start cold.
 (for-each (lambda (name)
@@ -88,5 +94,6 @@
                       (cdr (split s "reused "))) "Cold framework for ~a: ~a" platform s)))
     '("windows" "arm64-v8a" "x86_64"))
   (installed "build" "Counter" "--release" "--target" "windows")
+  (expect (link? legacy-cache) => #f)
   (expect (dir? (path test-sdk "android/ndk")) => #f))
 (for-each (lambda (platform) (installed "check" "Counter" "--target" platform)) '("arm64-v8a" "x86_64"))
