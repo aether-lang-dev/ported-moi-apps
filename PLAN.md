@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.83.0](https://github.com/moi-meta/moi/releases/tag/v0.83.0) gives fields, bindings and branches distinct shapes. Read the [migration guide](docs/language.md#upgrading-from-082) before upgrading an application. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.84.0](https://github.com/moi-meta/moi/releases/tag/v0.84.0) adds [CSV, dates and printable reports](docs/reports.md) as independent packages. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,7 +10,6 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.84.0](#0840--data-exchange-dates-and-reports) | CSV, date and time, PDF | Exchange data and produce localized reports through optional packages. |
 | [0.85.0](#0850--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
 | [Release candidates](#phase-3--release-candidates) | Production validation | Exercise clean installs, upgrades and real devices with the frozen API. |
 | [1.0.0](#100--stable-release) | Stable release | Meet the published acceptance criteria and begin the 1.x compatibility commitment. |
@@ -717,10 +716,12 @@ Give each delimiter a predictable role before the API freeze. A reader should be
 
 Apps such as Electronics Toolbox need to exchange measurements, handle local dates and produce printable documents. Ship these as independently versioned packages so unrelated applications inherit no renderer, font or time zone data.
 
-- [ ] Build `moi-csv` for streaming import and export. Exercise quoting, embedded line breaks, delimiters, UTF-8, bounded fields, cancellation and useful row and column diagnostics. Offer explicit spreadsheet-safe export.
-- [ ] Build `moi-datetime` for instants, time zones, calendar arithmetic, Gregorian and Jalali dates. Define ambiguous and skipped local times, leap days, data updates and locale-aware formatting. Compare against reference fixtures.
-- [ ] Build `moi-pdf` for reports and invoices with tables, page breaks, embedded fonts, selectable text and Persian shaping. Test multi-page output, reading order, licensing and memory bounds on mobile.
-- [ ] Exercise each package in a small real workflow, publish independent tests and editor metadata, and check release size with and without each dependency. Keep platform printing separate from document generation.
+- [x] Build [moi-csv 0.1.0](https://github.com/moi-meta/moi-csv/tree/v0.1.0) for streaming import and export. Exercise quoting, embedded line breaks, delimiters, UTF-8, bounded fields, cancellation and useful row and column diagnostics. Offer explicit spreadsheet-safe export.
+- [x] Build [moi-datetime 0.1.0](https://github.com/moi-meta/moi-datetime/tree/v0.1.0) for instants, time zones, calendar arithmetic, Gregorian and Jalali dates. Define ambiguous and skipped local times, leap days, data updates and locale-aware formatting. Compare against reference fixtures.
+- [x] Build [moi-pdf 0.1.0](https://github.com/moi-meta/moi-pdf/tree/v0.1.0) for reports and invoices with tables, page breaks, embedded fonts, selectable text and Persian shaping. Test multi-page output, reading order, licensing and memory bounds on mobile.
+- [x] Exercise each package in [Tally](examples/tally/) and publish independent tests and editor metadata. [Compare release size](docs/reports.md#release-footprint) with and without each dependency. Keep platform printing separate from document generation.
+
+The [release suite](tests/integration/reports.ss) streams a measurement from CSV to a dated PDF. Time-zone rules are pinned to 2026f. Jalali years 1278–1479 and short unvocalized Persian labels are supported. A full bidi paragraph engine and tagged PDF are outside this milestone.
 
 ### 0.85.0 · API stabilization and ecosystem migration
 

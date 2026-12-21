@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.84.0 · Data exchange, dates and reports
+
+- Install [moi-csv 0.1.0](https://github.com/moi-meta/moi-csv/tree/v0.1.0) for bounded streaming records, precise CSV errors, cancellation and explicit spreadsheet protection.
+- [moi-datetime 0.1.0](https://github.com/moi-meta/moi-datetime/tree/v0.1.0) converts POSIX instants, Gregorian and Jalali dates and named time zones. It rejects missing local times and asks callers to resolve repeated times.
+- [moi-pdf 0.1.0](https://github.com/moi-meta/moi-pdf/tree/v0.1.0) streams A4 tables with selectable text and an embedded Persian font. See [limits and measured release sizes](https://github.com/moi-meta/moi/blob/v0.84.0/docs/reports.md).
+- [Tally 0.2.0](https://github.com/moi-meta/moi/tree/v0.84.0/examples/tally) reads CSV and saves TXT, CSV and PDF. VS Code and Zed 0.47.1 read hover examples, signatures and definitions from the pinned packages. Run `moi deps .` to restore them.
+
 ## 0.83.0 · Application syntax
 
 - **Breaking change for `.moi` applications.** Preview the [migration](https://github.com/moi-meta/moi/blob/v0.83.0/docs/language.md#upgrading-from-082) with `moi migrate MyApp --from-082`. Use `--output MyApp83` to write a separate copy. Review flagged record patterns and Scheme recipient clauses by hand. Ordinary Chez libraries keep their existing syntax.
