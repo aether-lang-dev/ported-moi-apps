@@ -8,6 +8,7 @@
     public byte[] documentRequest(int,byte[],byte[],int);
     public void requestOrientation(int);
     public void systemBars(int);
+    public void resetComposition(int);
     public void publishControls(int[],java.lang.String[]);
     public java.lang.String folderGrantResult();
     public java.lang.String takeSelectedTree();
@@ -16,6 +17,7 @@
     public int[] renderText(java.lang.String,java.lang.String,int,int,int,boolean);
     public void tapFeedback();
 }
+-keep,allowoptimization class org.libsdl.app.MoiEdit { native <methods>; }
 -keep,allowoptimization class org.moi.scheme.MoiViews {
     native <methods>;
 }

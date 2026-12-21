@@ -3,6 +3,9 @@
 #include "runtime/platform.h"
 #include "accessibility/access.h"
 #include <scheme.h>
+#ifdef __ANDROID__
+#include "preedit.h"
+#endif
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
@@ -15,6 +18,16 @@ static SDL_FingerID finger;
 static SDL_TouchID touch;
 static const char *kind;
 static char *text;
+static int edit_start, edit_length;
+static int moi_ui_edit_start(void) { return edit_start; }
+static int moi_ui_edit_length(void) { return edit_length; }
+static void moi_ui_clear_composition(void) {
+#ifdef __ANDROID__
+    moi_preedit_reset(-1);
+#else
+    if (window && SDL_TextInputActive(window)) SDL_ClearComposition(window);
+#endif
+}
 static float px, py, wheel_x, wheel_y;
 static Uint64 input_timestamp;
 static double moi_ui_input_seconds(void) { return (double)input_timestamp / 1e9; }
@@ -193,6 +206,9 @@ void moi_ui_suspend(void) {
 
 void moi_ui_destroy(void) {
     moi_ui_suspend();
+#ifdef __ANDROID__
+    moi_preedit_close();
+#endif
     if (enabled) moi_access_close();
     discard();
     SDL_free(items);
@@ -204,6 +220,9 @@ void moi_ui_destroy(void) {
 
 static void moi_ui_enable(void) {
     action_event = SDL_RegisterEvents(4);
+#ifdef __ANDROID__
+    moi_preedit_init();
+#endif
     enabled = true;
 }
 static const char *moi_ui_kind(void) { return kind; }
@@ -215,7 +234,14 @@ static int active_mode;
 static int shifted;
 static int moi_ui_shift(void) { return shifted; }
 
-static void moi_ui_keyboard(double x, double y, double w, double h, double caret, int mode) {
+static void moi_ui_keyboard(double x, double y, double w, double h, double caret, int mode, int owner) {
+#ifdef __ANDROID__
+    static int previous_owner;
+    bool transfer = previous_owner != owner || mode != active_mode;
+    previous_owner = owner;
+#else
+    (void)owner;
+#endif
     if (w <= 0 || h <= 0) {
         keyboard_requested = false;
         if (SDL_TextInputActive(window)) SDL_StopTextInput(window);
@@ -224,8 +250,17 @@ static void moi_ui_keyboard(double x, double y, double w, double h, double caret
     float left, top, right, bottom;
     if (!SDL_RenderCoordinatesToWindow(renderer, (float)x, (float)y, &left, &top) ||
         !SDL_RenderCoordinatesToWindow(renderer, (float)(x+w), (float)(y+h), &right, &bottom)) return;
-    SDL_Rect area = {(int)left, (int)top, (int)(right-left), (int)(bottom-top)};
+    SDL_Rect area = {(int)left, (int)top, SDL_max(1,(int)(right-left)), SDL_max(1,(int)(bottom-top))};
     SDL_SetTextInputArea(window, &area, (int)(SDL_clamp(caret/w, 0., 1.) * area.w));
+#ifdef __ANDROID__
+    // Hiding then immediately showing Gboard loses the second request.
+    // Restart its input connection in place, including between two fields
+    // of the same type so suggestions cannot rewrite a different value.
+    if (transfer && keyboard_requested && visible_bottom && SDL_TextInputActive(window)) {
+        moi_preedit_reset(mode);
+        active_mode = mode;
+    }
+#endif
     if (active_mode != mode) {
         if (SDL_TextInputActive(window)) SDL_StopTextInput(window);
         keyboard_requested = false;
@@ -286,6 +321,8 @@ static int key(const SDL_KeyboardEvent *e) {
         case SDLK_V: return emit("paste");
         case SDLK_Z: return emit(shifted ? "redo" : "undo");
         case SDLK_Y: return emit("redo");
+        case SDLK_HOME: return emit("document-start");
+        case SDLK_END: return emit("document-end");
         case SDLK_RETURN: case SDLK_KP_ENTER: return emit("submit");
         }
     }
@@ -320,6 +357,9 @@ static int key(const SDL_KeyboardEvent *e) {
 int moi_ui_event(SDL_Event *event) {
     if (!enabled) return -1;
     input_timestamp = event->common.timestamp ? event->common.timestamp : SDL_GetTicksNS();
+#ifdef __ANDROID__
+    if (moi_preedit_event(event, &text, &edit_start, &edit_length)) return emit("compose");
+#endif
     if (action_event && event->type == action_event + 1) {
 #ifdef __ANDROID__
         SDL_LockSpinlock(&inset_lock);
@@ -362,6 +402,10 @@ int moi_ui_event(SDL_Event *event) {
     case SDL_EVENT_TEXT_INPUT:
     case SDL_EVENT_TEXT_EDITING: {
         bool editing = event->type == SDL_EVENT_TEXT_EDITING;
+        if (editing) {
+            edit_start = event->edit.start;
+            edit_length = event->edit.length;
+        }
         const char *value = editing ? event->edit.text : event->text.text;
         SDL_free(text);
         text = SDL_strdup(value ? value : "");
@@ -453,6 +497,7 @@ void moi_ui_register(void) {
     BIND(moi_ui_progress); BIND(moi_ui_target); BIND(moi_ui_item); BIND(moi_ui_publish);
     BIND(moi_inset_revision);
     BIND(moi_ui_enable); BIND(moi_ui_kind); BIND(moi_ui_text);
+    BIND(moi_ui_edit_start); BIND(moi_ui_edit_length); BIND(moi_ui_clear_composition);
     BIND(moi_ui_wheel_x); BIND(moi_ui_wheel_y);
     BIND(moi_ui_input_seconds); BIND(moi_ui_latest_drag);
     BIND(moi_ui_shift); BIND(moi_ui_x); BIND(moi_ui_y); BIND(moi_ui_keyboard);

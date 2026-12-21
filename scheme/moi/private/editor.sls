@@ -1,35 +1,49 @@
 (library (moi private editor)
   (export make-editor sync! reject-pending! cursor anchor composition selection selected-text
-          select! command! display-text displayed-index secret? multiline? value)
+          select! command! display-text displayed-index secret? multiline? value
+          preedit upstream upstream? index-of)
   (import (chezscheme) (moi text))
 
   ;; Interaction belongs to the mounted field. The model still owns its
   ;; value. An external replacement invalidates history on the next sync.
   (define-record-type (editor make-state editor?)
     (fields (mutable value) (mutable cursor) (mutable anchor) (mutable composition)
-            (mutable pending) (mutable past) (mutable future) (mutable secret?) (mutable multiline?)))
+            (mutable pending) (mutable past) (mutable future) (mutable secret?) (mutable multiline?)
+            (mutable preedit) (mutable upstream?)))
   (define cursor editor-cursor)
   (define anchor editor-anchor)
   (define composition editor-composition)
   (define secret? editor-secret?)
   (define multiline? editor-multiline?)
   (define value editor-value)
-  (define (make-editor) (make-state "" 0 0 "" #f '() '() #f #f))
+  ;; At a soft wrap the same offset belongs to the end of one row
+  ;; and the start of the next. Keep this distinction out of the model.
+  (define-record-type (wrap-position upstream wrap-position?) (fields index))
+  (define (index-of p) (if (wrap-position? p) (wrap-position-index p) p))
+  (define upstream? editor-upstream?)
+  (define preedit editor-preedit)
+  (define (make-editor) (make-state "" 0 0 "" #f '() '() #f #f #f #f))
+  (define (clear-preedit! e)
+    (editor-composition-set! e "")
+    (editor-preedit-set! e #f))
   (define (snap text i)
     (if (zero? i) 0 (next-grapheme text (- i 1))))
-  (define (select! e a b)
-    (let ([s (value e)])
+  (define (select! e a pos)
+    (let ([s (value e)] [b (index-of pos)])
       (unless (and (fixnum? a) (fixnum? b) (<= 0 a (string-length s)) (<= 0 b (string-length s)))
         (error 'select! "invalid selection" a b))
       (editor-anchor-set! e (snap s a))
       (editor-cursor-set! e (snap s b))
-      (editor-composition-set! e "")
+      (editor-upstream?-set! e (wrap-position? pos))
+      (clear-preedit! e)
       #f))
+  (define (position e)
+    (if (upstream? e) (upstream (cursor e)) (cursor e)))
   ;; Keep just the pre-edit state until the next model is presented.
   ;; This covers undo/redo too and never puts a password into history.
   (define (propose! e)
     (editor-pending-set! e
-      (vector (value e) (anchor e) (cursor e) (editor-past e) (editor-future e))))
+      (vector (value e) (anchor e) (position e) (editor-past e) (editor-future e))))
   (define (reject-pending! e)
     (let ([p (editor-pending e)])
       (when p
@@ -66,7 +80,7 @@
   (define (displayed-index e i)
     (if (secret? e) (grapheme-count (substring (value e) 0 i)) i))
 
-  (define (snapshot e) (vector (value e) (anchor e) (cursor e)))
+  (define (snapshot e) (vector (value e) (anchor e) (position e)))
   (define (remember e stack)
     ;; Bound both snapshot count and retained code points. Passwords never
     ;; enter history or participate in clipboard reads of the selection.
@@ -101,6 +115,22 @@
             [(char=? c #\tab) (write-char #\space out)]
             [(and (char>=? c #\space) (not (eq? (char-general-category c) 'Cc)))
              (write-char c out)])))))
+  ;; SDL offsets count characters in the unfiltered preedit. A selection
+  ;; in the candidate string never replaces the committed selection.
+  (define (compose! e payload)
+    (define raw (if (string? payload) payload (car payload)))
+    (define start (if (string? payload) -1 (cadr payload)))
+    (define len (if (string? payload) 0 (caddr payload)))
+    (define text (normalize raw (multiline? e)))
+    (define end (string-length raw))
+    (define a (if (negative? start) end (min start end)))
+    (define b (min end (+ a (max 0 len))))
+    (define (offset i)
+      (let ([k (snap text (string-length (normalize (substring raw 0 i) (multiline? e))))])
+        (if (secret? e) (grapheme-count (substring text 0 k)) k)))
+    (editor-composition-set! e text)
+    (editor-preedit-set! e (and (positive? (string-length text)) (cons (offset a) (offset b))))
+    #f)
   (define (replace! e a b insert)
     (let* ([s (value e)] [next (string-append (substring s 0 a) insert (substring s b (string-length s)))]
            [p (+ a (string-length insert))])
@@ -135,9 +165,11 @@
     (define range (selection e))
     (define a (car range))
     (define b (cdr range))
-    (define (move! at) (select! e (if extend? (anchor e) at) at))
+    (define (move! at) (select! e (if extend? (anchor e) (index-of at)) at))
     (case key
       [(select-all) (select! e 0 (string-length s))]
+      [(document-start) (move! 0)]
+      [(document-end) (move! (string-length s))]
       [(place) (move! payload)]
       [(left right)
        (let* ([direction (text-direction (substring s (line-edge s p #f) (line-edge s p #t)))]
@@ -147,9 +179,9 @@
       [(home end) (move! (line-edge s p (eq? key 'end)))]
       [(up down) (move! (vertical s p (eq? key 'down)))]
       [(undo redo) (restore! e (eq? key 'redo))]
-      [(compose) (editor-composition-set! e (normalize payload (multiline? e))) #f]
+      [(compose) (compose! e payload)]
       [(text paste)
-       (editor-composition-set! e "")
+       (clear-preedit! e)
        (let ([insert (and payload (normalize payload (multiline? e)))])
          (and insert (positive? (string-length insert)) (replace! e a b insert)))]
       [(enter) (and (multiline? e) (replace! e a b "\n"))]

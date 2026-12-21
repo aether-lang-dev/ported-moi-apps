@@ -242,7 +242,7 @@
    (nodes (("tree")) "Read mounted nodes in layout order, including containers." "A list of nodes." "(@ tree)")
    (semantics "Select visible, non-inert labels, controls, scrollable views and progress indicators."
     "A list of nodes exposed to accessibility services." "(@ tree)")
-   (input! "Route a UI event through a mounted tree. For a pointer gesture send down and up events with coordinates and timestamps in seconds."
+   (input! "Route a UI event through a mounted tree. Send down and up with coordinates and timestamps in seconds. Use (compose text start length) for temporary IME input, then (text value) to commit. Offsets count characters."
     "An application message or `#f`." "(@ tree '(down 24 32 0.0))\n(@ tree '(up 24 32 0.1))")
    (focused "Find the node with keyboard focus." "A node or `#f`." "(@ tree)")
    (hovered "Find the current pointer hover target." "A node or `#f`." "(@ tree)")
@@ -251,7 +251,7 @@
    (cursor "Read the editing caret position." "A text offset." "(@ tree)")
    (selection "Read the editing selection in increasing order." "A pair of start and end offsets." "(@ tree)")
    (selected-text "Read the selected text in the active field." "A string or `#f` for an empty selection or password field." "(@ tree)")
-   (composition "Read the current IME composition. Password text is masked." "A string." "(@ tree)")))
+   (composition "Read the temporary IME preview before commit. Password text is masked. Escape cancels the preview first." "A string, empty when idle." "(@ tree)")))
 
 ;; Node queries share the same single-argument call shape.
 (document! "view/tree"

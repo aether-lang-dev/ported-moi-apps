@@ -24,7 +24,7 @@
           (prefix (moi private session) session:) (prefix (moi private trace) trace:)
           (prefix (moi private reactive) r:)
           (prefix (moi private embedded) embedded:)
-          (only (moi private editor) reject-pending!)
+          (only (moi private editor) reject-pending! preedit upstream?)
           (prefix (moi private field) f:) (prefix (moi clipboard) clip:)
           (only (moi private native) clear pointer-x pointer-y)
           (prefix (moi layout) l:) (prefix (moi canvas) c:) (prefix (moi theme) t:))
@@ -61,13 +61,16 @@
   (define enable! (foreign-procedure "moi_ui_enable" () void))
   (define kind (foreign-procedure "moi_ui_kind" () string))
   (define input-text (foreign-procedure "moi_ui_text" () string))
+  (define edit-start (foreign-procedure "moi_ui_edit_start" () int))
+  (define edit-length (foreign-procedure "moi_ui_edit_length" () int))
+  (define clear-composition! (foreign-procedure "moi_ui_clear_composition" () void))
   (define px (foreign-procedure "moi_ui_x" () double))
   (define py (foreign-procedure "moi_ui_y" () double))
   (define wheel-x (foreign-procedure "moi_ui_wheel_x" () double))
   (define wheel-y (foreign-procedure "moi_ui_wheel_y" () double))
   (define input-seconds (foreign-procedure "moi_ui_input_seconds" () double))
   (define latest-drag! (foreign-procedure "moi_ui_latest_drag" () void))
-  (define keyboard (foreign-procedure "moi_ui_keyboard" (double double double double double int) void))
+  (define keyboard (foreign-procedure "moi_ui_keyboard" (double double double double double int int) void))
   (define shifted (foreign-procedure "moi_ui_shift" () int))
   (define target-id (foreign-procedure "moi_ui_target" () int))
   (define progress-value (foreign-procedure "moi_ui_progress" () double))
@@ -105,7 +108,7 @@
   (define (read-event tracking?)
     (let ([tag (string->symbol (kind))])
       (case tag
-        [(up-arrow down-arrow left right home end)
+        [(up-arrow down-arrow left right home end document-start document-end)
          (let ([key (case tag [(up-arrow) 'up] [(down-arrow) 'down] [else tag])])
            (if (positive? (shifted)) (list 'key key 'shift) (list 'key key)))]
         [(down touch-down move up)
@@ -116,7 +119,8 @@
         [(focus activate page-backward page-forward) (list tag (target-id))]
         [(hover) (list tag (px) (py))]
         [(wheel) (list tag (wheel-y) (wheel-x) (px) (py))]
-        [(text compose) (list tag (input-text))]
+        [(text) (list tag (input-text))]
+        [(compose) (list tag (input-text) (edit-start) (edit-length))]
         [(cancel blur) (list tag)]
         [else (list 'key tag)])))
 
@@ -172,8 +176,8 @@
                       (inexact (l:width b)) (inexact (l:height b)) (inexact caret)
                       (case (node-input-mode n)
                         [(password) 1] [(number) 2] [(email) 3]
-                        [else (if (node-multiline? n) 4 0)])))
-          (keyboard 0.0 0.0 0.0 0.0 0.0 0))))
+                        [else (if (node-multiline? n) 4 0)]) (node-id n)))
+          (keyboard 0.0 0.0 0.0 0.0 0.0 0 0))))
 
   (define (glass-alpha n)
     (if (eq? (node-finish n) 'glass)
@@ -497,7 +501,8 @@
           (and (or continuous? (animating? tree)) (frame-interval)))))
     (define (interaction)
       (list menu-owner menu-press (tree-revision tree) (focused tree) (focus-visible? tree) (hovered tree) (pressed tree)
-            (cursor tree) (selection tree) (composition tree)))
+            (cursor tree) (selection tree) (composition tree)
+            (preedit (tree-editor tree)) (upstream? (tree-editor tree))))
     (define (dispatch event)
       (let ([n (focused tree)])
         (if (and (eq? (car event) 'key) n (eq? (node-role n) 'field))
@@ -543,7 +548,7 @@
          (session:pick-event! (read-event #f)) (values #t #f)]
         [else (route-input code now)]))
     (define (route-input code now)
-      (let* ([before (interaction)]
+      (let* ([before (interaction)] [composing? (preedit (tree-editor tree))]
              [message
               (parameterize ([field-hit f:hit] [field-move f:move])
                (case code
@@ -556,7 +561,11 @@
                    ;; Exclude idle time from the first animated wheel step.
                    (when (and (eq? (car event) 'wheel) (not (animating? tree)))
                      (set! last-frame (session:motion-time now)))
-                   (pointer-action event))]))])
+                   (let ([result (pointer-action event)])
+                     (when (and composing? (not (preedit (tree-editor tree)))
+                                (not (memq (car event) '(compose text))))
+                       (clear-composition!))
+                     result))]))])
         (values (or (= code 2) message (not (equal? before (interaction)))) message)))
     (c:responsive!)
     (enable!)

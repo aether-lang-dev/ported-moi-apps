@@ -1627,14 +1627,20 @@
     (define ed (tree-editor tree))
     (sync-editor! tree n #f)
     (cond
+      ;; The IME owns candidate navigation and deletion until it commits
+      ;; or cancels. Some keyboards also deliver the physical key event.
+      [(and (e:preedit ed) (memq key '(enter submit left right up down home end
+                                       document-start document-end backspace delete))) #f]
       [(and (memq key '(enter submit)) (or (eq? key 'submit) (not (node-multiline? n))))
        (and (or (not (node-error n)) (option (node-el n) 'form-submit #f))
             (begin (focus! tree #f) (option (node-el n) 'submit #f)))]
       [(eq? key 'select) (e:select! ed (car payload) (cadr payload))]
       [else
        (let* ([visual (and (memq key '(left right up down home end))
-                           (or extend? (= (e:anchor ed) (e:cursor ed)) (not (memq key '(left right))))
-                           ((field-move) tree n key))]
+                           ((field-move) tree n
+                            (if (and (not extend?) (not (= (e:anchor ed) (e:cursor ed)))
+                                     (memq key '(left right)))
+                                (if (eq? key 'left) 'collapse-left 'collapse-right) key)))]
               [next (if visual (e:command! ed 'place visual extend?)
                         (e:command! ed key payload extend?))])
          (and next ((option (node-el n) 'action #f) next)))]))
@@ -1668,8 +1674,8 @@
            ;; initial keyboard caret would be at the end of the document.
            (unless (eq? n previous) (e:select! (tree-editor tree) 0 0))
            (let ([pos ((field-hit) tree n x y #t)])
-             (when (integer? pos) (e:select! (tree-editor tree) pos pos))
-             pos))))
+             (when (integer? (e:index-of pos)) (e:select! (tree-editor tree) (e:index-of pos) pos))
+             (e:index-of pos)))))
   (define (select-word! ed pos)
     (define s (e:value ed))
     (define n (string-length s))
@@ -1817,7 +1823,9 @@
       [(key)
        (case (cadr event)
          [(tab backtab) (traverse! tree (eq? 'backtab (cadr event))) #f]
-         [(escape) (or (group-dismiss tree) (begin (focus! tree #f) (back-message tree)))]
+         [(escape) (if (e:preedit (tree-editor tree))
+                       (e:command! (tree-editor tree) 'compose "" #f)
+                       (or (group-dismiss tree) (begin (focus! tree #f) (back-message tree))))]
          [else
           (cond [(and (available? n) (eq? (node-role n) 'slider)
                       (memq (cadr event) '(left right up down page-up page-down home end enter space)))
@@ -1840,7 +1848,9 @@
                 [else #f])])]
       [(compose text paste select place)
        (and n (eq? (node-role n) 'field)
-            (edit! tree n kind (if (eq? kind 'select) (cdr event) (cadr event))
+            (edit! tree n kind (if (or (eq? kind 'select)
+                                       (and (eq? kind 'compose) (pair? (cddr event))))
+                                   (cdr event) (cadr event))
                    (memq 'shift (cddr event))))]
       [else (error 'input! "unknown UI event" event)]))
 

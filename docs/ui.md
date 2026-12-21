@@ -150,6 +150,12 @@ For new screens, start with the [named controls](views.md#choose-a-form). The [b
 
 ### Text editing
 
+Use the [writing probe](testing.md#mixed-script-editing) to check a host input method. A displayed line keeps the paragraph’s reading direction when it wraps, including a continuation that starts with a number or a different script. Clicking the end of a wrapped line keeps the caret there. An arrow key can cross the wrap without changing the model index. Ctrl+Home and Ctrl+End move to the document edges. Hold Shift to extend the selection.
+
+An input method can send a temporary preview and select part of it. The field underlines the preview and uses the reported caret when placing the input window. Escape cancels an active preview first. The system can also keep candidates entirely inside its keyboard. Only committed text enters the model and undo history. Android uses a small adapter for SDL 3.4 to prevent each intermediate spelling from becoming a separate edit.
+
+For a headless test, send `(compose "かな" 1 1)` to select the second character, then `(text "仮名")` to commit or `(compose "")` to cancel. Offsets count characters from zero in the preview, independently of the committed selection. The shorter `(compose "かな")` places the caret at the end. Use `(key document-start)` and `(key document-end shift)` to select an entire document.
+
 The [editor example](../examples/editor.moi) includes a Persian and Arabic note, a validated email address, a number and a password. Run `.\moi.cmd run examples/editor.moi --target windows` or build it for Android.
 
 ```scheme

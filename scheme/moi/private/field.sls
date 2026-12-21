@@ -8,23 +8,32 @@
   ;; Each row has visual caret stops and logical highlight spans. Run
   ;; boundaries can place adjacent characters on opposite sides of a word.
   (define-record-type line (fields start end text width height rtl? stops spans))
+  ;; Native shapers resolve first-strong direction separately for each
+  ;; string. Keep a wrapped continuation in its paragraph's direction.
+  ;; Marks belong only to the shaped string, never to the user's offsets.
+  (define (directed text direction)
+    (if (or (eq? direction 'auto) (zero? (string-length text))
+            (eq? (eq? direction 'rtl) (eq? 'rtl (txt:text-direction text))))
+        text (string-append (if (eq? direction 'rtl) "\x200f;" "\x200e;") text)))
   (define (make-row offset text size direction shape)
-    (define len (string-length text))
-    (define base-rtl? (eq? 'rtl (txt:text-direction text)))
-    (define rtl? (if (eq? direction 'auto) base-rtl? (eq? direction 'rtl)))
+    (define drawn (directed text direction))
+    (define skip (- (string-length drawn) (string-length text)))
+    (define rtl? (if (eq? direction 'auto) (eq? 'rtl (txt:text-direction text)) (eq? direction 'rtl)))
     (define (stop<? a b) (if (= (cdr a) (cdr b)) (< (car a) (car b)) (< (cdr a) (cdr b))))
     (let loop ([indices (txt:grapheme-breaks text)] [stops '()] [spans '()] [prior 0])
       (let* ([i (car indices)] [at (+ offset i)])
         (if (null? (cdr indices))
-            (make-line offset at text (if shape (s:width shape) 0) (if shape (s:height shape) (* size 1.5))
-                       rtl? (let ([edge (fold-left
-                               (lambda (outer span)
-                                 (if base-rtl? (min outer (cadr span)) (max outer (+ (cadr span) (caddr span)))))
-                               prior spans)])
-                         (list-sort stop<? (cons (cons at edge) stops))) spans)
-            (let* ([j (cadr indices)] [x (s:leading shape i)] [y (s:trailing shape (- j 1))]
-                   [edge (if (or (zero? i) (eq? base-rtl? (> x y))) x prior)])
-              (loop (cdr indices) (cons (cons at edge) stops)
+            ;; Both edges belong to the paragraph, even when a row
+            ;; starts or ends with an embedded run in the other direction.
+            (let* ([low (fold-left (lambda (x p) (min x (cadr p))) prior spans)]
+                   [high (fold-left (lambda (x p) (max x (+ (cadr p) (caddr p)))) prior spans)]
+                   [ends (cons (cons at (if rtl? low high)) stops)])
+              (make-line offset at drawn (if shape (s:width shape) 0) (if shape (s:height shape) (* size 1.5))
+                         rtl? (list-sort stop<? (if (= at offset) ends
+                                                  (cons (cons offset (if rtl? high low)) ends))) spans))
+            (let* ([j (cadr indices)] [x (s:leading shape (+ skip i))] [y (s:trailing shape (+ skip j -1))]
+                   [edge (if (or (zero? i) (eq? rtl? (> x y))) x prior)])
+              (loop (cdr indices) (if (zero? i) stops (cons (cons at edge) stops))
                     (cons (list at (min x y) (abs (- y x))) spans) y))))))
 
   ;; Bound native layout work for a long paragraph. Probe a run, fit the
@@ -34,10 +43,21 @@
     (define end (- (vector-length breaks) 1))
     (define (at i) (vector-ref breaks i))
     (define (segment i j) (substring text (at i) (at j)))
+    (define (newline? i) (memv (string-ref text (at i)) '(#\newline #\return)))
+    (define (paragraph i)
+      (if (eq? direction 'auto)
+          (let next ([j i])
+            (if (or (= j end) (newline? j))
+                (txt:text-direction (segment i j)) (next (+ j 1))))
+          direction))
+    (define dir (paragraph 0))
+    (define (shape-part part)
+      (let ([s (directed part dir)])
+        (and (<= (string-length s) 8192) (s:shape-line s size font))))
     (define (fit i high)
       (let loop ([low (+ i 1)] [high high])
         (let* ([mid (div (+ high low 1) 2)] [part (segment i mid)]
-               [shape (and (<= (string-length part) 8192) (s:shape-line part size font))])
+               [shape (shape-part part)])
           (cond [(= high low) mid]
                 [(and shape (<= (s:width shape) limit))
                  (if (= mid high) high (loop mid high))]
@@ -50,19 +70,19 @@
     (let loop ([i 0] [out '()])
       (let* ([a (at i)]
              [high (let scan ([j i])
-                     (if (or (= j end) (= j (+ i 128)) (char=? (string-ref text (at j)) #\newline))
+                     (if (or (= j end) (= j (+ i 128)) (newline? j))
                          j (scan (+ j 1))))]
              [part (segment i high)]
-             [shape (and (< i high) (<= (string-length part) 8192) (s:shape-line part size font))]
+             [shape (and (< i high) (shape-part part))]
              [j (if (or (= i high) (and shape (<= (s:width shape) limit))) high (word i (fit i high)))]
              [s (if (= high j) part (segment i j))]
-             [s (if (> (string-length s) 8192) "\xFFFD;" s)]
-             [row (make-row (+ offset a) s size direction
+             [s (if (> (string-length (directed s dir)) 8192) "\xFFFD;" s)]
+             [row (make-row (+ offset a) s size dir
                            (cond [(= i j) #f] [(and (= high j) shape) shape]
-                                 [else (s:shape-line s size font)]))]
+                                 [else (shape-part s)]))]
              [rows (cons row out)])
         (cond [(= j end) (list->vector (reverse rows))]
-              [(char=? (string-ref text (at j)) #\newline) (loop (+ j 1) rows)]
+              [(newline? j) (set! dir (paragraph (+ j 1))) (loop (+ j 1) rows)]
               [else (loop j rows)]))))
 
   ;; Only display strings (including the mask for secrets) enter the cache.
@@ -70,7 +90,8 @@
   (define (lines text at n size font width)
     (define scale (c:display-scale))
     (define multi? (node-multiline? n))
-    (define dir (node-direction n))
+    (define dir (if (and (not multi?) (eq? (node-direction n) 'auto))
+                    (txt:text-direction text) (node-direction n)))
     (define key (list text size font width scale multi? dir))
     (define (slice)
       ;; Very long single lines use a moving window below the texture limit.
@@ -80,7 +101,8 @@
         (let loop ([span 60])
           (let* ([a (list-ref breaks (max 0 (- i span)))] [b (list-ref breaks (min len (+ i span)))]
                  [part (substring text a b)]
-                 [shape (and (<= (string-length part) 8192) (s:shape-line part size font))])
+                 [drawn (directed part dir)]
+                 [shape (and (<= (string-length drawn) 8192) (s:shape-line drawn size font))])
             (cond [(and shape (< (* scale (s:width shape)) 8000)
                         (< (* scale scale (s:width shape) (s:height shape)) 2000000))
                    (vector (make-row a part size dir shape))]
@@ -90,7 +112,7 @@
       (cond [item (cdr item)]
             [(and (not multi?) (> len 120)) (slice)]
             [else
-             (let* ([shape (and (not multi?) (> len 0) (s:shape-line text size font))]
+             (let* ([shape (and (not multi?) (> len 0) (s:shape-line (directed text dir) size font))]
                     [result (cond [multi? (wrap-lines text 0 size font dir (min (/ 8000 scale) width))]
                                   [(and shape (or (> (* scale (s:width shape)) 8000)
                                                   (> (* scale scale (s:width shape) (s:height shape)) 2000000))) #f]
@@ -101,7 +123,7 @@
                      (set! cache (cons (cons key result) cache))
                      result)))])))
 
-  (define-record-type view (fields box rows step top row left x at range))
+  (define-record-type view (fields box rows step top row left x at range composing))
   (define (row-index rows at)
     (let loop ([i 0])
       (if (or (= (+ i 1) (vector-length rows)) (> (line-start (vector-ref rows (+ i 1))) at))
@@ -127,14 +149,21 @@
     (define ed (and (eq? n (focused tree)) (tree-editor tree)))
     (define text (if ed (e:display-text ed) (node-value n)))
     (define range (and ed (e:selection ed)))
-    (define ime (if ed (composition tree) ""))
+    (define ime (and ed (e:preedit ed)))
+    (define start (and ime (e:displayed-index ed (car range))))
     (define at (cond [(not ed) 0]
-                     [(string=? ime "") (e:displayed-index ed (cursor tree))]
-                     [else (min (string-length text)
-                                (+ (e:displayed-index ed (car range)) (string-length ime)))]))
+                     [(not ime) (e:displayed-index ed (cursor tree))]
+                     [else (min (string-length text) (+ start (car ime)))]))
     (define rows (lines text at n size (t:font theme) (max 1 (- (l:width b) 3))))
-    (define index (row-index rows at))
-    (define step (max (* size 1.55) (line-height (vector-ref rows index))))
+    (define index
+      (let ([i (row-index rows at)])
+        (if (and ed (not ime) (e:upstream? ed) (> i 0) (= at (line-end (vector-ref rows (- i 1)))))
+            (- i 1) i)))
+    ;; Fallback glyphs can have taller metrics. A cursor move must not
+    ;; change the baseline of every other row.
+    (define step
+      (let loop ([i 0] [h (* size 1.55)])
+        (if (= i (vector-length rows)) h (loop (+ i 1) (max h (line-height (vector-ref rows i)))))))
     (define top (+ (l:y b) (if (node-multiline? n)
                                (if ed (- (scroll-top tree n index step (vector-length rows) (l:height b))) 0)
                                (/ (- (l:height b) step) 2))))
@@ -146,14 +175,17 @@
            (if ed (- (min (- (l:width b) 2) (max 0 x)) x) 0))))
     (let ([row (vector-ref rows index)])
       (make-view b rows step top index left (+ (left row) (coord row at)) at
-        (and range (string=? ime "") (< (car range) (cdr range))
-             (cons (e:displayed-index ed (car range)) (e:displayed-index ed (cdr range)))))))
+        (and range (not ime) (< (car range) (cdr range))
+             (cons (e:displayed-index ed (car range)) (e:displayed-index ed (cdr range))))
+        (and ime (list start (+ start (string-length (composition tree))) (+ start (cdr ime)))))))
   (define (row-y v index) (+ (view-top v) (* index (view-step v))))
   (define (keyboard-area tree n)
     (let* ([v (layout tree n)] [b (view-box v)])
-      (values (l:bounds (l:x b) (max (l:y b) (row-y v (view-row v)))
-                        (l:width b) (min (view-step v) (l:height b)))
-              (- (view-x v) (l:x b)))))
+      (let ([h (min (view-step v) (l:height b))])
+        (values (l:bounds (l:x b) (max (l:y b) (min (+ (l:y b) (l:height b) (- h))
+                                                   (row-y v (view-row v))))
+                          (l:width b) h)
+                (- (view-x v) (l:x b))))))
 
   (define (nearest v row x)
     (define local (- x ((view-left v) row)))
@@ -162,11 +194,24 @@
       (car (fold-left (lambda (a b) (if (< (dist b) (dist a)) b a)) (car xs) (cdr xs)))))
   (define (logical tree i)
     (let ([ed (tree-editor tree)])
-      (if (e:secret? ed)
-          (let ([xs (txt:grapheme-breaks (e:value ed))]) (list-ref xs (min i (- (length xs) 1))))
-          (min i (string-length (e:value ed))))))
+      (let ([j (if (e:preedit ed)
+                   (let* ([r (e:selection ed)] [a (e:displayed-index ed (car r))]
+                          [b (e:displayed-index ed (cdr r))] [end (+ a (string-length (composition tree)))])
+                     (cond [(<= i a) i] [(>= i end) (+ b (- i end))] [else a]))
+                   i)])
+        (if (e:secret? ed)
+            (let ([xs (txt:grapheme-breaks (e:value ed))]) (list-ref xs (min j (- (length xs) 1))))
+            (min j (string-length (e:value ed)))))))
+  (define (position tree rows i at)
+    (let ([pos (logical tree at)] [next (+ i 1)])
+      (if (and (< next (vector-length rows)) (= at (line-end (vector-ref rows i)))
+               (= at (line-start (vector-ref rows next))))
+          (e:upstream pos) pos)))
   (define (handle v at proc)
-    (let* ([rows (view-rows v)] [i (row-index rows at)] [row (vector-ref rows i)]
+    (let* ([rows (view-rows v)] [index (row-index rows at)]
+           [i (if (and (> index 0) (= at (cdr (view-range v)))
+                       (= at (line-end (vector-ref rows (- index 1))))) (- index 1) index)]
+           [row (vector-ref rows i)]
            [y (row-y v i)] [bottom (+ (l:y (view-box v)) (l:height (view-box v)))])
       (and (<= (line-start row) at (line-end row)) (< y bottom) (>= y (l:y (view-box v)))
            (proc (+ ((view-left v) row) (coord row at)) (min (- bottom 5) (+ y (view-step v) -3))))))
@@ -181,36 +226,47 @@
     (let* ([i (min (- (vector-length rows) 1) (max 0 (exact (floor (/ (- y (view-top v)) (view-step v))))))]
            [at (nearest v (vector-ref rows i) x)])
       (or (and handles? r (or (grab (car r) (cdr r)) (grab (cdr r) (car r))))
-          (logical tree at))))
+          (position tree rows i at))))
   (define (move tree n key)
     (define v (layout tree n))
     (define i (view-row v))
     (define rows (view-rows v))
     (define row (vector-ref rows i))
     (define stops (line-stops row))
-    (define (other delta)
-      (let ([j (+ i delta)])
-        (and (<= 0 j (- (vector-length rows) 1)) (vector-ref rows j))))
+    (define (here at) (position tree rows i at))
+    (define (collapse left?)
+      (let ([r (view-range v)])
+        (and r
+          (if (<= (line-start row) (car r) (cdr r) (line-end row))
+              (here (if (eq? left? (< (coord row (car r)) (coord row (cdr r)))) (car r) (cdr r)))
+              (logical tree ((if (eq? left? (line-rtl? row)) cdr car) r))))))
     (define (horizontal left?)
       (let* ([xs (if left? (reverse stops) stops)] [at (view-at v)]
              [tail (memv at (map car xs))]
              [forward? (eq? left? (line-rtl? row))]
-             [adjacent (other (if forward? 1 -1))])
-        (cond [(and tail (pair? (cdr tail))) (cadr tail)]
-              [adjacent
-               (let* ([xs (line-stops adjacent)]
+             [j (+ i (if forward? 1 -1))])
+        (cond [(and tail (pair? (cdr tail))) (here (cadr tail))]
+              [(<= 0 j (- (vector-length rows) 1))
+               (let* ([adjacent (vector-ref rows j)] [xs (line-stops adjacent)]
                       [xs (if (eq? forward? (line-rtl? adjacent)) (reverse xs) xs)])
-                 (if (and (= at (caar xs)) (pair? (cdr xs))) (caadr xs) (caar xs)))]
-              [else #f])))
-    (and (string=? (composition tree) "")
-         (let ([at (case key
-                     [(up down)
-                      (let ([next (other (if (eq? key 'up) -1 1))])
-                        (and next (nearest v next (view-x v))))]
-                     [(left right) (horizontal (eq? key 'left))]
-                     [(home) (line-start row)]
-                     [(end) (line-end row)])])
-           (and at (logical tree at)))))
+                 (position tree rows j (caar xs)))]
+              ;; A moving slice can have more text outside its bounds.
+              [(and (not (node-multiline? n))
+                    (if forward? (< (cursor tree) (string-length (e:value (tree-editor tree))))
+                        (> (cursor tree) 0))) #f]
+              [else (here at)])))
+    (and (not (e:preedit (tree-editor tree)))
+         (case key
+           [(up down)
+            (let ([j (+ i (if (eq? key 'up) -1 1))])
+              (if (<= 0 j (- (vector-length rows) 1))
+                  (position tree rows j (nearest v (vector-ref rows j) (view-x v)))
+                  (here (view-at v))))]
+           [(collapse-left collapse-right) (collapse (eq? key 'collapse-left))]
+           [(left right) (horizontal (eq? key 'left))]
+           [(home) (if (node-multiline? n) (here (line-start row)) 0)]
+           [(end) (if (node-multiline? n) (here (line-end row)) (string-length (e:value (tree-editor tree))))]
+           [else #f])))
 
   ;; A touch menu uses the same edit commands as the keyboard. Never
   ;; inspect the clipboard to decide whether to offer Paste.
@@ -265,6 +321,7 @@
     (define rows (view-rows v))
     (define step (view-step v))
     (define r (view-range v))
+    (define ime (view-composing v))
     (define (bar x y)
       (let ([h (min (l:height b) step (* 1.3 size))])
         (c:rectangle (l:bounds x (+ y (/ (- step h) 2)) 2 h) (color 'accent))))
@@ -274,6 +331,15 @@
       (let* ([row (vector-ref rows i)] [x ((view-left v) row)] [y (row-y v i)]
              [text (line-text row)] [empty? (= (string-length text) 0)])
         (when (and (< y (+ (l:y b) (l:height b))) (> (+ y step) (l:y b)))
+          (when ime
+            (for-each
+              (lambda (span)
+                (let ([at (car span)])
+                  (when (and (<= (car ime) at) (< at (cadr ime)) (> (caddr span) 0))
+                    (let ([h (if (and (<= (view-at v) at) (< at (caddr ime))) 3 1)])
+                      (c:rectangle (l:bounds (+ x (cadr span)) (- (+ y step) h 1) (caddr span) h)
+                                   (color 'accent))))))
+              (line-spans row)))
           (when r
             (c:opacity .28
               (lambda ()

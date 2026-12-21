@@ -20,6 +20,7 @@ import android.view.HapticFeedbackConstants;
 import android.util.Log;
 import android.util.LruCache;
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.MoiEdit;
 
 public final class MoiActivity extends SDLActivity {
     interface Factory { Host attach(MoiActivity owner, View surface); }
@@ -416,9 +417,20 @@ public final class MoiActivity extends SDLActivity {
         // hardware keyboard its default highlight tints the whole app.
         // Keep keyboard focus here and let moi draw each control's ring.
         if (mSurface != null) mSurface.setDefaultFocusHighlightEnabled(false);
+        if (mLayout != null && mTextEdit == null) {
+            mTextEdit = new MoiEdit(this);
+            mLayout.addView(mTextEdit, 0, 0);
+        }
         if (state == null) receiveLink(getIntent());
         // SDL 3.4.22 already requested windowed mode in onCreate.
         initialWindowedStyle = Build.VERSION.SDK_INT >= 35 && !mFullscreenModeActive;
+    }
+
+    public void resetComposition(int mode) {
+        if (mTextEdit instanceof MoiEdit) {
+            MoiEdit target = (MoiEdit)mTextEdit;
+            runOnUiThread(() -> { if (mTextEdit == target) target.reset(mode); });
+        }
     }
 
     @Override
