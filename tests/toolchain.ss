@@ -7,6 +7,26 @@
 (include "tools/cli/modules.ss")
 (define (reject! thunk)
   (expect-raises condition? (thunk)))
+(test "shared code keeps OS headers and JNI entry points in host adapters"
+  (define shared "platforms/shared")
+  (expect (file? "platforms/CMakeLists.txt"))
+  (expect (not (file? "native/CMakeLists.txt")))
+  (for-each (lambda (os)
+    (expect (file? (path "platforms" os "host.cmake")))) '("android" "windows" "linux" "macos"))
+  (for-each (lambda (file)
+    (when (member (ext file) '("h" "c" "cpp" "m"))
+      (let ([source (string-downcase (text (path shared file)))])
+        (for-each (lambda (marker)
+          (ensure (not (find-at source marker)) "Host-specific ~a in shared source ~a" marker file))
+          '("<windows.h>" "<psapi.h>" "<jni.h>" "<sys/system_properties.h>"
+            "<android/" "<cocoa/" "jniexport" "sdl_getandroidjnienv" "sdl_getandroidactivity")))))
+    (walk shared)))
+(test "Android layout callbacks and the SDL snapshot agree on the density slot and length"
+  (define java (text "platforms/android/app/src/main/java/org/moi/scheme/MoiActivity.java"))
+  (define header (text "platforms/shared/input/ui.h"))
+  (expect (find-at header "MOI_DENSITY_DPI = 18, MOI_INSET_COUNT = 19"))
+  (expect (find-at java "int[] edges = new int[19]"))
+  (expect (find-at java "edges[18] = surface.getResources().getDisplayMetrics().densityDpi")))
 (test "document operations match the native contract on both sides of JNI"
   (define (declarations file prefix)
     (filter (lambda (s) (starts? s prefix)) (map trim (lines file))))

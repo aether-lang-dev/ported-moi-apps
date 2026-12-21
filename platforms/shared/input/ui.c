@@ -5,6 +5,7 @@
 #include <scheme.h>
 #ifdef __ANDROID__
 #include "preedit.h"
+#include "android_window.h"
 #endif
 
 static SDL_Window *window;
@@ -36,50 +37,17 @@ static double moi_ui_wheel_y(void) { return wheel_y; }
 static Uint32 action_event;
 static int visible_bottom;
 static int bars;
-// Visible bottom, support mask, four sets of L/T/R/B edges and density.
-enum { DENSITY_DPI = 18, INSET_COUNT = 19 };
-static int insets[INSET_COUNT];
+static int insets[MOI_INSET_COUNT];
 static Uint32 inset_revision;
 const int *moi_ui_insets(void) { return insets + 1; }
-int moi_ui_density_dpi(void) { return insets[DENSITY_DPI]; }
+int moi_ui_density_dpi(void) { return insets[MOI_DENSITY_DPI]; }
 static Uint32 moi_inset_revision(void) { return inset_revision; }
 int moi_ui_visible_bottom(void) { return visible_bottom; }
 
-#ifdef __ANDROID__
-#include <jni.h>
-// Coalesce layout callbacks. The SDL thread only observes complete snapshots.
-static SDL_SpinLock inset_lock;
-static jint pending[INSET_COUNT];
-JNIEXPORT jboolean JNICALL Java_org_moi_scheme_MoiActivity_windowInsets(
-    JNIEnv *env, jclass cls, jintArray edges) {
-    (void)cls;
-    if (!action_event || (*env)->GetArrayLength(env, edges) != INSET_COUNT) return JNI_FALSE;
-    jint next[INSET_COUNT];
-    (*env)->GetIntArrayRegion(env, edges, 0, INSET_COUNT, next);
-    if ((*env)->ExceptionCheck(env)) return JNI_FALSE;
-    SDL_LockSpinlock(&inset_lock);
-    SDL_memcpy(pending, next, sizeof(next));
-    SDL_UnlockSpinlock(&inset_lock);
-    SDL_Event e;
-    SDL_zero(e);
-    e.type = action_event + 1;
-    return SDL_PushEvent(&e) ? JNI_TRUE : JNI_FALSE;
-}
-#endif
 static void moi_ui_bars(int appearance) {
     if (appearance == bars) return;
 #ifdef __ANDROID__
-    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-    if (!env) return;
-    jobject activity = SDL_GetAndroidActivity();
-    if (!activity) return;
-    jclass cls = (*env)->GetObjectClass(env, activity);
-    jmethodID apply = cls ? (*env)->GetMethodID(env, cls, "systemBars", "(I)V") : NULL;
-    if (apply) (*env)->CallVoidMethod(env, activity, apply, (jint)appearance);
-    if (cls) (*env)->DeleteLocalRef(env, cls);
-    (*env)->DeleteLocalRef(env, activity);
-    if ((*env)->ExceptionCheck(env)) {
-        (*env)->ExceptionClear(env);
+    if (!moi_android_system_bars(appearance)) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "moi: system bar appearance unavailable");
         return;
     }
@@ -187,22 +155,6 @@ bool moi_access_scroll(int id, bool forward) {
     return SDL_PushEvent(&e);
 }
 
-#ifdef __ANDROID__
-JNIEXPORT jboolean JNICALL Java_org_moi_scheme_MoiActivity_progressAction(
-    JNIEnv *env, jclass cls, jint id, jfloat value) {
-    (void)env;
-    (void)cls;
-    return moi_access_progress(id, value);
-}
-
-JNIEXPORT jboolean JNICALL Java_org_moi_scheme_MoiActivity_scrollAction(
-    JNIEnv *env, jclass cls, jint id, jboolean forward) {
-    (void)env;
-    (void)cls;
-    return moi_access_scroll(id, forward);
-}
-#endif
-
 static void moi_ui_item(int id, int role, int flags, const char *name, const char *value,
                         double x, double y, double w, double h,
                         double minimum, double maximum, double current, int parent,
@@ -281,6 +233,7 @@ void moi_ui_suspend(void) {
 void moi_ui_destroy(void) {
     moi_ui_suspend();
 #ifdef __ANDROID__
+    moi_android_watch_insets(0);
     moi_preedit_close();
 #endif
     if (enabled) moi_access_close();
@@ -295,6 +248,7 @@ void moi_ui_destroy(void) {
 static void moi_ui_enable(void) {
     action_event = SDL_RegisterEvents(6);
 #ifdef __ANDROID__
+    moi_android_watch_insets(action_event ? action_event + 1 : 0);
     moi_preedit_init();
 #endif
     enabled = true;
@@ -436,11 +390,11 @@ int moi_ui_event(SDL_Event *event) {
 #endif
     if (action_event && event->type == action_event + 1) {
 #ifdef __ANDROID__
-        SDL_LockSpinlock(&inset_lock);
-        bool rescale = insets[DENSITY_DPI] != pending[DENSITY_DPI];
+        int pending[MOI_INSET_COUNT];
+        moi_android_read_insets(pending);
+        bool rescale = insets[MOI_DENSITY_DPI] != pending[MOI_DENSITY_DPI];
         bool changed = SDL_memcmp(insets, pending, sizeof(insets)) != 0;
         if (changed) SDL_memcpy(insets, pending, sizeof(insets));
-        SDL_UnlockSpinlock(&inset_lock);
         if (!changed) return 0;
         if (rescale) moi_canvas_resize();
         visible_bottom = insets[0];

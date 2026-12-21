@@ -26,7 +26,7 @@
 int moi_register_files(bool enable);
 #endif
 #else
-#include <sys/system_properties.h>
+#include "android_window.h"
 #define MOI_TITLE "moi"
 #endif
 
@@ -56,9 +56,7 @@ static SDL_Renderer *create_renderer(const char *choice) {
 #ifdef __ANDROID__
     // Vulkan startup can crash SDL on API 30 or the emulator process
     // itself on API 35. Neither failure reaches SDL's error fallback.
-    char emulator[PROP_VALUE_MAX];
-    if (!SDL_strcmp(choice, "gpu") &&
-        __system_property_get("ro.kernel.qemu", emulator) > 0 && !SDL_strcmp(emulator, "1")) {
+    if (!SDL_strcmp(choice, "gpu") && moi_android_emulator()) {
         SDL_Log("moi: using default renderer on Android emulator");
         choice = "default";
     }

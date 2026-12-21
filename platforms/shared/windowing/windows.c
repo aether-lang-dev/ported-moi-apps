@@ -10,7 +10,7 @@
 #include "rendering/effects.h"
 #include <scheme.h>
 #ifdef __ANDROID__
-#include "bridge.h"
+#include "android_window.h"
 #endif
 
 typedef struct Viewport {
@@ -214,14 +214,7 @@ static int moi_window_command(Uint32 id, int op, int a, int b, const char *title
     if (!win || drawing) return 0;
     if (op == 0) return SDL_SetWindowFullscreen(win, a != 0);
 #ifdef __ANDROID__
-    if (op == 10) {
-        JNIEnv *env = moi_jni_begin(4);
-        if (!env) return 0;
-        jobject activity = SDL_GetAndroidActivity();
-        jmethodID set = moi_jni_method(env, activity, "requestOrientation", "(I)V");
-        if (set) (*env)->CallVoidMethod(env, activity, set, a);
-        return moi_jni_end(env) && set;
-    }
+    if (op == 10) return moi_android_orientation(a);
 #else
     switch (op) {
     case 1: return SDL_SetWindowTitle(win, title);

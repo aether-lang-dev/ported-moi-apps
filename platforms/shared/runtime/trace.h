@@ -1,11 +1,6 @@
 // Development host only. Keep the monotonic startup clock independent of
 // SDL initialization and sample resident memory only on an explicit request.
-#ifdef _WIN32
-#include <windows.h>
-#include <psapi.h>
-#else
-#include <sys/resource.h>
-#endif
+#include "runtime/peak_memory.h"
 
 static Uint64 trace_start, trace_rate, trace_heap;
 static void trace_begin(void) {
@@ -19,19 +14,5 @@ static Uint64 moi_trace(int field) {
         return (ticks / trace_rate) * 1000000 + (ticks % trace_rate) * 1000000 / trace_rate;
     }
     if (field == 2) return trace_heap;
-#ifdef _WIN32
-    PROCESS_MEMORY_COUNTERS counters = {0};
-    if (GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
-        return counters.PeakWorkingSetSize / 1024;
-#else
-    struct rusage usage;
-    if (getrusage(RUSAGE_SELF, &usage) == 0) {
-#ifdef MOI_MACOS
-        return usage.ru_maxrss / 1024;
-#else
-        return usage.ru_maxrss;
-#endif
-    }
-#endif
-    return 0;
+    return moi_peak_memory_kib();
 }

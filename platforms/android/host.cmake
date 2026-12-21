@@ -27,7 +27,8 @@ target_compile_definitions(chez PRIVATE ${cpu} _GNU_SOURCE WRITE_XOR_EXECUTE_COD
 target_include_directories(chez PUBLIC "${CHEZ_ROOT}/boot/${machine}"
     PRIVATE "${CHEZ_ROOT}/c" "${lz4}" "${adapter}")
 target_link_libraries(chez PUBLIC z m dl)
-add_library(main SHARED "${adapter}/callbacks.c" "${adapter}/services.c" "${adapter}/text.c" "${adapter}/access.c" "${adapter}/preedit.c")
+add_library(main SHARED "${adapter}/callbacks.c" "${adapter}/android_window.c"
+    "${adapter}/services.c" "${adapter}/text.c" "${adapter}/access.c" "${adapter}/preedit.c")
 if(MOI_EMBEDDED_VIEWS)
     target_compile_definitions(main PRIVATE MOI_EMBEDDED_VIEWS)
     target_sources(main PRIVATE "${adapter}/views.c")

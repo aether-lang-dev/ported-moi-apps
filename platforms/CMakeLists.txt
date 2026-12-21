@@ -29,6 +29,16 @@ target_sources(main PRIVATE
     shared/input/ui.c shared/input/clipboard.c
     shared/rendering/canvas.c shared/rendering/geometry.c shared/rendering/media.c shared/rendering/gradient.c shared/rendering/effects.c)
 include(shared/services/build.cmake)
+option(MOI_DEVELOPMENT "Link development host metrics" OFF)
+if(MOI_DEVELOPMENT)
+    target_compile_definitions(main PRIVATE MOI_DEVELOPMENT)
+    if(WIN32)
+        target_sources(main PRIVATE "${adapter}/peak_memory.c")
+        target_link_libraries(main PRIVATE psapi)
+    else()
+        target_sources(main PRIVATE shared/runtime/posix_memory.c)
+    endif()
+endif()
 
 # Only the SDK sources need the shared tree on their include path. Package
 # sources added below use the public headers and their own dependencies.
@@ -47,14 +57,6 @@ include(shared/rendering/shaders/build.cmake)
 option(MOI_RENDER_BENCHMARK "Compile the Daybreak test probe" OFF)
 if(MOI_RENDER_BENCHMARK)
     target_compile_definitions(main PRIVATE MOI_RENDER_BENCHMARK)
-    if(WIN32)
-        target_link_libraries(main PRIVATE psapi)
-    endif()
-endif()
-
-option(MOI_DEVELOPMENT "Link development host metrics" OFF)
-if(MOI_DEVELOPMENT)
-    target_compile_definitions(main PRIVATE MOI_DEVELOPMENT)
     if(WIN32)
         target_link_libraries(main PRIVATE psapi)
     endif()

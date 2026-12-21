@@ -1,5 +1,6 @@
 #include <SDL3/SDL.h>
 #include "services/system.h"
+#include "input/clipboard.h"
 #include "bridge.h"
 
 enum { IDLE, REQUESTING, APPROVED, REJECTED, CAPTURE_PROMPT };

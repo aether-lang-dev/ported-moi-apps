@@ -6,6 +6,7 @@ An app supplies Scheme modules, assets and a project manifest. Run `moi build` f
 
 | Host | What lives here |
 | --- | --- |
+| [Shared](shared/) | Chez startup, SDL loop, windows, drawing, events, service contracts and plugin ABI |
 | [Android](android/) | Gradle packaging, application and service manifests, resources, SDL activity, Java services, JNI adapters and the NDK build of the Chez kernel |
 | [Windows](windows/) | Win32 integration, resources, DirectWrite, accessibility and system services |
 | [Linux](linux/) | Desktop integration, text, accessibility and networking |

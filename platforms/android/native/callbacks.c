@@ -1,5 +1,6 @@
 #include "runtime/events.h"
 #include "runtime/integration.h"
+#include "accessibility/access.h"
 #include <jni.h>
 
 JNIEXPORT void JNICALL Java_org_moi_scheme_MoiActivity_queueLink(
@@ -27,4 +28,18 @@ JNIEXPORT void JNICALL Java_org_moi_scheme_MoiActivity_queueDocument(
 JNIEXPORT void JNICALL Java_org_moi_scheme_MoiActivity_shareResult(JNIEnv *env, jclass cls, jint result) {
     moi_post_action(result == 1 ? "(share selected)" :
                     result == 2 ? "(share cancelled)" : "(share failed)", 0);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_moi_scheme_MoiActivity_progressAction(
+    JNIEnv *env, jclass cls, jint id, jfloat value) {
+    (void)env;
+    (void)cls;
+    return moi_access_progress(id, value);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_moi_scheme_MoiActivity_scrollAction(
+    JNIEnv *env, jclass cls, jint id, jboolean forward) {
+    (void)env;
+    (void)cls;
+    return moi_access_scroll(id, forward);
 }

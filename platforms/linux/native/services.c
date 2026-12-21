@@ -1,5 +1,9 @@
 #include "services/system.h"
+#include "input/clipboard.h"
 #include <gio/gio.h>
+
+int moi_put_html(const char *plain, const char *html) { return moi_selection_write(plain, html); }
+char *moi_read_html(void) { return moi_selection_read(); }
 
 // GNOME schemas are optional on other desktops and headless hosts.
 static GVariant *read_setting(const char *schema_name, const char *key) {

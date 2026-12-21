@@ -4,7 +4,7 @@ set(boot "${CHEZ_ROOT}/ta6le/boot/ta6le")
 add_library(chez STATIC IMPORTED)
 set_target_properties(chez PROPERTIES IMPORTED_LOCATION "${boot}/libkernel.a"
     INTERFACE_INCLUDE_DIRECTORIES "${boot}")
-add_executable(main "${adapter}/services.c" "${adapter}/integration.c" "${adapter}/text.c" "${adapter}/access.c")
+add_executable(main shared/input/selection.c "${adapter}/services.c" "${adapter}/integration.c" "${adapter}/text.c" "${adapter}/access.c")
 target_compile_definitions(main PRIVATE MOI_LINUX)
 target_include_directories(main PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/../resources")
 set_target_properties(main PROPERTIES OUTPUT_NAME moi ENABLE_EXPORTS ON)
