@@ -46,7 +46,8 @@
       (ensure (eq? (and (find-at s name) #t) optional?) "Incorrect linkage of ~a" name))
       '("moi_db_open" "moi_pad_count"))
     (for-each (lambda (name) (ensure (not (find-at s name)) "Unexpected linkage of ~a" name))
-      '("moi_net_create" "moi_player_call" "moi_sound_load"))
+      '("moi_net_create" "moi_player_call" "moi_sound_load"
+        "moi_crypto_entropy" "moi_crypto_seal" "moi_vault_access" "moi_vault_erase"))
     (ensure (eq? (and (find-at s "moi_session_call") #t) (and mobile? optional?))
             "Incorrect Android media session linkage")
     (ensure (eq? (and (find-at s "moi_camera_count") #t) (and mac? optional? #t))
