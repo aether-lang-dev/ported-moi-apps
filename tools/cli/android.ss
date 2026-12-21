@@ -186,7 +186,11 @@
       (build-phase 'gradle
      (apply gradle (cat "-Pabi=" target) (cat "-PmoiRenderer=" (renderer))
            (cat "-PmoiBenchmark=" (on-off? (enabled? "MOI_RENDER_BENCHMARK")))
-           (append (opt variant (cat "-PmoiVariant=" (or variant "")))
+           ;; Gradle tracks obsolete task outputs by project and task path.
+           ;; Two variants use the same :app tasks with different outputs.
+           ;; Keep that history beside the outputs, sharing only the SDK caches.
+           (append (opt variant (cat "-PmoiVariant=" (or variant ""))
+                        "--project-cache-dir" (path work "gradle-state"))
                    (opt development? "-PmoiLive=true") (opt (enabled? "MOI_SERVICE_PROBE") "-PmoiServiceProbe=ON")
                    (opt project "-PmoiProject=true") (opt (file? (path plugins "permissions.txt")) "-PmoiPlugins=true")
                    (opt permissions? "-PmoiPermissions=true") (opt release? "-PmoiProduction=true")

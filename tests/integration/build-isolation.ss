@@ -1,10 +1,23 @@
-;; Reproduce two simultaneous Windows releases, including a warm cache.
+;; Reproduce two simultaneous Windows or Android releases, including a warm cache.
 ;; A successful exit cannot prove that the correct application was shipped.
 (define projects '("Amber" "Pearl"))
+(define platform-name (or requested "windows"))
+(define mobile? (member platform-name '("x86_64" "arm64-v8a")))
+(define (identity name) (cat "org.moi.isolation." (string-downcase name)))
 (define (args name)
-  (append cli (list "build" (tmp name) "--target" "windows" "--release")))
+  (append cli (list "build" (tmp name) "--target" platform-name "--release")))
 (define (inspect name log)
-  (let* ([file (built log)] [app (entry-bytes file "app.boot")]
+  (if mobile?
+      (let* ([file (built log)] [dir (release-work build platform-name (identity name))])
+        ;; A warm Gradle run can accidentally pass with a shared cleanup index.
+        (must-exist (path dir "gradle-state/buildOutputCleanup/cache.properties")
+                    (path dir "gradle/outputs/mapping/release/mapping.txt"))
+        (has (aapt "badging" file) (cat "package: name='" (identity name) "'"))
+        (expect (entry-bytes file "assets/content/identity.txt") => (string->utf8 name))
+        (digest (entry-bytes file "assets/app.boot")))
+      (inspect-windows name (built log))))
+(define (inspect-windows name file)
+  (let* ([app (entry-bytes file "app.boot")]
          [exe (entry-bytes file (cat (string-downcase name) ".exe"))])
     (expect (entry-bytes file "content/identity.txt") => (string->utf8 name))
     (has (utf8->string exe) name)
@@ -16,9 +29,9 @@
     (map (lambda (name log code)
            (ensure (zero? code) "Build failed ~a" (text log))
            (inspect name (text log))) names logs codes)))
-(ensure windows? "Run build-isolation on Windows")
+(ensure (or mobile? (and windows? (equal? platform-name "windows"))) "Choose Windows or an Android ABI")
 (for-each (lambda (name)
-  (moi "new" (tmp name) "--name" name "--id" (cat "org.moi.isolation." (string-downcase name)))
+  (moi "new" (tmp name) "--name" name "--id" (identity name))
   (save (tmp name "assets/identity.txt") name)
   (let ([main (tmp name "main.moi")])
     (save main (replace (text main) "Add one" name)))) projects)

@@ -77,9 +77,11 @@ jobs:
           ./moi.cmd test --suite distributions --build --target x86_64
       - name: Check release scaling and controlled field rejection
         run: ./moi.cmd test --suite core-scaling --target windows
-      - name: Stress concurrent Windows release packaging
+      - name: Stress concurrent Windows and Android release packaging
         run: |
           ./moi.cmd test --suite build-isolation
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./moi.cmd test --suite build-isolation --target x86_64
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./moi.cmd test --suite file-handlers
       - name: Verify the generated project on Windows and Android
