@@ -2,6 +2,8 @@
 (import (chezscheme) (moi private braces) (only (moi test) test expect expect-raises) (prefix (moi json) json:)
         (prefix (moi private capabilities) capabilities:))
 (define caller (current-directory))
+(include "tools/cli/base.ss")
+(include "tools/cli/clean.ss")
 (include "tools/cli/modules.ss")
 (define (reject! thunk)
   (expect-raises condition? (thunk)))

@@ -44,10 +44,18 @@
           (let ([codes (map (lambda (p) (wait-job p 1)) jobs)])
             (ensure (for-all zero? codes) "A library compiler failed. See the Scheme diagnostic above."))))
       (trace "Parallel libraries ~a + ~a" (length (vector-ref groups 0)) (length (vector-ref groups 1))))))
+;; Inspect imports as data inside this process. No application code is
+;; evaluated here. The actual compiler always gets a separate process.
+(define (plan-imports args)
+  (include "tools/compile-settings.ss")
+  (call/1cc
+    (lambda (skip)
+      (define (serial) (skip #f))
+      (include "tools/plan.ss"))))
 (define (compile-cached stage source assets config profile arguments)
   (define cache (under root (path "build/cache" profile)))
   (define args (append (list scheme "--script" "tools/compile.ss") arguments))
-  (define plan (path stage "plan.json"))
+  (define plan (and cache? (build-phase 'plan (plan-imports arguments))))
   (define profile-id (delay
     (hash-strings (append (list "2" machine-name profile machine)
       (map hash-file
@@ -76,9 +84,8 @@
   (define (reuse n)
     (let* ([k (key n)] [h (and k (restore (under cache (path "libs" k)) (node-files n)))])
       (and h (begin (hashtable-set! built (node-id n) (cat k h)) #t))))
-  (when cache? (apply run scheme "--libdirs" "scheme" "--script" "tools/plan.ss" arguments))
-  (if (not (file? plan)) (begin (trace "Scheme cache bypassed") (apply run args))
-      (let* ([nodes (map parse-node (vector->list (read-json plan)))]
+  (if (not plan) (begin (trace "Scheme cache bypassed") (apply run args))
+      (let* ([nodes (map parse-node plan)]
              [program (under cache (path "programs" (hash-strings (append (list (force profile-id) project-key entry)
                                                                        (map node-input nodes)))))]
              [pair (list (path stage "modules.txt") (path assets "app.boot"))]
@@ -95,7 +102,7 @@
             (let ([missing (reverse (fold-left (lambda (out n) (if (reuse n) out (cons n out))) '() nodes))])
               (trace "Scheme libraries reused ~a, compile ~a" (hashtable-size built) (length missing))
               (compiler-workers stage missing args)
-              (apply run args)
+              (build-phase 'link (apply run args))
               (ensure (equal? entry (hash-file source)) "Entry changed during compilation. Retry the build.")
               (for-each (lambda (n) (ensure (equal? (node-sha n) (hash-file (node-source n)))
                                      "Changed during compilation ~a" (node-source n))) nodes)

@@ -32,7 +32,7 @@
             (if (hex? id 20)
                 (map (lambda (prefix) (path "build/variants" id (cat prefix requested))) '("" "release-" "dev-"))
                 '())) (names (under root "build/variants")))
-          (append '("build/variants") (opt (option 'cache) "build/cache/variants")
+          (append '("build/variants") (opt (option 'cache) "build/cache/variants" "build/cache/cli")
             '("platforms/android/app/build" "platforms/android/app/.cxx" "platforms/android/build"
                     "android/app/build" "android/app/.cxx" "android/build")
             (map (lambda (n) (path "build/scratch" n))

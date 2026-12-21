@@ -19,7 +19,8 @@
   (for-each (lambda (n) (copy-tree (path src n) (path d n)))
             '("scheme" "tools/cli" "tools/editor" "tools/templates" "tools/live"))
   (for-each (lambda (n) (copy (path src n) (path d n)))
-            '("tools/moi.ss" "tools/editor.ss" "tools/starter/AGENTS.md" "docs/README.md"))
+            '("tools/moi.ss" "tools/plan.ss" "tools/compile-settings.ss" "tools/language.ss"
+              "tools/editor.ss" "tools/starter/AGENTS.md" "docs/README.md"))
   (when old? (copy (path src "platforms/android/app/build.gradle") (path d "platforms/android/app/build.gradle")))
   (save (path d ".source-sha256") (digest (string->utf8 v)))
   (unless old? (save (path d "VERSION") v)))
@@ -102,6 +103,23 @@
        (cons "flavors" (obj (cons "store" (obj '("targets" . #("arm64-v8a" "x86_64"))))))))
 (save (path app "main.moi") "(import moi)")
 (putenv "MOI_SDK" test-sdk)
+;; The CLI and its reader must come from the selected SDK. Reject a
+;; damaged object and notice changed inputs even with a fixed mtime.
+(let* ([home (framework patch-release)] [file (path home "tools/cli/main.ss")]
+       [cache (path home "build/cache/cli" (cat machine-name ".so"))]
+       [original (text file)])
+  (define (edit text)
+    (save file text)
+    (expect ((foreign-procedure "cli_set_mtime" (utf-8 integer-64) boolean) file 1700000000)))
+  (edit (cat original "\n(display \"probe-one\\n\")"))
+  (has (launch "docs") "probe-one")
+  (must-exist cache)
+  (save cache "invalid compiled object")
+  (has (launch "docs") "probe-one")
+  (edit (replace (text file) "probe-one" "probe-two"))
+  (has (launch "docs") "probe-two")
+  (edit original)
+  (lacks (launch "docs") "probe-two"))
 (for-each generate (list rc stable patch-release))
 (catalog old)
 (use original)

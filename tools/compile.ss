@@ -1,5 +1,6 @@
 (import (chezscheme))
 (include "tools/package-imports.ss")
+(define args (command-line-arguments))
 (include "tools/compile-settings.ss")
 (define unit (let ([s (getenv "MOI_COMPILE_UNIT")]) (and s (not (string=? s "")) s)))
 (define scratch (if unit (path-parent unit) work))

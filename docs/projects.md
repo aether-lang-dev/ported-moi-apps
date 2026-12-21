@@ -188,6 +188,8 @@ The [host profiles](../tools/cli/sdk.ss) select Windows x64, Linux x64, macOS x6
 
 ## Incremental builds
 
+The CLI caches its compiled Chez commands in `build/cache/cli` inside the selected SDK. It checks the source and object digests before loading them. Deleting the cache costs one compilation. Set `MOI_CACHE=off` to run from source. Project imports are planned in the CLI process and compiled in separate Chez processes. With `MOI_BUILD_TRACE=1`, the build reports elapsed milliseconds by phase. Planning and linking are part of the Scheme time. Avoid adding them a second time.
+
 `moi check`, `build`, `package` and `run` reuse compiled libraries under the framework's `build/cache` directory. Set `MOI_BUILD_TRACE=1` to see library counts and boot file reuse. A change to an imported macro invalidates its consumers, even if file timestamps stay the same. An entry-only edit keeps library objects and runs the whole-program compiler again. Unchanged builds can reuse the linked Scheme application. Native packaging, notices and signing run separately.
 
 The [Scheme planner](../tools/plan.ss) follows import sets and the application prelude. Independent groups can compile in two Chez processes. Set `MOI_JOBS=1` to serialize them. The cache checks the compiler, target, build profile, library sources, dependency identities and package pins. A missing or damaged object triggers a rebuild. Includes and unsupported headers fall back to ordinary compilation. For macros that depend on external files or environment variables, set `MOI_CACHE=off` to bypass the cache. To reclaim space, preview `moi clean --dry-run --cache` and review the [cleanup scope](#clean-build-outputs) before running `moi clean --cache`. Live sessions keep their own library identities.

@@ -93,12 +93,12 @@
      (printf "Ready ~a\n" boot)]
     [else
      (ensure (file? source) "Missing Scheme entry file ~a" source)
-     (unless (eq? action 'check) (install! profile))
-     (prepare!)
+     (unless (eq? action 'check) (build-phase 'setup (install! profile)))
+     (build-phase 'prepare (prepare!))
      (printf "Compiling ~a (~a)\n" source target)
      (if development? (start-live)
          (begin
-           (scratch work compile-project)
+           (build-phase 'scheme (scratch work compile-project))
            (unless (eq? action 'check) (if desktop? (build-desktop) (build-android)))))]))
 (define (build-command src)
   (define distributions empty)

@@ -1,10 +1,7 @@
 ;; Read imports as data, including the .moi prelude. Leave nonstandard
 ;; headers, cycles and dynamic includes to the normal serial compiler.
-(import (chezscheme) (prefix (moi json) json:))
-(include "tools/compile-settings.ss")
 (define seen (make-hashtable equal-hash equal?))
 (define plan '())
-(define (serial) (exit 0))
 (define (safe-name? part)
   (and (symbol? part)
        (let ([s (symbol->string part)])
@@ -57,5 +54,4 @@
       (let loop ()
         (let ([x (read p)])
           (unless (eof-object? x) (when (dynamic? x) (serial)) (loop))))))
-  (call-with-output-file (output "plan.json")
-    (lambda (p) (display (json:stringify (list->vector (reverse plan))) p))))
+  (reverse plan))

@@ -1,7 +1,11 @@
-(import (chezscheme) (moi private braces) (prefix (moi json) json:)
+(include "scheme/moi/private/braces.sls")
+(include "scheme/moi/private/capabilities.sls")
+(include "scheme/moi/json.sls")
+(import (moi private braces) (prefix (moi json) json:)
         (prefix (moi private capabilities) capabilities:))
 (include "tools/cli/modules.ss")
 (define (main)
+  (when (memq action '(build package prepare)) (trace "Phase launcher ~a ms" (real-time)))
   (validate-options)
   (let ([src (and input (absolute input))])
     (pin! (case action
@@ -37,5 +41,3 @@
       [(restart stop preview inspect repl profile history motion)
        (if development? (build-command src) (inspect-command))]
       [else (fail "Unknown command ~a" action)])))
-(guard (e [else (display-condition e (current-error-port)) (newline (current-error-port)) (exit 1)])
-  (main))

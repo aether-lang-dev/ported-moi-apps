@@ -1,5 +1,4 @@
 (include "tools/language.ss")
-(define args (command-line-arguments))
 (define source (cadr args))
 (define work (path-parent (caddr args)))
 (define (output file) (string-append work "/" file))

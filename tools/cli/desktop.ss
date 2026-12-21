@@ -124,7 +124,7 @@
       (commit-file (path d "app.zip") archive)
       (printf "Built ~a\n" archive)))))
 (define (build-desktop)
-  (desktop-compile)
+  (build-phase 'native (desktop-compile))
   (let* ([boot-files '("app.boot" "petite.boot" "NOTICES.txt")]
          [files (append boot-files (content! native) (stage-runtime))]
          [title (if release? (cfg "executable" (car (last-pair (split (cfg "id") ".")))) "moi")])
@@ -132,7 +132,7 @@
     (unless development?
       (verify-release-boot (path native "app.boot"))
       (executable! title)
-      (cond [windows? (windows-zip title files)] [(and release? mac?) (mac-bundle title files)]
+      (cond [windows? (build-phase 'package (windows-zip title files))] [(and release? mac?) (mac-bundle title files)]
             [release? (linux-tar title files)])
       (unless release?
         (printf "Built ~a\n" (exe (path native "moi")))
