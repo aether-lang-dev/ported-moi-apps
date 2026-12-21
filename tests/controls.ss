@@ -467,6 +467,22 @@
   (expect (= 360 (l:width (bounds 'panel))))
   (expect (= 128 (l:height (bounds 'panel)))))
 
+(test "A custom button can fill a note card without changing the default button height"
+  (define (show height fill?)
+    (let ([button (u:paint custom (u:button 'open "Yazd" '(open 1)))])
+      (resize-to
+        (u:inset 'margin 3 (if fill? (u:size #f #f button) button))
+        360 height)))
+  (show 106 #f)
+  (expect (< (l:height (bounds 'open)) 100))
+  (for-each
+    (lambda (h)
+      (show h #t)
+      (expect (= (- h 6) (l:height (u:node-visible-bounds (node 'open)))))
+      (send 'touch-down 30 (- h 12) 1)
+      (expect (send 'up 30 (- h 12) 1.08) => '(open 1)))
+    '(106 128)))
+
 (test "Segment and chip reflow preserve focus, order and explicit sizing"
   (define choices '((all . "All") (active . "In progress") (done . "Completed")))
   (define (show width)

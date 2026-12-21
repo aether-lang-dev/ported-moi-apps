@@ -157,7 +157,7 @@
     "One of disabled, pressed, focus, hover or idle." "(@ tree node)")
    (root-animation "Read the current value of a named animation channel attached to the root element."
     "A number." "(@ tree 'night)")
-   (paint "Replace a control's drawing with a procedure taking the mounted tree and node. Call `view/default-paint` from `moi/view` to include the built-in appearance."
+   (paint "Replace a control's drawing with a procedure taking the mounted tree and node. Drawing is clipped to the control. Use `(view/size #f #f (view/paint draw button))` to fill a sized inset. Call `view/default-paint` from `moi/view` to include the built-in appearance."
     "The element with its painter installed." "(@ (fn [tree node]\n     (canvas/rectangle (%node-bounds node) #x92f4cd)) control)")
    (gestures "Receive a gesture list for drag, drag-end, long press, tap or cancellation. The handler returns an application event or `#f`."
     "An element with gesture handling." "(@ (fn [e] (and (eq? (car e) :tap) '(open))) art)")

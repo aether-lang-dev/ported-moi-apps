@@ -79,6 +79,8 @@ Wrap a slider in `(view/slider-preview preview slider)` to defer an expensive op
 
 Wrap a control in `(view/paint painter element)`. The painter receives the tree and mounted node. It can read `view/node-value`, `view/node-selected?` and `view/node-theme`. For a slider, `view/node-range` returns `(low high step)` and `view/slider-track` returns the same bounds used for hit testing. Draw a visible focus indication when `view/focus-visible?` applies. The control keeps its role, input handlers, name and disabled state.
 
+Custom drawing stays inside the control's bounds. A button keeps its usual height inside a taller inset. To make the whole inset child interactive, use `(view/size #f #f (view/paint draw-card button))` inside the sized row. [Folio](../examples/folio/folio/view.moi) uses this pattern so the title and both preview lines share the button's paint area and tap target.
+
 Android exposes a switch, radio button, seek bar, progress bar or spinner, with range values where appropriate. Windows exposes the corresponding MSAA roles, including a check button for the switch. Assistive clients can set the slider value on either platform. The reading log demonstrates each range changing in response to input.
 
 ## Search, options and dates
