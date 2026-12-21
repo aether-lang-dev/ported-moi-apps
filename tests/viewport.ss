@@ -61,4 +61,4 @@
 (c:responsive!)
 (expect-raises condition? (c:window-size! 0 640))
 (when (eq? (machine-type) 'ta6nt) (expect (c:window-size! (if (getenv "MOI_TEST_WIDE") 512 360) 640)))
-(moi:run 0 (lambda (state event) (+ state 1)) view)
+(moi:run 0 (lambda (state event) (if (eq? (car event) 'tap) (+ state 1) state)) view)

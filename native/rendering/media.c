@@ -137,6 +137,12 @@ void moi_media_destroy(MoiMedia *state) {
     SDL_free(state);
 }
 
+int moi_media_texture_count(void) {
+    int count = 0;
+    for (Entry *entry = media->oldest; entry; entry = entry->newer) ++count;
+    return count;
+}
+
 void moi_media_clear(void) {
 #ifdef MOI_PLUGINS
     moi_plugins_reset();

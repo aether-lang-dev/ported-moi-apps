@@ -41,6 +41,7 @@ static bool smoke;
 static bool presented;
 static int frames;
 static bool simulate_loss;
+static bool simulate_reset, simulate_display;
 #ifdef MOI_RENDER_BENCHMARK
 #include "../../tests/renderer-profile.h"
 #endif
@@ -340,20 +341,35 @@ static int moi_next(void) {
 #endif
     int pending = pending_callback();
     if (pending) return pending;
+    SDL_Event e;
+    bool injected = false;
     if (smoke) {
         if (simulate_loss && frames == 1) {
             simulate_loss = false;
             return renderer_lost();
         }
         if (frames >= 3) return 1;
-        if (frames > 0) {
+        if (frames > 0 && (simulate_reset || simulate_display)) {
+            SDL_zero(e);
+            if (simulate_reset) {
+                e.type = frames == 1 ? SDL_EVENT_RENDER_TARGETS_RESET : SDL_EVENT_RENDER_DEVICE_RESET;
+                e.render.windowID = SDL_GetWindowID(window);
+            } else if (frames == 1) {
+                e.type = SDL_EVENT_WINDOW_DISPLAY_CHANGED;
+                e.window.windowID = SDL_GetWindowID(window);
+            } else {
+                e.type = SDL_EVENT_DISPLAY_CONTENT_SCALE_CHANGED;
+                e.display.displayID = SDL_GetDisplayForWindow(window);
+            }
+            injected = true;
+        } else if (frames > 0) {
             x = 180;
             y = frames == 1 ? 300 : 560;
             return 2;
         }
     }
-    SDL_Event e;
-    while (SDL_PollEvent(&e)) {
+    while (injected || SDL_PollEvent(&e)) {
+        injected = false;
         if (moi_events_wake(&e)) continue;
 #ifndef __ANDROID__
         if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED || e.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
@@ -399,11 +415,17 @@ static int moi_next(void) {
         case SDL_EVENT_RENDER_DEVICE_LOST:
             return renderer_lost();
         case SDL_EVENT_RENDER_DEVICE_RESET:
-        case SDL_EVENT_RENDER_TARGETS_RESET:
+        case SDL_EVENT_RENDER_TARGETS_RESET: {
+            int cached = smoke ? moi_media_texture_count() : 0;
             moi_modules_bind_renderer(renderer);
             moi_media_clear();
+            if (smoke)
+                SDL_Log("moi: %s reset, textures %s -> %d",
+                        e.type == SDL_EVENT_RENDER_TARGETS_RESET ? "targets" : "device",
+                        cached ? "populated" : "empty", moi_media_texture_count());
             moi_canvas_resize();
             return 5;
+        }
 #ifdef __ANDROID__
         // Android can replace the surface without changing its size. The
         // lifecycle notification precedes window restoration, so even an
@@ -414,6 +436,9 @@ static int moi_next(void) {
 #endif
         case SDL_EVENT_WINDOW_EXPOSED:
         case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
+        // Moving between displays can change the safe area without
+        // changing the pixel size or scale, even without window/watch!.
+        case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
             moi_canvas_resize();
@@ -555,6 +580,8 @@ int main(int argc, char **argv) {
 #endif
     smoke = argc > 1 && !SDL_strcmp(argv[1], "--smoke");
     simulate_loss = smoke && argc > 2 && !SDL_strcmp(argv[2], "--device-lost");
+    simulate_reset = smoke && argc > 2 && !SDL_strcmp(argv[2], "--renderer-reset");
+    simulate_display = smoke && argc > 2 && !SDL_strcmp(argv[2], "--display-changed");
     presented = false;
     frames = 0;
     SDL_SetAtomicInt(&suspended, 0);
@@ -604,7 +631,7 @@ int main(int argc, char **argv) {
     window = SDL_CreateWindow(MOI_TITLE, 360, 640, smoke ? SDL_WINDOW_HIDDEN : 0);
 #endif
     const char *choice = SDL_GetHint("MOI_RENDERER");
-    renderer = window ? create_renderer(choice ? choice : MOI_RENDERER) : NULL;
+    renderer = window ? create_renderer(choice && *choice ? choice : MOI_RENDERER) : NULL;
     if (renderer
         && SDL_SetRenderLogicalPresentation(renderer, 360, 640, SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
         moi_canvas_init(window, renderer);
