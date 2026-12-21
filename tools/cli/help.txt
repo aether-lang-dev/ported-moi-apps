@@ -23,6 +23,7 @@ moi • Chez Scheme and SDL3
   moi test PROJECT --filter TEXT   Run named tests containing TEXT (case-insensitive)
   moi test --with-examples   Include the example test suites
   moi tools release-guide --source DIR --output NOTES [--with-examples]
+  moi tools build-speed --target TARGET [--runs 1..15] [--warm-framework]
   moi update [--project MyApp] [--registry file-or-https]
   moi add package[@version] --dev   Pin for tests only
   moi add|update package[@version]|path/to/library.zip|https://... [--project MyApp] [--sha256 HEX] [--registry file-or-https] [--target ...]
