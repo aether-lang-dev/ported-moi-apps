@@ -196,6 +196,8 @@ The [Scheme planner](../tools/plan.ss) follows import sets and the application p
 
 For Windows, Ninja checks whether the existing native executable is current before moi initializes Visual Studio. A changed build configuration, native plugin or shader project goes through CMake. The ZIP is assembled from the current assets on every build.
 
+An unchanged Android release APK build can reuse Gradle’s unsigned outputs. The CLI checks the staged program, assets, resources, manifest inputs, native sources, pinned tool versions, build configuration, APK, symbols and R8 mapping by content. Packaging checks and any requested signing still run. Bundles, native plugins, Maven graphs, the optional image decoder and custom Gradle initialization use Gradle every time. After modifying an installed toolchain in place, use `MOI_CACHE=off` for a fresh build. Use `--offline` to prevent dependency downloads on a prepared machine.
+
 ## How builds work
 
 1. The [CLI](../tools/moi.ss) prepares Chez on the host. For Android it also generates a cross-compiler and target headers.

@@ -154,6 +154,7 @@
   (apply run java "-Xmx64m" "-Xms64m" "-Dorg.gradle.appname=gradle" "-classpath"
          (path sdk "gradle-8.11.1/lib/gradle-gradle-cli-main-8.11.1.jar") "org.gradle.launcher.GradleMain"
          "-p" (path root "platforms/android") args))
+(include "tools/cli/android-cache.ss")
 (define (build-android)
   (when variant (set! outputs (path work "gradle/outputs")))
   (let* ([content (content! assets)] [permissions? (android-resources!)]
@@ -163,12 +164,20 @@
          [writing? (option 'write-lock)]
          [task (cond [bundle? ":app:bundleRelease"] [release? ":app:assembleRelease"] [else ":app:assembleDebug"])]
          [file (path outputs (cond [bundle? "bundle/release/app-release.aab"]
-                                   [release? "apk/release/app-release-unsigned.apk"] [else "apk/debug/app-debug.apk"]))])
+                                   [release? "apk/release/app-release-unsigned.apk"] [else "apk/debug/app-debug.apk"]))]
+         [stamp (under work "apk-receipt")]
+         [files (append (list file (path outputs "native-debug-symbols/release/native-debug-symbols.zip"))
+                        (opt (android-minify?) (path outputs "mapping/release/mapping.txt")))]
+         [key (build-phase 'inputs (android-inputs permissions?))]
+         [receipt (android-receipt key files)]
+         [hit? (and receipt (file? stamp) (equal? receipt (text stamp)))])
     (ensure (or (not writing?) maven?) "No selected Maven dependencies to lock")
     (when (and maven? (not writing?))
       (ensure (file? lock) "Missing ~a. Run the matching moi build with --write-lock and review its hashes." lock)
       (copy lock (under work "expected-lock.json")))
-    (build-phase 'gradle
+    (if hit?
+      (trace "Reused verified Android outputs")
+      (build-phase 'gradle
      (apply gradle (cat "-Pabi=" target) (cat "-PmoiRenderer=" (renderer))
            (cat "-PmoiBenchmark=" (on-off? (enabled? "MOI_RENDER_BENCHMARK")))
            (append (opt variant (cat "-PmoiVariant=" (or variant "")))
@@ -181,7 +190,7 @@
                    (opt android-plan (cat "-PmoiAndroid=" (path work "android-plugins.json")))
                    (opt (option 'offline) "--offline") (opt writing? "-PmoiWriteLock=true")
                    (opt (and release? cache? (not maven?)) "--configuration-cache")
-                   (list (if writing? ":app:moiLock" task) "--console=plain"))))
+                   (list (if writing? ":app:moiLock" task) "--console=plain")))))
     (when writing?
       (let ([tmp (cat lock "." (fresh) ".tmp")])
         (copy (under work "resolved-lock.json") tmp)
@@ -189,6 +198,10 @@
         (printf "Review the complete Maven graph and SHA-256 digests before committing ~a\n" lock)
         (exit 0)))
     (build-phase 'verify (verify-android file content))
+    (when (and key (not hit?))
+      (ensure (equal? key (android-inputs permissions?)) "Android inputs changed during the build. Retry.")
+      (let ([value (android-receipt key files)])
+        (when value (publish-bytes stamp (string->utf8 value)))))
     (if release? (build-phase 'package (package-android file))
         (let ([out (if development? (path work "dev.apk") (path (if flavor work build) (cat "moi" (flavor-tag) "-" target ".apk")))])
           (apk-sign "verify" file)
