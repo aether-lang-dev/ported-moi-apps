@@ -38,6 +38,7 @@
 (include "tools/cli/build.ss")
 (include "tools/cli/assets.ss")
 (include "tools/cli/artifacts.ss")
+(include "tools/cli/receipt.ss")
 (include "tools/cli/desktop.ss")
 (include "tools/cli/android.ss")
 (include "tools/cli/live.ss")

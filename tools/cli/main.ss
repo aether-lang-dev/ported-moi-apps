@@ -12,7 +12,7 @@
             [(docs search info) cwd]
             [(lsp) (absolute (env "MOI_EDITOR_PROJECT" cwd))]
             [(doctor) (and (option 'project) (absolute (option 'project)))]
-            [(add update remove) (absolute (option 'project cwd))]
+            [(add update remove release) (absolute (option 'project cwd))]
             [(fmt lint) (or src cwd)]
             [(check test package build run dev profile migrate deps publish) src]
             [else #f]))
@@ -24,6 +24,7 @@
       [(docs) (load "tools/cli/docs.ss")]
       [(setup) (install! profile) (printf "Ready ~a\n" sdk)]
       [(doctor) (when (option 'project) (load "tools/cli/diagnose.ss")) (doctor)]
+      [(release) (load "tools/cli/release-check.ss")]
       [(upgrade)
        ;; Compare the project pin to this SDK, without delegating to the old one.
        (let* ([d (absolute (option 'project cwd))] [pin (path d ".moi-version")]

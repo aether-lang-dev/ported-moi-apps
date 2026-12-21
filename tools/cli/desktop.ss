@@ -81,6 +81,7 @@
     (if (and prior (equal? (take record 64) signature))
         (trace "Reused verified Windows archive")
         (begin (publish-bytes zip (make-zip entries #t prior)) (save stamp (cat signature (hash-file zip)))))
+    (when base (record-release zip (list (cat base ".pdb")) '()))
     (printf "Built ~a\n" zip)))
 (define (linux-tar exe files)
   (ensure (not (member exe '("content" "lib"))) "Reserved executable name")

@@ -6,6 +6,7 @@ moi • Chez Scheme and SDL3
   moi upgrade --dry-run [--project DIR] [--registry FILE] [--target TARGET] [--flavor NAME] [--offline]
   moi doctor [--project DIR [--flavor NAME] [--offline]] [--host-only | --target windows|linux|macos|arm64-v8a|x86_64]
   moi prepare [--host-only | --target windows|linux|macos|arm64-v8a|x86_64] [--release]
+  moi release check --project DIR --target TARGET --source APK|AAB|ZIP [--flavor NAME] [--previous APK|AAB] [--certificate SHA256]
   moi clean [--dry-run] [--cache] [--target windows|linux|macos|arm64-v8a|x86_64]
   moi new Counter [--name "Tap Counter"] [--id com.example.counter]
   moi new counter.moi

@@ -2,6 +2,24 @@
 
 From the parent of a [project](projects.md), pass `--release` and select the target explicitly. Desktop builds use the matching host OS. Give the app its own ID, version and icons before packaging. The [SDK release procedure](../AGENTS.md) applies to maintainers of moi itself.
 
+## Check a saved release
+
+Save the source revision, `.moi-version`, `moi.json`, vendor archives, Android locks and the exact build command. Keep the release output directory together. Starting in 0.80, a Windows ZIP, APK or AAB has a private `<artifact>.moi-release.json` receipt binding its digest to the SDK, effective configuration, flavor, target and matching diagnostic files. Archive these before rebuilding the same version. The receipt is local bookkeeping. Trust it only from your own build system.
+
+```sh
+moi release check --project Counter --target windows --source path/to/counter-0.1.0-windows-x64.zip
+moi release check --project Counter --target arm64-v8a --source path/to/new.apk --previous path/to/old.apk
+moi release check --project Counter --target arm64-v8a --flavor store --source path/to/new.aab --certificate SHA256
+```
+
+Use the original project, SDK and filenames. Substitute a real SHA-256 certificate fingerprint, with or without colons. The commands read files without rebuilding or accessing signing keys. All three check the receipt, runtime files, notices and app assets. Windows also checks the executable, runtime libraries and private PDB digest. Check Authenticode separately. To update a Windows installation, extract into a fresh directory, test it and replace the old application directory together. Keep user data outside it.
+
+For Android the checker rejects unsigned artifacts and standard Android debug certificates, inspects native libraries and symbols, and checks R8 mappings when enabled. An ad hoc `--no-shrink` build fails review against a minified project. APK checks inspect the manifest identity, version, permissions, debuggable flag and ZIP alignment. AAB checks verify the archive signature and embedded metadata files, and rely on the receipt for identity, version and requested permissions. Review merged permissions and generated device APKs in the store before rollout. Compare upload keys with upload keys and app signing keys with app signing keys.
+
+Use `--previous` for the same format to require the same application ID, matching signer and a higher Android version code. Previous bundles also need their receipt. Without it the checker reports that continuity was skipped. Use `--certificate` to enforce a known signer even for the first release. Review permissions and licenses yourself. This check covers Windows x64, Android arm64-v8a and Android x86_64.
+
+To rehearse recovery, restore the saved sources to another directory with the matching SDK and dependency cache. Run `moi deps . --offline --target windows`, then `moi build . --offline --release --target windows` and check the new ZIP. Launch the extracted program outside the source tree. Compare behavior and packaged content. Toolchain paths, timestamps and signatures can differ.
+
 ## Windows
 
 `moi build Counter --release --target windows` produces a portable ZIP in the SDK checkout under `build/release/<id>/`. The command prints its path. Extract the whole ZIP and start the executable. It runs without a console. Standard input returns EOF and ordinary Scheme output is discarded. Use `moi/log-line` for diagnostic messages. Keep all DLLs, the boot images, notices and content next to it.

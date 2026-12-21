@@ -1,5 +1,5 @@
 ;; Accept both documented GNU spellings and existing -Target/-HostOnly clients.
-(define commands '(help docs tools emulator setup doctor upgrade prepare clean new migrate fmt lint lsp publish search info check
+(define commands '(help docs tools emulator setup doctor upgrade release prepare clean new migrate fmt lint lsp publish search info check
                   build package deps add update remove run test dev profile restart stop inspect preview repl history motion))
 (define history-flags '(pause back forward resume branch clear))
 (define history-actions (append history-flags '(record rewind)))
@@ -13,7 +13,7 @@
   (append history-flags suite-flags '(check dry-run cache dev json release host-only pick reset disabled selected from-054 from-055 offline write-lock no-shrink
                         restore scheme checkout publish warm-framework legacy prepare-only headless with-examples undo save edits)))
 (define values-needed
-  (append suite-values '(record rewind exclude suite registry kind project sha256 format target renderer seconds output serial name site flavor filter
+  (append suite-values '(previous certificate record rewind exclude suite registry kind project sha256 format target renderer seconds output serial name site flavor filter
                          editor expression replace speed width height theme radius font-size id source repository version)))
 (define (key-name name)
   (define k (string->symbol (string-downcase name)))
@@ -52,7 +52,7 @@
                      [else (or requested "arm64-v8a")]))
 (define desktop? (member target '("windows" "linux" "macos" "host")))
 (define development? (or (eq? action 'dev) (and (eq? action 'profile) input)))
-(define release? (or (option 'release) (eq? action 'package)))
+(define release? (or (eq? action 'release) (option 'release) (eq? action 'package)))
 (define flavor (option 'flavor))
 (define kind (choice 'kind '("native" "ui" "scheme")))
 (define package-format (choice 'format '("aab" "apk" "library")))
@@ -62,6 +62,11 @@
     (ensure (and (real? n) (<= lo n hi) (or (not integer?) (fixnum? n))) "~a must be between ~a and ~a" k lo hi)
     n))
 (define (validate-options)
+  (when (eq? action 'release)
+    (ensure (and (equal? input "check") (option 'source) (member requested '("windows" "arm64-v8a" "x86_64"))
+                 (for-all (lambda (item) (memq (car item) '(action input source project target flavor previous certificate))) opts)
+                 (or (not desktop?) (not (or (option 'previous) (option 'certificate)))))
+            "Use moi release check --project DIR --target TARGET --source APK|AAB|ZIP. Only Android accepts --previous or --certificate."))
   (when (eq? action 'upgrade)
     (ensure (and (option 'dry-run) (not input)
                  (for-all (lambda (item) (memq (car item) '(action input dry-run registry offline target project flavor))) opts))
@@ -112,9 +117,9 @@
     (when (option (car rule))
       (ensure (memq action (cdr rule)) "Use --~a with ~a." (car rule) (cdr rule))))
     '((write-lock build) (offline doctor upgrade check deps build run package test)
-      (flavor doctor upgrade check build run test deps package add update remove) (suite test) (from-054 migrate) (from-055 migrate) (headless emulator) (prepare-only emulator) (check fmt lint) (scheme repl) (dev add) (kind new) (name new) (id new)
+      (flavor release doctor upgrade check build run test deps package add update remove) (suite test) (from-054 migrate) (from-055 migrate) (headless emulator) (prepare-only emulator) (check fmt lint) (scheme repl) (dev add) (kind new) (name new) (id new)
       (json history motion inspect search info) (registry upgrade search info add update test) (sha256 add update)
-      (project doctor upgrade add remove update tools) (source tools test) (repository tools) (version tools) (publish tools) (checkout tools) (legacy tools) (warm-framework tools) (format package) (host-only setup doctor prepare) (release build prepare package)))
+      (previous release) (certificate release) (project release doctor upgrade add remove update tools) (source release tools test) (repository tools) (version tools) (publish tools) (checkout tools) (legacy tools) (warm-framework tools) (format package) (host-only setup doctor prepare) (release build prepare package)))
   (when (option 'write-lock) (ensure (and input (not desktop?)) "Use --write-lock with an Android project build"))
   (when flavor
     (ensure (and (namespace? flavor) (<= (len flavor) 32) (not (option 'suite)) (not (equal? package-format "library")))
