@@ -3,10 +3,12 @@
   (import (chezscheme) (prefix (moi private trace) trace:) (moi private diagnostics) (moi private native) (moi private permissions)
           (prefix (moi private media-events) media:)
           (only (moi private preferences) preferences-changed?)
-          (moi private timers) (only (moi private workers) with-workers poll-workers! workers-pending? closing?)
+          (moi private timers) (only (moi private workers) with-workers poll-workers! workers-pending? closing?
+                                     delivery-owner discard-deliveries!)
           (prefix (moi private session) session:) (only (moi private reactive) epoch))
 
   (define-record-type failure (fields phase event condition))
+  (define-record-type delivery (fields key message))
 
   (define (report issue)
     (report! (failure-phase issue) (failure-event issue) (failure-condition issue)))
@@ -54,6 +56,7 @@
     (define back '())
     (define capacity 1024)
     (define queued 0)
+    (define owned 0)
     (define overflow? #f)
     (define alarms '())
     (define now 0.0)
@@ -62,6 +65,15 @@
     (define paused? #f)
     (define stopped? #f)
 
+    ;; A worker can retire before its last event reaches update. Keep its
+    ;; key only as long as that event is pending. No global key history.
+    (define (discard! key)
+      (define (matches? entry)
+        (and (delivery? entry) (equal? key (delivery-key entry))
+             (begin (set! owned (- owned 1)) (set! queued (- queued 1)) #t)))
+      (when (positive? owned)
+        (set! front (remp matches? front))
+        (set! back (remp matches? back))))
     (define (send! message)
       (unless (and (list? message) (pair? message) (symbol? (car message))
                    (not (memq (car message) '(start stop pause resume tap timer))))
@@ -74,7 +86,9 @@
              #f]
             [else
              (set! queued (+ queued 1))
-             (set! back (cons message back))
+             (let ([owner (delivery-owner)])
+               (when owner (set! owned (+ 1 owned)))
+               (set! back (cons (if owner (make-delivery (car owner) message) message) back)))
              #t]))
 
     (define (poll-producers! paused?)
@@ -89,7 +103,9 @@
 
     (define (apply-effect effect)
       (cond [(timer? effect) (set! alarms (schedule alarms now effect))]
-            [(procedure? effect) (effect (session:guard-send send!))]
+            [(procedure? effect)
+             (parameterize ([discard-deliveries! discard!])
+               (effect (session:guard-send send!)))]
             [else (error 'with-effects "expected a timer command or procedure" effect)]))
 
     (define (commit! next)
@@ -119,7 +135,9 @@
               ;; Reserve the first freed slot before the handler can
               ;; replenish a completely full queue. Preserve FIFO order.
               (when full? (set! full? #f) (poll-producers! #f))
-              (handle event)
+              (if (delivery? event)
+                  (begin (set! owned (- owned 1)) (handle (delivery-message event)))
+                  (handle event))
               (loop (- budget 1)))))))
 
     (define (tick)
@@ -171,7 +189,7 @@
         (lambda (replacement) (set! model replacement) (set! dirty? #t))
         (lambda () (stop!) (set! stopped? #f))
         (lambda ()
-          (set! front '()) (set! back '()) (set! queued 0) (set! alarms '())
+          (set! front '()) (set! back '()) (set! queued 0) (set! owned 0) (set! alarms '())
           (set! overflow? #f) (set! previous #f)))
       (trace:begin-frame!)
       (let ([time (seconds)])

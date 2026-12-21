@@ -145,7 +145,7 @@
     "An effect to return with the model." "(@ 'inbox (fn [wake!] (values next-event! (attach! wake!))))")
    (perform "Run `work` with a progress reporter and a cancellation predicate on a worker thread. The optional timeout is in seconds. Use a shared lane to serialize work."
     "An effect for `moi/with-effects`. Handle `(worker key status value)` in your update function." "(@ 'scan (fn [report cancelled?] (scan report cancelled?)) 10)")
-   (cancel "Detach a subscription or request cancellation of background work with this key. Workers can poll their cancellation predicate to stop early."
+   (cancel "Detach a subscription or request cancellation of background work with this key. Discard its undelivered results, including queued messages. Ordinary dispatches and completed writes are unaffected. Workers must check their cancellation predicate."
     "An effect for `moi/with-effects`." "(@ 'scan)")))
 
 (document! "async"

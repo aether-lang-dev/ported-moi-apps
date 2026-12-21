@@ -27,7 +27,7 @@
   (else => model))
 ```
 
-`(async/perform key work [timeout [lane]])` accepts a timeout in seconds or `#f`. Use an immutable key. Starting another job with an equal key cancels the previous one. `async/cancel` suppresses future delivery and signals the worker. Events already in the application queue can still arrive.
+`(async/perform key work [timeout [lane]])` accepts a timeout in seconds or `#f`. Use an immutable key. Starting another job or subscription with an equal key cancels the previous one. From 0.78.0, cancellation also removes undelivered results from the application queue, even after the job finished or a source reached EOF. Events already handled, ordinary dispatches and external writes are unaffected. Cancel page-owned keys when leaving a screen. Give independent screens distinct keys, for example `(list 'preview page-id)`.
 
 | Event | Meaning |
 | --- | --- |

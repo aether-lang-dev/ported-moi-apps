@@ -1,5 +1,6 @@
 (library (moi private workers)
-  (export perform cancel watch with-workers poll-workers! workers-pending? flush closing? abandon-workers!)
+  (export perform cancel watch with-workers poll-workers! workers-pending? flush closing? abandon-workers!
+          delivery-owner discard-deliveries!)
   (import (chezscheme))
 
   ;; Scheduling is single-threaded. Workers only publish to their own
@@ -9,6 +10,12 @@
     (fields key lane work deadline send lock
             (mutable thread) (mutable progress) (mutable result) (mutable cancelled?)))
   (define scope (make-thread-parameter #f))
+  ;; Only the host's queue needs ownership. Direct consumers such as
+  ;; tests and live sessions still receive the original event lists.
+  (define delivery-owner (make-thread-parameter #f))
+  (define discard-deliveries! (make-thread-parameter (lambda (key) (void))))
+  (define (publish! key send! event)
+    (parameterize ([delivery-owner (list key)]) (send! event)))
   (define (owner)
     (let ([p (scope)])
       (unless (and p (= (pool-owner p) (get-thread-id)))
@@ -43,14 +50,17 @@
               (signal))))
         (cancel-key! p key)
         (when (>= (length (pool-sources p)) 64) (error 'watch "too many active subscriptions"))
-        (let-values ([(poll dispose) (start wake!)])
-          (unless (and (procedure? poll) (procedure? dispose))
-            (when (procedure? dispose) (dispose))
-            (error 'watch "setup must return poll and cleanup procedures"))
-          (source-poll-set! s poll)
-          (source-dispose-set! s dispose)
-          (pool-sources-set! p (cons s (pool-sources p)))
-          (signal)))))
+        (guard (e [else
+                   ;; A setup procedure can leak wake! before it fails.
+                   (guard (secondary [else (void)]) (detach! p s))
+                   (raise e)])
+          (let-values ([(poll dispose) (start wake!)])
+            (when (procedure? dispose) (source-dispose-set! s dispose))
+            (unless (and (procedure? poll) (procedure? dispose))
+              (error 'watch "setup must return poll and cleanup procedures"))
+            (source-poll-set! s poll)
+            (pool-sources-set! p (cons s (pool-sources p)))
+            (signal))))))
   (define (poll-source! p s limit)
     (when (with-mutex (source-lock s)
             (and (not (source-stopped? s)) (source-ready? s)
@@ -59,7 +69,7 @@
         (let ([event ((source-poll s))])
           (cond [(eof-object? event) (detach! p s)]
                 [event
-                 ((source-send s) event)
+                 (publish! (source-key s) (source-send s) event)
                  (if (> budget 1) (loop (- budget 1))
                      (begin
                        (with-mutex (source-lock s) (source-ready?-set! s #t))
@@ -73,6 +83,7 @@
                 sources)
       (when first (raise (car first)))))
   (define (cancel-key! p key)
+    ((discard-deliveries!) key)
     (for-each (lambda (s) (when (equal? (source-key s) key) (detach! p s))) (pool-sources p))
     (for-each (lambda (j) (when (equal? (job-key j) key) (cancel-job! j))) (pool-jobs p)))
   (define (cancel key) (lambda (send!) (cancel-key! (owner) key)))
@@ -130,7 +141,8 @@
              (pool-jobs-set! p (append jobs (list j))))
            (schedule! p (and (closing?) j))))]))
   (define (deliver j entry)
-    (when entry ((job-send j) (list 'worker (job-key j) (car entry) (cdr entry)))))
+    (when entry (publish! (job-key j) (job-send j)
+                  (list 'worker (job-key j) (car entry) (cdr entry)))))
   (define (retain? j paused? quota)
     (let-values ([(progress result finished?)
                   (with-mutex (job-lock j)

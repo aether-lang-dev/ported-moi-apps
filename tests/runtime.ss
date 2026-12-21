@@ -314,3 +314,57 @@
      (expect (for-all positive? (vector->list seen)))))
  '(832 833 1023 1024))
 (display "PASS sustained dispatch leaves a fair turn for every subscription\n")
+
+;; A subscription may have reached EOF before the page transition is
+;; handled. Its queued messages still belong to the old page, even with
+;; the same payload as an ordinary event or a different producer's.
+(for-each
+ (lambda (replacement?)
+   (let ([seen '()] [closed 0])
+     (define (one key value)
+       (async:watch key (lambda (wake!)
+         (let ([next value])
+           (values (lambda () (let ([v next]) (set! next (eof-object)) v))
+                   (lambda () (set! closed (+ 1 closed))))))))
+     (set! input '((0 0) (1 0) (2 0) (3 1)))
+     (moi:run 0
+       (lambda (m e)
+         (case (car e)
+           [(start)
+            (moi:with-effects m (moi:dispatch '(leave))
+              (one '(page 1) '(late)) (one '(page 2) '(keep)) (moi:dispatch '(late)))]
+           [(leave)
+            (moi:with-effects m (if replacement? (one (list 'page 1) '(new)) (async:cancel '(page 1))))]
+           [(late keep new) (set! seen (cons e seen)) m]
+           [else m]))
+       (lambda (_) (void)))
+     (expect (= 0 ((scheme-start))))
+     (expect (reverse seen) => (if replacement? '((late) (keep) (new)) '((late) (keep))))
+     (expect closed => (if replacement? 3 2))))
+ '(#f #t))
+(display "PASS navigation retires even queued async results without filtering ordinary messages\n")
+
+;; Accumulate a real worker completion while paused. Resume cancels
+;; the page before the queued completion is allowed into update.
+(let ([seen '()] [complete? #f] [lock (make-mutex)] [delays 0])
+  (mock! 'delay-ms (lambda (_)
+    (set! delays (+ 1 delays))
+    (let ([end (+ (real-time) 3000)])
+      (let wait ()
+        (unless (with-mutex lock complete?)
+          (expect (< (real-time) end))
+          (sleep (make-time 'time-duration 1000000 0)) (wait))))))
+  (set! input '((0 3) (1 0) (2 0) (3 4) (4 0) (5 1)))
+  (moi:run 0 (lambda (m e)
+    (case (car e)
+      [(start) (moi:with-effects m
+        (async:perform 'page (lambda (_ cancelled?)
+          (with-mutex lock (set! complete? #t))
+          'obsolete)))]
+      [(resume) (moi:with-effects m (async:cancel 'page) (moi:dispatch '(current)))]
+      [(worker current) (set! seen (cons e seen)) m]
+      [else m])) (lambda (_) (void)))
+  (expect (= 0 ((scheme-start))))
+  (expect delays => 2)
+  (expect seen => '((current))))
+(display "PASS cancel page work on resume before queued completion enters update\n")
