@@ -28,13 +28,13 @@
     (obj (cons "name" name) (cons "version" version) (cons "summary" (cat "Read a " name))
       (cons "requires" requires) (cons "source" source) (cons "sha256" (hash-file (tmp source)))
       (cons "repository" (cat "https://example.org/" name)) (cons "documentation" (cat "https://example.org/docs/" name))
-      '("license" . "Test") (cons "sdk" (obj '("min" . "0.24.0") '("before" . "1.0.0")))
+      '("license" . "Test") (cons "sdk" (obj (cons "min" (sdk-version root)) (cons "before" (next-major (sdk-version root)))))
       '("targets" . #("android-x86_64" "android-arm64-v8a" "windows-x64")))))
 (define (coordinate e) (cat (ref e "name") "@" (ref e "version")))
 (define catalog (array (read-json "registry/registry-v2.json") "packages"))
 (moi "new" app)
 ;; A cached release is trusted only after its archive digest matches.
-(let* ([entry (car catalog)] [hash (ref entry "sha256")]
+(let* ([entry (find (lambda (item) (compatible? (ref item "sdk"))) catalog)] [hash (ref entry "sha256")]
        [pin (apply obj (map (lambda (k) (cons k (ref entry k))) '("source" "version" "sha256")))]
        [file (path sdk "moi-cache/libraries" (cat hash ".zip"))]
        [isolated (tmp "cached.zip")] [url "https://example.invalid/offline.zip"])
@@ -51,18 +51,26 @@
           "Retired package in catalog: ~a" name))
   '("spectrum" "swatches" "mpv" "moi-test"))
 (for-each (lambda (e)
-  ;; A catalog can include Android-only packages on a desktop host.
-  ;; Check target rejection without losing the add/remove round trip.
-  (if (member (platform test-target) (array e "targets"))
-      (apply moi "add" (coordinate e) flags)
-      (begin
-        (apply rollback "No compatible release" "add" (coordinate e) flags)
-        (moi "add" (coordinate e) "--project" app)))
-  (unpin (ref e "name"))
+  (cond
+    [(not (compatible? (ref e "sdk")))
+     (apply rollback "No compatible release" "add" (coordinate e) flags)]
+    [else
+     (if (member (platform test-target) (array e "targets"))
+         (apply moi "add" (coordinate e) flags)
+         (begin
+           (apply rollback "No compatible release" "add" (coordinate e) flags)
+           (moi "add" (coordinate e) "--project" app)))
+     (unpin (ref e "name"))])
   (expect (keys (pins)) => '())) catalog)
+(define old-compatible?
+  (compatible? (ref (find (lambda (e) (equal? (coordinate e) "moi-swatches@4.1.0")) catalog) "sdk")))
 (expect (map coordinate (vector->list (json:parse (moi "search" "color" "--target" test-target "--json")))) =>
-      '("moi-spectrum@3.0.0" "moi-spectrum@2.2.0" "moi-swatches@5.0.0" "moi-swatches@4.1.0"))
-(expect (at (json:parse (moi "info" "moi-swatches@4.1.0" "--json")) "requires" "moi-spectrum") => "2.2.0")
+  (if old-compatible?
+      '("moi-spectrum@3.0.0" "moi-spectrum@2.2.0" "moi-swatches@5.0.0" "moi-swatches@4.1.0")
+      '("moi-spectrum@3.0.0" "moi-swatches@5.0.0")))
+(if old-compatible?
+    (expect (at (json:parse (moi "info" "moi-swatches@4.1.0" "--json")) "requires" "moi-spectrum") => "2.2.0")
+    (bad "No compatible release" "info" "moi-swatches@4.1.0"))
 ;; Refuse an obsolete descriptor even in a local ZIP outside the current catalog.
 (let* ([old (tmp "obsolete-1.0.0.zip")]
        [manifest "{\"name\":\"obsolete\",\"version\":\"1.0.0\",\"native\":{\"abi\":1}}"])
@@ -163,7 +171,7 @@
 (deny "Use HTTPS" "add" "story")
 (change 1 "source" "../unsafe.zip")
 (deny "adjacent package ZIPs" "add" "story")
-(change 1 "sdk" (with (ref (cadr fixtures) "sdk") "min" "0.99.0"))
+(change 1 "sdk" (obj '("min" . "10.0.0") '("before" . "11.0.0")))
 (deny "No compatible release" "add" "story")
 (change 1 "targets" (if (equal? test-target "windows") '#("android-arm64-v8a") '#("windows-x64")))
 (deny "No compatible release" "add" "story")

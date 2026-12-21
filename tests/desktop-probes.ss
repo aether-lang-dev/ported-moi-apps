@@ -4,7 +4,7 @@
   (let* ([pkg (path dir "fixture")] [n (if provider? "test-provider" "test-plugin")]
          [version (cat "1.0.0-test." (fresh))] [key (platform host)]
          [inputs (if mac? (obj '("sources" . #("macos/platform.m"))) empty)]
-         [native (obj '("abi" . 2) (cons "sdk" (obj '("min" . "0.46.0") '("before" . "1.0.0")))
+         [native (obj '("abi" . 2) (cons "sdk" (obj (cons "min" (sdk-version root)) (cons "before" (next-major (sdk-version root)))))
                       (cons "targets" (obj (cons key inputs))))])
     (write-json (path pkg "moi-package.json")
       (obj (cons "name" n) (cons "version" version)

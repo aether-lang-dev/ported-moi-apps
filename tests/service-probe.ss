@@ -32,7 +32,7 @@
              (cons "native" (obj '("abi" . 2)
                (cons "provides" (obj '("moi.playback" . 1)))
                (cons "needs" (obj '("moi.playback.host" . 1)))
-               (cons "sdk" (obj '("min" . "0.46.0") '("before" . "1.0.0")))
+               (cons "sdk" (obj (cons "min" (sdk-version root)) (cons "before" (next-major (sdk-version root)))))
                (cons "targets" (obj (cons (platform platform-name) empty)))))))])
   (moi "package" pkg "--format" "library" "--output" temp)
   (moi "add" (tmp (cat name "-" version ".zip")) "--project" dir "--target" platform-name))

@@ -278,7 +278,7 @@
            [raw (make-zip (list (cons "a.h" #vu8(42)) (cons "other" #vu8(1))) #t)]
            [sha (digest raw)] [java "android/java/demo/plugin/Bridge.java"]
            [android (obj (cons "sources" (vector java)))]
-           [base (obj '("abi" . 2) (cons "sdk" (obj '("min" . "0.46.0") '("before" . "1.0.0"))))]
+           [base (obj '("abi" . 2) (cons "sdk" (obj (cons "min" (sdk-version root)) (cons "before" (next-major (sdk-version root))))))]
            [target (lambda (k t) (with base "targets" (obj (cons k t))))]
            [spec (lambda (n) (obj (cons "name" n) '("version" . "1.0.0")
                             (cons "native" (target "android-x86_64" android))))])
@@ -303,7 +303,7 @@
         '("macos-arm64" "macos-x64"))))))
 (test "provider contract names, revisions and collisions"
   (define (manifest name version)
-    (obj '("abi" . 2) (cons "sdk" (obj '("min" . "0.46.0") '("before" . "1.0.0")))
+    (obj '("abi" . 2) (cons "sdk" (obj (cons "min" (sdk-version root)) (cons "before" (next-major (sdk-version root)))))
          (cons "targets" (obj (cons "windows-x64" empty)))
          (cons "provides" (obj (cons name version)))))
   (native-spec! (manifest "example.clock" 1))
@@ -331,7 +331,7 @@
     (word! 12 2) (reject! (lambda () (machine! b "macos-x64"))))
   (let ()
     (define (spec target framework)
-      (native-spec! (obj '("abi" . 2) (cons "sdk" (obj '("min" . "0.46.0") '("before" . "1.0.0")))
+      (native-spec! (obj '("abi" . 2) (cons "sdk" (obj (cons "min" (sdk-version root)) (cons "before" (next-major (sdk-version root)))))
         (cons "targets" (obj (cons target (obj (cons "frameworks" (vector framework)))))))))
     (spec "macos-arm64" "AVFoundation")
     (spec "macos-x64" "Security")
@@ -369,7 +369,7 @@
               '("http://insecure.example" "https://user:pw@example.org" "https://example.org?q=x"))))
 (test "native plugin paths, target constraints, permissions and ABI"
   (let* ([ts (obj (cons "windows-x64" empty))]
-         [n (obj '("abi" . 2) (cons "sdk" (obj '("min" . "0.46.0") '("before" . "1.0.0")))
+         [n (obj '("abi" . 2) (cons "sdk" (obj (cons "min" (sdk-version root)) (cons "before" (next-major (sdk-version root)))))
                  (cons "targets" ts) (cons "provides" (obj '("test.example" . 1))) '("permissions" . #("android.permission.VIBRATE")))])
     (native-spec! n)
     (for-each (lambda (bad) (reject! (lambda () (native-spec! bad))))

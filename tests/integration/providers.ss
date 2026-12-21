@@ -7,7 +7,7 @@
 (define (package n file direction body)
   (let* ([d (tmp n)] [v (cat "0.1.0-test." (fresh))]
          [native (obj '("abi" . 2) (cons direction (obj '("test.arithmetic" . 2)))
-                      (cons "sdk" (obj '("min" . "0.46.0") '("before" . "1.0.0")))
+                      (cons "sdk" (obj (cons "min" (sdk-version root)) (cons "before" (next-major (sdk-version root)))))
                       (cons "targets" (obj (cons (platform name) empty))))])
     (save (path d "LICENSE") "Test fixture\n")
     (write-json (path d "moi-package.json") (obj (cons "name" n) (cons "version" v) (cons "native" native)))

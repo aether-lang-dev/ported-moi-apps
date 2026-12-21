@@ -22,9 +22,14 @@
     (expect (ref (read-json config) "androidIcon") => "icon.png")
     (moi "remove" "amount")
     (rollback "hash mismatch" "add" "moi-mpv" "--sha256" (make-string 64 #\0))
-    (moi "add" "moi-mpv@3.0.0")
-    (moi "deps" "." "--target" "windows")
-    (expect (ref (pin "moi-playback") "version") => "0.1.0")
+    (if (compatible? (obj '("min" . "0.46.0") '("before" . "1.0.0")))
+        (begin
+          (moi "add" "moi-mpv@3.0.0")
+          (moi "deps" "." "--target" "windows")
+          (expect (ref (pin "moi-playback") "version") => "0.1.0"))
+        (begin
+          (rollback "No compatible release" "add" "moi-mpv@3.0.0")
+          (moi "add" "moi-mpv")))
     (moi "update" "moi-mpv")
     (expect (ref (pin "moi-mpv") "source") => "https://github.com/moi-meta/moi-mpv/releases/download/v4.0.0/moi-mpv-4.0.0.zip")
     (expect (ref (pin "moi-mpv") "version") => "4.0.0")

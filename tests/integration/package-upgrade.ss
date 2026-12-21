@@ -24,7 +24,18 @@
     (if local (archive-entries root (relative root (ref e "source")) hash)
         (package-entries root (pin e) n)))
   (define data (bytes (if local (ref e "source") (path sdk "moi-cache/libraries" (cat hash ".zip")))))
-  (define spec (check-package entries #f))
+  ;; Previous bytes are validated in full by the previous SDK during restore.
+  ;; The candidate must reject obsolete native ranges even with a warm cache.
+  (define spec
+    (if (compatible? (ref e "sdk"))
+        (check-package entries #f)
+        (let ([manifest (json:parse (utf8->string (cdr (assoc "moi-package.json" entries))))])
+          (when (ref manifest "native")
+            (ensure (guard (ex [else (and (message-condition? ex)
+                                           (find-at (condition-message ex) "Incompatible moi SDK"))])
+                      (check-package entries #f) #f)
+                    "Accepted incompatible package ~a" n))
+          manifest)))
   (when (ref spec "native") (expect (at spec "native" "abi") => 2))
   (case (string->symbol n)
     [(moi-metadata) (expect (at spec "native" "provides" "moi.metadata") => 1)]
@@ -97,9 +108,23 @@
 (for-each (lambda (e) (change "update" (coordinate e))) (filter preview? reviewed))
 (check-pins reviewed)
 (restore)
+;; Check the actual calling SDK, including a read-only upgrade preview
+;; from the last stable pin, before simulating other candidate identities.
+(define (actual . args)
+  (apply ok scheme "--script" (path root "tools/moi.ss") args))
+(unchanged file (lambda ()
+  (unchanged pin-file (lambda ()
+    (for-each (lambda (scope)
+      (has (apply actual (append '("upgrade" "--dry-run" "--offline") flags scope)) "moi.json"))
+      '(() ("--flavor" "store")))))))
 (remove-file index-file)
 (for-each (lambda (v) (use v) (restore) (check-pins reviewed) (printf "Verified ~a offline\n" v))
   (list rc second stable patch-release))
+(use (sdk-version root))
+(unchanged file (lambda ()
+  (for-each (lambda (target)
+    (has (actual "deps" app "--flavor" "store" "--target" target "--offline") "Verified"))
+    '("arm64-v8a" "x86_64"))))
 (use previous)
 (unchanged file (lambda ()
   (apply reject "Incompatible moi SDK" (command previous "deps" app "--offline"))))
