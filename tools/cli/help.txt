@@ -1,6 +1,9 @@
 moi • Chez Scheme and SDL3
 
   moi docs [topic]   List local guides or read one, e.g. moi docs language
+  moi api search [--filter TEXT] [--project DIR]
+  moi api export --output reference.html|api.json [--project DIR]
+  moi api diff --source api.json [--project DIR]
   moi setup [--host-only | --target windows|linux|macos|arm64-v8a|x86_64]
   moi emulator x86_64|arm64-v8a|16k [--prepare-only] [--headless] (Windows)
   moi upgrade --dry-run [--project DIR] [--registry FILE] [--target TARGET] [--flavor NAME] [--offline]

@@ -44,6 +44,12 @@
   (unless (null? shapes)
     (expand (append (list 'begin) (map cdr shapes) (list (list 'moi-form a))) env)))
 
+(define retired-imports
+  '(((moi container) . "moi/view") ((moi views) . "moi/ui")
+    ((moi container tree) . "moi/view/tree") ((moi ui tree) . "moi/view/tree")
+    ((moi-test) . "moi/test and moi/test/screen")))
+(define retired-libraries (map car retired-imports))
+
 (define (frontend-issues b)
   (define header (imports b))
   (define lib (library-form b))
@@ -55,9 +61,7 @@
     (let unwrap ([lib (car (application-imports "import" (list (raw a))))])
       (cond
         [(memq (car lib) '(only except rename prefix)) (unwrap (cadr lib))]
-        [(assoc lib '(((moi container) . "moi/view") ((moi views) . "moi/ui")
-                      ((moi container tree) . "moi/view/tree") ((moi ui tree) . "moi/view/tree")
-                      ((moi-test) . "moi/test and moi/test/screen")))
+        [(assoc lib retired-imports)
          => (lambda (entry) (problem a (string-append "Retired import. Use " (cdr entry) ".")))]
         [else #f])))
   (define (diagnostic e fallback)

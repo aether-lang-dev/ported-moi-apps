@@ -45,6 +45,7 @@
     paths)
   (exit (if failed 1 0)))
 
-(if (equal? (command-line-arguments) '("lsp"))
-    (serve (standard-input-port) (standard-output-port))
-    (apply run-checks (command-line-arguments)))
+(let ([args (command-line-arguments)])
+  (cond [(equal? args '("lsp")) (serve (standard-input-port) (standard-output-port))]
+        [(and (pair? args) (equal? (car args) "api")) (load "tools/editor/api.ss")]
+        [else (apply run-checks args)]))

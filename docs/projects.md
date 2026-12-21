@@ -8,6 +8,21 @@ Run `moi docs` to see the active SDK version, its local directory and the availa
 
 Run the command from the project root to respect a [pinned SDK](#pin-a-project-to-an-sdk). Once that SDK is installed, reading a guide needs no network, build or device.
 
+## Search and compare APIs
+
+```sh
+moi api search --filter ui/button
+moi api export --output reference.html
+moi api export --output before.json
+moi api diff --source before.json
+```
+
+Search by a qualified name for one entry, or by text to search signatures, examples and descriptions. Omit the filter to list the signatures. The HTML reference is self-contained and searchable offline. Open it in your browser. The JSON snapshot records the active SDK, module paths, names, displayed signatures and hover documentation. Choose a new output file for every export.
+
+Run in the project root or add `--project DIR` to include restored shared dependencies. Run `moi deps .` first. The reader uses the exact pinned source archives and package metadata cached by the CLI. It does not import your project, run package code or contact the registry. A missing archive stops export so an incomplete index cannot look like mass API removal. Flavor-only libraries are outside this comparison.
+
+Before upgrading, keep the JSON snapshot outside the SDK cache. After selecting the new SDK and restoring the new dependencies, compare against that snapshot. The command reports added, removed and changed public call signatures, including macro shapes. A clean diff cannot establish behavioral or native ABI compatibility. Run the application tests as well.
+
 ## Project structure
 
 ```sh

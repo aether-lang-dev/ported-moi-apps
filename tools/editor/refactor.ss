@@ -7,7 +7,9 @@
 
 (define (public-sources)
   (list-sort string<?
-    (filter (lambda (path) (not (starts? path (path+ scheme-root "moi/private/"))))
+    (filter (lambda (path)
+              (not (or (starts? path (path+ scheme-root "moi/private/"))
+                       (member (module-name path) retired-libraries))))
             (source-files scheme-root '("sls")))))
 (define (module-name path)
   (raw (nth (children (library-form (get-buffer path))) 1)))

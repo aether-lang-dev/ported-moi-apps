@@ -71,6 +71,9 @@
 (putenv "MOI_LAUNCHER" (cat "\"" (windows-path launcher) "\""))
 (installed "new" "Counter" "--name" "Tap Counter")
 (installed "test" "Counter")
+(has (installed "api" "search" "--filter" "ui/button" "--project" "Counter") "**Example**" "ui/button")
+(installed "api" "export" "--output" "installed.html")
+(must-exist (path fixture "installed.html"))
 (when prebuilt
   (putenv "MOI_BUILD_TRACE" "1")
   (for-each (lambda (platform)

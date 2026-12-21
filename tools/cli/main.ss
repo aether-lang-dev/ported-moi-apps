@@ -12,7 +12,7 @@
             [(docs search info) cwd]
             [(lsp) (absolute (env "MOI_EDITOR_PROJECT" cwd))]
             [(doctor) (and (option 'project) (absolute (option 'project)))]
-            [(add update remove release) (absolute (option 'project cwd))]
+            [(add update remove release api) (absolute (option 'project cwd))]
             [(fmt lint) (or src cwd)]
             [(check test package build run dev profile migrate deps publish) src]
             [else #f]))
@@ -21,6 +21,19 @@
       [(emulator) (load "tools/cli/emulator.ss")]
       [(tools) (load "tools/cli/tasks.ss")]
       [(help) (display (text "tools/cli/help.txt"))]
+      [(api)
+       (let* ([d (absolute (option 'project cwd))]
+              [manifest (path d "moi.json")]
+              [pins (cond [(or (option 'project) (file? manifest)) (ref (read-config d) "dependencies" empty)]
+                          [else empty])]
+              [arg (or output (and (option 'source) (absolute (option 'source))) (option 'filter ""))])
+         (when output (no-clobber output) (mkdirs (parent output)))
+         (when (option 'source) (ensure (file? arg) "Missing API snapshot ~a" arg))
+         ;; Documentation is strictly local. Use the same restored package
+         ;; sources and exact digest as hover, never import an app library.
+         (putenv "MOI_EDITOR_FLAVOR" "")
+         (exit (apply status scheme "--libdirs" "scheme" "--script" "tools/editor.ss"
+                      "api" input d arg (sorted (keys pins)))))]
       [(docs) (load "tools/cli/docs.ss")]
       [(setup) (install! profile) (printf "Ready ~a\n" sdk)]
       [(doctor) (when (option 'project) (load "tools/cli/diagnose.ss")) (doctor)]

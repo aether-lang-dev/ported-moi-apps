@@ -1,5 +1,5 @@
 ;; Accept both documented GNU spellings and existing -Target/-HostOnly clients.
-(define commands '(help docs tools emulator setup doctor upgrade release prepare clean new migrate fmt lint lsp publish search info check
+(define commands '(help docs api tools emulator setup doctor upgrade release prepare clean new migrate fmt lint lsp publish search info check
                   build package deps add update remove run test dev profile restart stop inspect preview repl history motion))
 (define history-flags '(pause back forward resume branch clear))
 (define history-actions (append history-flags '(record rewind)))
@@ -62,6 +62,14 @@
     (ensure (and (real? n) (<= lo n hi) (or (not integer?) (fixnum? n))) "~a must be between ~a and ~a" k lo hi)
     n))
 (define (validate-options)
+  (when (eq? action 'api)
+    (let ([allowed (cond [(equal? input "search") '(filter)]
+                         [(and (equal? input "export") output (member (ext output) '("html" "json"))) '(output)]
+                         [(and (equal? input "diff") (option 'source)) '(source)]
+                         [else #f])])
+      (ensure (and allowed (for-all (lambda (item)
+                  (or (memq (car item) '(action input project)) (memq (car item) allowed))) opts))
+              "Use moi api search [--filter TEXT], api export --output FILE.html|FILE.json or api diff --source FILE.json, optionally with --project DIR.")))
   (when (eq? action 'release)
     (ensure (and (equal? input "check") (option 'source) (member requested '("windows" "arm64-v8a" "x86_64"))
                  (for-all (lambda (item) (memq (car item) '(action input source project target flavor previous certificate))) opts)
@@ -93,8 +101,8 @@
                  (not (equal? package-format "library")) (not (option 'write-lock)))
             "Use --no-shrink for an Android release APK or app bundle."))
   (when (option 'filter)
-    (ensure (and (eq? action 'test) input (not (option 'suite)) (nonempty? (trim (option 'filter))))
-            "Use --filter TEXT with moi test PROJECT."))
+    (ensure (and (or (eq? action 'api) (and (eq? action 'test) input (not (option 'suite)))) (nonempty? (trim (option 'filter))))
+            "Use --filter TEXT with moi test PROJECT or moi api search."))
   (when (option 'with-examples)
     (ensure (or (and (eq? action 'tools) (equal? input "release-guide"))
                 (and (eq? action 'test) (not input)
@@ -119,7 +127,7 @@
     '((write-lock build) (offline doctor upgrade check deps build run package test)
       (flavor release doctor upgrade check build run test deps package add update remove) (suite test) (from-054 migrate) (from-055 migrate) (headless emulator) (prepare-only emulator) (check fmt lint) (scheme repl) (dev add) (kind new) (name new) (id new)
       (json history motion inspect search info) (registry upgrade search info add update test) (sha256 add update)
-      (previous release) (certificate release) (project release doctor upgrade add remove update tools) (source release tools test) (repository tools) (version tools) (publish tools) (checkout tools) (legacy tools) (warm-framework tools) (format package) (host-only setup doctor prepare) (release build prepare package)))
+      (previous release) (certificate release) (project api release doctor upgrade add remove update tools) (source api release tools test) (repository tools) (version tools) (publish tools) (checkout tools) (legacy tools) (warm-framework tools) (format package) (host-only setup doctor prepare) (release build prepare package)))
   (when (option 'write-lock) (ensure (and input (not desktop?)) "Use --write-lock with an Android project build"))
   (when flavor
     (ensure (and (namespace? flavor) (<= (len flavor) 32) (not (option 'suite)) (not (equal? package-format "library")))
