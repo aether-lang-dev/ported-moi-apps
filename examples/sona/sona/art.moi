@@ -5,12 +5,14 @@
     strong white muted accent tile
     disk label center fit veil
     glass artwork art-path ink soft
-    daylight? tint highlight player-painter glass-surface)
+    daylight? tint highlight player-painter glass-surface
+    player-covered?)
   (import
     moi/canvas
     moi-icons:icons
     moi/view
     moi/layout
+    sona/sheet
     (open sona/model))
 
   ;;; Outfit Regular font asset for body text. **Example**  `(label x y "Track" 16 regular white)`
@@ -57,19 +59,19 @@
   ;; controls mounted, but skip large surfaces once the moving panel has
   ;; completely covered them. Read its real bounds on every paint so a
   ;; drag, resize or reversed transition reveals the player immediately.
+  ;;; Test whether the sheet hides a complete player surface, including during dismissal.
+  ;;; **Example**  `(player-covered? player tree node)`
+  (defn player-covered? [d tree node]
+    (and (not d.pinned) (or d.sheet (positive? (track tree 'sheet)))
+      (let ([surface (find (fn [n] (eq? (view/node-key n) 'frost)) (view/nodes tree))])
+        (and surface
+          (let* ([b (view/node-bounds node)] [hidden (sheet/covered-area (view/node-bounds surface) b)])
+            (and hidden (>= (layout/width hidden) (layout/width b))
+              (>= (layout/height hidden) (layout/height b))))))))
   ;;; Return a painter that skips drawing when the floating sheet fully covers the node.
   ;;; **Example**  `(player-painter player draw)`
   (defn player-painter [d draw]
-    (defn covered? [tree node]
-      (and d.sheet (not d.pinned)
-        (let ([surface (find (fn [n] (eq? (view/node-key n) 'frost)) (view/nodes tree))])
-          (and surface
-            (let ([b (view/node-bounds node)] [s (view/node-bounds surface)])
-              (and (>= (layout/x b) (+ (layout/x s) 2))
-                (>= (layout/y b) (+ (layout/y s) 2))
-                (<= (+ (layout/x b) (layout/width b) 2) (+ (layout/x s) (layout/width s)))
-                (<= (+ (layout/y b) (layout/height b) 2) (+ (layout/y s) (layout/height s)))))))))
-    (fn [tree node w h] (unless (covered? tree node) (draw tree node w h))))
+    (fn [tree node w h] (unless (player-covered? d tree node) (draw tree node w h))))
   ;;; Build an accessible button that sends an event and uses a custom painter.
   ;;; **Example**  `(button 'open "Open files" '(open) draw)`
   (defview button [key name event proc]

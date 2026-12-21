@@ -5,6 +5,20 @@
   moi/view/tree
   moi/layout)
 
+(test "Only the solid part of a moving Library panel can hide the player"
+  (def screen (layout/bounds 0 0 360 720))
+  (def panel (layout/bounds 8 20 344 680))
+  (defn area [box]
+    (and box (list (layout/x box) (layout/y box) (layout/width box) (layout/height box))))
+  (expect (area (covered-area panel screen)) => '(10 48 340 624))
+  (expect (area (covered-area (layout/bounds 8 480 344 680) screen)) => '(10 508 340 212))
+  (expect (area (covered-area (layout/bounds 320 0 420 720) screen)) => '(322 28 38 664))
+  (expect (area (covered-area panel (layout/bounds 30 88 300 170))) => '(30 88 300 170))
+  (expect (not (covered-area panel (layout/bounds 8 20 344 28))))
+  (expect (not (covered-area (layout/bounds 8 700 344 680) screen)))
+  (expect (not (covered-area (layout/bounds 360 0 420 720) screen)))
+  (expect (not (covered-area (layout/bounds 8 10 344 42) screen))))
+
 (test "Sona sheet transitions, input and reduced motion"
   (def tree (tree/make-tree))
   (defn mount [open?]

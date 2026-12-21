@@ -233,9 +233,38 @@
           (at (- w 83) 46 83 44 (action d 'order "Edit" '(menu order) 'tracks #f))
           (view/spacer 'no-order)))))
 
+  ;; Compose the .89 tint and the three highlight stops once. The same
+  ;; material is used during motion and in the settled layer. The blur
+  ;; still samples the landscape at the panel's current position.
+  (def dark-sheen (canvas/linear-gradient 'vertical
+      '((0 #x2d3238 .9021) (.48 #x191f25 .89385) (1 #x0f161c .8966))))
+  (def light-sheen (canvas/linear-gradient 'vertical
+      '((0 #xfffcf7 .9021) (.48 #xfffcf6 .89385) (1 #xeeece8 .8966))))
+  (def rim (canvas/linear-gradient 'vertical
+      '((0 #xffffff .64) (.48 #xffffff .22) (1 #xffffff .36))))
+  ;; The blur replaces the entire interior. Scissor the rim to four
+  ;; strips while moving, with shared integral seams in canvas space.
+  (defn panel-rim [box w h]
+    (defn draw [] (veil .4 0 0 w h 28 rim))
+    (defn strip [x y width height]
+      (canvas/with ([clip (bounds x y width height)]) (draw)))
+    (if (or (not box) (<= h 60) (<= w 60)) (draw)
+      (let* ([x (layout/x box)] [y (layout/y box)]
+          [a (ceiling (+ y 28))] [b (floor (- (+ y h) 28))])
+        (strip x y w (- a y))
+        (strip x a 2 (- b a))
+        (strip (+ x w -2) a 2 (- b a))
+        (strip x b w (- (+ y h) b)))))
+  (defn panel-glass [day? w h box]
+    (panel-rim box w h)
+    (when (and (> w 2) (> h 2))
+      (let ([inner (bounds 1 1 (- w 2) (- h 2))])
+        (unless (and (view/transparency?) (eq? (canvas/backdrop-blur inner 27 14) 'gpu))
+          (canvas/rounded-rect inner 27 (if day? #xfffcf6 #x10161c)))
+        (canvas/rounded-rect inner 27 (if day? light-sheen dark-sheen)))))
   (defn frost [day? w h mode]
     (canvas/backdrop-layer (list 'shelf w h day? (view/transparency?)) mode
-      (fn [] (glass-surface day? w h 28 .89))))
+      (fn [] (panel-glass day? w h #f))))
 
   ;; Only the controls mounted between the panel background and the end
   ;; marker are candidates. Never enumerate tracks outside the lazy window.
@@ -303,7 +332,7 @@
             (fn [tree node w h]
               (if (= (track tree 'sheet) 1)
                 (frost (daylight? d) w h 'draw)
-                (glass d w h 28 .89)))))
+                (panel-glass (daylight? d) w h (view/node-bounds node))))))
         (at pad 13 (- width 94) 46 (tabs d (- width 94)))
         (at (- w pad 88) 14 44 44 (pin d))
         (at (- w pad 42) 14 44 44 (icon-button 'close "Close panel" '(back) 'close .85 (ink d) #f))

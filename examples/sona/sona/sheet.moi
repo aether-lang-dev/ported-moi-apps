@@ -1,8 +1,9 @@
 (library (sona sheet)
   (export
     sheet-motion library-sheet sliding-panel panel-duration side-sheet
-    scrim dialog-layer dialog-progress dialog-viewport)
+    scrim dialog-layer dialog-progress dialog-viewport covered-area)
   (import
+    moi/layout
     moi/view/tree
     moi/theme
     moi/motion)
@@ -13,6 +14,17 @@
   ;;; Duration of the sliding panel transition in seconds.
   ;;; **Example**  `(motion/tween panel-duration)`
   (def panel-duration .14)
+
+  ;;; Return the opaque interior of the moving sheet inside a viewport.
+  ;;; **Example**  `(covered-area panel screen)` excludes the rounded corners.
+  (defn covered-area [panel screen]
+    (let ([x (max (layout/x screen) (+ 2 (layout/x panel)))]
+        [y (max (layout/y screen) (+ 28 (layout/y panel)))]
+        [right (min (+ (layout/x screen) (layout/width screen))
+            (+ (layout/x panel) (layout/width panel) -2))]
+        [bottom (min (+ (layout/y screen) (layout/height screen))
+            (+ (layout/y panel) (layout/height panel) -28))])
+      (and (< x right) (< y bottom) (layout/bounds x y (- right x) (- bottom y)))))
 
   ;; The same clock drives the modal frame, scrim and every menu painter.
   ;; The root outlives the menu, including reversals and the retained exit.

@@ -96,8 +96,9 @@
       (fn [ev] (gesture d ev))
       (view/paint
         (fn [tree node]
-          (let ([b (view/node-bounds node)])
-            (if d.full (unless d.notice (playback/video! b)) (windowed-frame b d.notice))))
+          (cond
+            [d.full (unless d.notice (playback/video! (view/node-bounds node)))]
+            [(not (player-covered? d tree node)) (windowed-frame (view/node-bounds node) d.notice)]))
         (view/spacer 'video))))
   (defview feedback [d w h]
     (layer 'feedback
@@ -177,6 +178,21 @@
                 (at 0 0 w frame-height (titlebar d w)))
               (view/spacer 'no-titlebar)))
           (and panel (menu d screen content))))))
+  ;; The glass samples the landscape directly. Draw the dimmer only
+  ;; around its opaque interior, leaving the curved corners fully shaded.
+  (defn dim-player [tree sw sh]
+    (def alpha (* .45 (track tree 'sheet)))
+    (defn dim [x y w h] (veil alpha x y w h 0 #x060911))
+    (when (> alpha 0)
+      (let* ([panel (find (fn [n] (eq? (view/node-key n) 'frost)) (view/nodes tree))]
+          [hole (and panel (covered-area (view/node-bounds panel) (bounds 0 0 sw sh)))])
+        (if hole
+          (let ([x (layout/x hole)] [y (layout/y hole)] [w (layout/width hole)] [h (layout/height hole)])
+            (dim 0 0 sw y)
+            (dim 0 y x h)
+            (dim (+ x w) y (- sw x w) h)
+            (dim 0 (+ y h) sw (- sh y h)))
+          (dim 0 0 sw sh)))))
   (defview player-view [d screen safe]
     (let* ([sw (layout/width screen)] [sh (layout/height screen)]
         [left (max 0 (- (layout/x safe) 12))]
@@ -222,8 +238,7 @@
               (view/inert (or overlay? (and pinned? (not side?)))
                 (at x y deck ah (player d deck ah (+ x (* .5 deck)))))])
           (feedback d sw sh)
-          (scrim overlay? sw sh
-            (fn [tree node] (veil (* .45 (track tree 'sheet)) 0 0 sw sh 0 #x060911)))
+          (scrim overlay? sw sh (fn [tree node] (dim-player tree sw sh)))
           (if side?
             (side-sheet d.sheet px py sw pw ph (shelf d pw ph))
             (library-sheet d.sheet px py sh pw ph (shelf d pw ph)))
