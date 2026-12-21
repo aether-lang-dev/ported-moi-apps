@@ -1,0 +1,19 @@
+(import
+  (open moi/test)
+  moi/test/screen
+  (open app/model)
+  app/checklist)
+
+(test "Packing stays with its item after reordering"
+  (def changed (update initial '(toggle 1)))
+  (def original (car initial))
+  (def last-item (car (reverse (update changed '(reverse-order)))))
+  (expect (not original.packed?))
+  (expect last-item.packed?)
+  (expect last-item.id => original.id))
+
+(test "Space toggles the first item in the visible order"
+  (def items (update initial '(reverse-order)))
+  (def tree (screen/mount (checklist/page items) 360 640))
+  (screen/send! tree '(key tab))
+  (expect (screen/send! tree '(key space)) => '(toggle 3)))

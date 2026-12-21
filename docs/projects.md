@@ -23,6 +23,20 @@ Run in the project root or add `--project DIR` to include restored shared depend
 
 Before upgrading, keep the JSON snapshot outside the SDK cache. After selecting the new SDK and restoring the new dependencies, compare against that snapshot. The command reports added, removed and changed public call signatures, including macro shapes. A clean diff cannot establish behavioral or native ABI compatibility. Run the application tests as well.
 
+## Choose a starter
+
+```sh
+moi new Travel --template checklist --pin
+cd Travel
+moi doctor --project . --host-only
+moi test .
+moi check .
+```
+
+The default `counter` starter is the smallest project. Use `--template checklist` for a scrollable packing list with immutable records, named events and a keyboard test. Follow the checkbox in `app/checklist.moi` to the toggle handler in `app/model.moi`. Each entry keeps its ID when reversed. Press Tab, then Space, and check that the correct row toggles. State lasts until the app exits. Both templates work without external packages.
+
+Add `--pin` to write the creating SDK version to `.moi-version`. Commit it with the app if you want the CLI and editors to agree on a specific SDK. Without that flag, new projects keep using the active SDK.
+
 ## Project structure
 
 ```sh

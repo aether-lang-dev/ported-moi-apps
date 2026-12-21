@@ -1,5 +1,7 @@
 # Examples
 
+For an editable practice project, run `moi new Travel --template checklist --pin`, then `moi test Travel`. Compare its keyboard test with [Tasks](tasks/), which builds the same control with two UI APIs. Look up `moi api search --filter ui/checkbox` to see which properties the control accepts. To include package APIs, restore a project’s dependencies and run `moi api search --project examples/daybreak --filter moi-forms/validate-fields` from the SDK checkout.
+
 The [Native tiles integration example](../tests/fixtures/distributions/README.md) builds a shared app with two Android providers and a desktop fallback. It requires moi 0.60.0 or later.
 
 For [0.55 record syntax](../docs/language.md#immutable-records), start with [Tasks](tasks/tasks/card.moi), then compare the guarded worker result in [Characters](characters/characters/model.moi) with the timer and media handlers in [Sona](sona/sona/app.moi). [Daybreak](daybreak/day/model.moi) combines named construction with positional restoration of saved tasks.

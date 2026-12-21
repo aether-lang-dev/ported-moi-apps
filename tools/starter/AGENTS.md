@@ -4,6 +4,8 @@ moi compiles `.moi` applications with Chez Scheme. SDL3 handles windows, input a
 
 ## Follow an interaction
 
+The counter walkthrough below applies to the default template. For the checklist template, start with `app/checklist.moi`. Each checkbox sends a toggle event with a stable item ID to `app/model.moi`. The keyboard test in `tests/model.moi` checks that the first visible item receives Space after reordering.
+
 1. Read `moi.json` for identity, build settings and pinned packages. Check `.moi-version` if present. Bundled files live in `assets/`.
 2. In `main.moi`, `view/run` connects the initial model, update function and view. A button's `(on-click '(increment))` sends a message.
 3. In `app/model.moi`, `defevent` matches the tag and payload. Return the next model, or the unchanged model in `(else => count)`. Add a case to `tests/model.moi` when changing behavior.
@@ -19,6 +21,8 @@ For example, to add ten, put `(ui/button "Add ten" (on-click '(add 10)))` in the
 - Keep durable state in the model and persist it explicitly. For frequent local updates use `defsignal`, `@name` to read a signal, `defcomputed` for derived values and `defmemo` for a view that updates when the signals it reads change. See `moi docs reactive`.
 
 ## Look up capabilities before inventing APIs
+
+Use `moi doctor --project . --host-only` for setup problems and `moi api search --filter ui/button` for the same signature and example shown on hover. See `moi docs distribution` for `moi release check`.
 
 Run `moi docs` from this directory. It lists topics and the SDK root. Read a topic with `moi docs views`, for example. Check signatures in the matching SDK's `scheme/moi/` and working code in `examples/`. The [online guides](https://github.com/moi-meta/moi/tree/main/docs) follow the development branch.
 

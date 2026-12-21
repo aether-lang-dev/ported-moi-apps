@@ -46,3 +46,22 @@
       (moi "check" ".")
       (has (moi "test" ".") "PASS counter model")
       (expect (text guide) => "Local conventions"))))
+
+(bad "Invalid template" "new" (tmp "Missing") "--template" "unknown")
+(bad "app directory" "new" (tmp "Wrong.moi") "--pin")
+(bad "app directory" "new" (tmp "wrong") "--template" "checklist" "--kind" "scheme")
+(with-project (app "Travel" "--template" "checklist" "--pin")
+  (expect (trim (text (path app ".moi-version"))) => (sdk-version root))
+  (must-exist (path app "AGENTS.md") (path app "app/checklist.moi"))
+  (moi "fmt" app "--check")
+  (moi "lint" app)
+  (moi "check" app)
+  (has (moi "test" app) "PASS Packing stays" "PASS Space toggles"))
+
+;; The first complete application in the quick start must remain runnable.
+(let* ([guide (replace (text (path root "README.md")) "\r" "")]
+       [snippet (car (split (cadr (split guide "```scheme\n")) "\n```"))])
+  (has snippet "(view/run 0 update view)")
+  (put ".moi-version" (sdk-version root))
+  (put "Count.moi" snippet)
+  (moi "check" (tmp "Count.moi")))

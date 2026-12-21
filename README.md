@@ -56,6 +56,8 @@ moi check Counter
 moi test Counter
 ```
 
+For a [packing list with keyboard tests](docs/projects.md#choose-a-starter), run `moi new Travel --template checklist --pin`. The optional pin keeps the CLI and editors on the SDK that created the project. Run `moi doctor --project Travel --host-only` to diagnose setup, or `moi api search --filter ui/checkbox` to look up a control offline.
+
 Open `Counter/main.moi` and `Counter/app/model.moi` in [VS Code or Zed](docs/editors.md). The [starter](tools/starter/) includes a view, an update function and a headless test. The SDK supplies the native host and packaging project.
 
 Each new project includes [`AGENTS.md`](tools/starter/AGENTS.md) so coding assistants can follow an interaction from the view to the model and its tests. Customize it with your own conventions. Run `moi docs` for the installed SDK’s guides, `moi docs language` for syntax or `moi docs views` for UI examples. [Existing projects](docs/projects.md#coding-assistants) can use the same guidance.

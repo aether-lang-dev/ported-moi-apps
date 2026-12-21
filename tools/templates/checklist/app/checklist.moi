@@ -1,0 +1,22 @@
+(library (app checklist)
+  (export page)
+  (import
+    moi/ui
+    moi/view
+    (open app/model))
+
+  (defview entry [{Item id title packed?}]
+    (ui/checkbox
+      (name title)
+      (checked packed?)
+      (on-change (list :toggle id))))
+
+  ;;; Render a packing list with stable identity. **Example**  `(page initial)`
+  (defview page [items]
+    (view/inset :page :lg
+      (view/scroll-view :checklist
+        (ui/column (options (gap :md))
+          (ui/text "Packing list" (font-size :title))
+          (ui/each [item items] (key item.id)
+            (entry item))
+          (ui/button "Reverse order" (on-click '(reverse-order))))))))
