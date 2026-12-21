@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.77.0 · Accessibility and interaction
+
+- Name a section with `semantic-group`, describe controls with `accessible-description`, omit duplicate labels with `decorative` and announce changes with `live-region`. The [accessibility guide](https://github.com/moi-meta/moi/blob/v0.77.0/docs/ui.md#accessibility) shows the named properties and view modifiers. VS Code and Zed share their help through the SDK.
+- Use Windows UI Automation and Android accessibility services to edit plain fields, select Unicode text, adjust values and scroll. Passwords stay masked. Selections tied to old text and actions targeting retired rows are ignored.
+- Keep keyboard focus in a list after paging or jumping to either end. Enter a dialog at an enabled control and restore the opener on dismissal. Try the [Windows and Android release tests](https://github.com/moi-meta/moi/blob/v0.77.0/docs/testing.md#assistive-technology) with the 10,000-row fixture.
+
 ## 0.76.0 · Text and internationalization
 
 - Keep the caret on the clicked side of a soft wrap and preserve paragraph direction as mixed Persian, Arabic and English text wraps. Use Ctrl+Home and Ctrl+End for the whole document, with Shift to extend a selection.

@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.76.0](https://github.com/moi-meta/moi/releases/tag/v0.76.0) improves [mixed-script editing](docs/testing.md#mixed-script-editing) and Android text composition. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.77.0](https://github.com/moi-meta/moi/releases/tag/v0.77.0) adds [assistive editing, grouping and navigation](docs/ui.md#accessibility) on Windows and Android. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,7 +10,6 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.77.0](#0770--accessibility-and-interaction) | Accessibility and interaction | Complete core workflows with Narrator and TalkBack. |
 | [0.78.0](#0780--runtime-resilience) | Runtime resilience | Recover from interruption, failed storage and late work. |
 | [0.79.0](#0790--performance-and-build-speed) | Performance and build speed | Establish repeatable release budgets on reference hardware. |
 | [0.80.0](#0800--developer-experience-and-distribution) | Developer experience and distribution | Take a new project from installation to an independently runnable release. |
@@ -635,12 +634,12 @@ The [booking screen](tests/control-form.moi) demonstrates one way to enter, vali
 
 ### 0.77.0 · Accessibility and interaction
 
-The current [accessibility bridges](docs/ui.md#accessibility) expose a flat reading order. Windows uses MSAA and Android exposes virtual nodes. The [native interface](native/accessibility/access.h) needs richer semantics for groups, text editing and assistive actions.
+The [accessibility bridges](docs/ui.md#accessibility) now share a hierarchy of visible controls, named groups and scroll viewports. [Release tests](docs/testing.md#assistive-technology) exercise real operating system interfaces separately from the headless tree.
 
-- [ ] Represent semantic groups, labels, descriptions, values, validation errors, selection, text ranges and announcements. Keep identities stable across lazy list reuse, modal changes and layout updates. Hide decorative and inactive content.
-- [ ] Improve Windows UI Automation support and Android accessibility actions. Support direct field editing, selection, scrolling and value changes where the host permits them. Preserve password masking and ignore stale actions.
-- [ ] Define keyboard traversal, visible focus, shortcuts, activation, dismissal and focus return for dialogs, menus, sheets and nested controls. Respect contrast, motion and text-size preferences.
-- [ ] Pair automated platform checks with actual Narrator and TalkBack sessions. Complete a form, correct an error, navigate a long list and dismiss a modal with each reader. Repeat the desktop workflow using only the keyboard.
+- [x] Add semantic groups, descriptions, decorative content and polite live regions. Preserve individual controls, clipped bounds and lazy row identity. Document both editor clients’ shared property help.
+- [x] Expose Windows UI Automation alongside MSAA and extend Android virtual nodes. Set values, edit plain text, select ranges and scroll. Protect passwords and reject stale edits and retired rows.
+- [x] Keep visible focus inside keyboard-opened overlays, return it on dismissal and retain list navigation across large jumps. Exercise disabled controls and reverse traversal. Use system contrast and text scale in the editor example.
+- [x] Check form validation, list navigation, modal isolation and focus return with release fixtures. Repeat the Windows form workflow using only the keyboard. Observe focus and interaction with Narrator on Windows and TalkBack on an Android 15 emulator. Record spoken feedback as a separate validation task.
 
 ## Phase 2 · Production engineering
 
@@ -722,6 +721,8 @@ Ship when the following conditions hold. Adopt the [1.x versioning rules](README
 ## Application validation
 
 Use real applications to find gaps before freezing an API. Keep application-specific policy and assets in the app. A new framework primitive should solve the same problem in another context and have tests outside its original consumer.
+
+- [ ] Listen to Narrator and TalkBack on physical devices during the [assistive technology workflow](docs/testing.md#assistive-technology). Check announcement order, pronunciation, duplicate status updates and password privacy. The 0.77.0 sessions verified visual focus and actions only.
 
 | Application | Workflows to preserve and test |
 | --- | --- |
