@@ -211,9 +211,15 @@
     (for-each (lambda (pack?)
       (let* ([b (make-zip items pack?)] [index (zip-index b)])
         (expect (map car items) => (map car index))
+        (let* ([changed (cons "a.sls" (string->utf8 "two"))] [next (cons changed (cdr items))]
+               [reuse (zip-reuse b)])
+          (expect (not (reuse (car items))) => (not pack?))
+          (expect (not (reuse changed)))
+          (expect (make-zip next #t b) => (make-zip next #t)))
         (expect (map cdr items) => (map (lambda (e) (zip-read b e 3)) index))
         (reject! (lambda () (zip-read b (car index) 2)))
         (bytevector-u8-set! b 35 0)
+        (expect (make-zip items #t b) => (make-zip items #t))
         (reject! (lambda () (zip-read b (car index) 3))))) '(#f #t))
     (reject! (lambda () (zip-index (make-zip (append items items) #f))))))
 (test "offline archive integrity and native input ownership"

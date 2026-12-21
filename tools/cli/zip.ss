@@ -35,7 +35,23 @@
            [out (case (u16 b (+ p 10)) [(0) data] [(8) (deflate data size #f)] [else (fail "Unsupported ZIP encoding")])])
       (ensure (and (= size (bytevector-length out)) (= (crc out) (u32 b (+ p 16)))) "Bad ZIP checksum ~a" (car entry))
       out)))
-(define (make-zip entries pack?)
+;; A prior release can lend us its compressed members. Check the actual
+;; bytes before copying a stream. Size or CRC alone cannot establish identity.
+(define (zip-reuse previous)
+  (define index (and previous (guard (e [else #f]) (zip-index previous))))
+  (lambda (item)
+    (let ([entry (and index (assoc (car item) index))])
+      (and entry
+           (guard (e [else #f])
+             (let* ([p (cdr entry)] [off (u32 previous (+ p 42))]
+                    [size (bytevector-length (cdr item))])
+               (and (= 8 (u16 previous (+ p 10)))
+                    (= size (u32 previous (+ p 24)))
+                    (bytevector=? (cdr item) (zip-read previous entry size))
+                    (slice previous (+ off 30 (u16 previous (+ off 26)) (u16 previous (+ off 28)))
+                           (u32 previous (+ p 20))))))))))
+(define (make-zip entries pack? . old)
+  (define reuse (zip-reuse (and (pair? old) (car old))))
   (define-values (port result) (open-bytevector-output-port))
   (define (write-int v n)
     (let ([b (make-bytevector n)])
@@ -45,7 +61,7 @@
   (define central '())
   (for-each (lambda (item)
     (let* ([file (string->utf8 (car item))] [b (cdr item)] [n (bytevector-length b)]
-           [data (if pack? (deflate b (+ n (quotient n 8) 128) #t) b)]
+             [data (if pack? (or (reuse item) (deflate b (+ n (quotient n 8) 128) #t)) b)]
            [off (port-position port)] [checksum (crc b)] [compressed (bytevector-length data)])
       (define (fields)
         (w 20) (w (if (exists (lambda (c) (> (char->integer c) 127)) (string->list (car item))) 2048 0))

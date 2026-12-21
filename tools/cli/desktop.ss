@@ -70,11 +70,17 @@
          [stamp (path work "windows-zip.txt")]
          [entries (cons (cons (cat exe ".exe") (bytes (path native "moi.exe")))
                         (map (lambda (s) (cons s (bytes (path native s)))) (append files '("SDL3.dll" "csv1041.dll"))))]
-         [signature (hash-strings (map (lambda (e) (cat (car e) (digest (cdr e)))) entries))])
-    (when base (publish-bytes (cat base ".pdb") (bytes (path native "moi.pdb"))))
-    (if (and cache? base (file? stamp) (file? zip) (equal? (text stamp) (cat signature (hash-file zip))))
+         [signature (hash-strings (map (lambda (e) (cat (car e) (digest (cdr e)))) entries))]
+         [record (and cache? base (file? stamp) (file? (safe! zip)) (text stamp))]
+         [prior (and record (= 128 (len record))
+                     (let ([raw (bytes zip)]) (and (equal? (drop record 64) (digest raw)) raw)))])
+    (when base
+      (let ([dest (safe! (cat base ".pdb"))] [data (bytes (path native "moi.pdb"))])
+        (unless (and cache? (file? dest) (bytevector=? data (bytes dest)))
+          (publish-bytes dest data))))
+    (if (and prior (equal? (take record 64) signature))
         (trace "Reused verified Windows archive")
-        (begin (publish-bytes zip (make-zip entries #t)) (save stamp (cat signature (hash-file zip)))))
+        (begin (publish-bytes zip (make-zip entries #t prior)) (save stamp (cat signature (hash-file zip)))))
     (printf "Built ~a\n" zip)))
 (define (linux-tar exe files)
   (ensure (not (member exe '("content" "lib"))) "Reserved executable name")
