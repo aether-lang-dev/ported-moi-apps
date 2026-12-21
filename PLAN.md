@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.78.0](https://github.com/moi-meta/moi/releases/tag/v0.78.0) adds [runtime recovery and interruption checks](docs/testing.md#runtime-resilience). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.79.0](https://github.com/moi-meta/moi/releases/tag/v0.79.0) improves [build speed](docs/build-speed.md#windows-and-android-build-times) and adds [release benchmarks](docs/performance.md#release-workloads). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,7 +10,6 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.79.0](#0790--performance-and-build-speed) | Performance and build speed | Establish repeatable release budgets on reference hardware. |
 | [0.80.0](#0800--developer-experience-and-distribution) | Developer experience and distribution | Take a new project from installation to an independently runnable release. |
 | [0.81.0](#0810--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
 | [Release candidates](#phase-3--release-candidates) | Production validation | Exercise clean installs, upgrades and real devices with the frozen API. |
@@ -654,23 +653,20 @@ Restore committed data without replaying actions. See [runtime resilience](docs/
 
 ### 0.79.0 · Performance and build speed
 
-Use [release workloads](docs/performance.md#release-workloads) and [build measurements](docs/build-speed.md#windows-and-android-build-times) to establish fresh baselines. The targets below are proposed engineering goals. Publish actual results and explain misses before adopting thresholds for CI.
+- [x] Measure [release builds](docs/build-speed.md#windows-and-android-build-times) in fresh processes. Record the first build and repeated edits, including planning, Scheme, linking, native checks, Gradle and packaging. Validate cache invalidation, damaged outputs, offline builds and fresh signing.
+- [x] Cache the verified CLI and plan imports in process. Reuse unchanged Windows ZIP members and eligible unsigned Android builds. Wake live updates promptly after a Windows save.
+- [x] Measure [startup and interaction](docs/performance.md#release-workloads) through the event loop, panel opening and dismissal, list scrolling, flicks, video decoding, idle frames, CPU, peak memory, allocation, texture use and package sizes. Publish Windows software and Android emulator results separately.
+- [x] Limit repeated PNG uploads under pressure without increasing the cache. Add regression tests for reuse, replacement, event ordering, inconsistent samples and build receipts. Keep compositor measurements separate from app timing.
 
-| Workload | Proposed target |
+| Engineering goal | Observed on the Windows x64 development host |
 | --- | --- |
-| Unchanged incremental build with prepared tools | Under 500 ms |
-| Small edit to a Windows build | Under 2 seconds |
-| Small edit to an Android build | Under 5 seconds |
-| Save to a visible live update | Under 300 ms |
-| Simple scrolling at 60 Hz | 95th percentile frame time within 16.67 ms |
-| High-refresh scrolling on 120 Hz reference hardware | 95th percentile approaching 8.33 ms |
-| Idle screen | No unnecessary continuous rendering |
+| Unchanged release build under 500 ms | Median 490 ms on Windows and 758 ms for Android ARM64 |
+| Label edits under 2 s on Windows and 5 s on Android | Median 2.11 s and 7.23 s. Linking and Gradle dominate. |
+| Visible live update under 300 ms | Headless save to painter took 237 ms. Check on a real display. |
+| Simple scrolling within 16.67 ms p95 at 60 Hz | Windows headless 16.67 ms. Android emulator 24.78 ms. |
+| No unnecessary continuous rendering | One Windows frame for the injected idle wake. Eight Android emulator frames in four seconds. |
 
-- [ ] Separate process launch, Chez initialization, renderer setup, first presentation and first usable interaction. Recheck Daybreak's Windows SDL GPU launch and Folio's search latency under matched conditions without competing GPU workloads.
-- [x] [Sona's earlier A34 Library fix](docs/performance.md#sona-052-on-the-galaxy-a34) reduced opening p95 from 49.26 to 14.91 ms. Median title scrolling reached 7.96 ms. These are historical measurements.
-- [ ] Remeasure opening and dismissal, artwork-heavy scrolling, flicks and active video decoding. Report median and tail latency, missed display deadlines where available, memory, allocations, GPU resources, package size and idle energy. Distinguish app frame cadence from displayed frames.
-- [ ] Profile unchanged Android builds, Gradle work, native setup, Scheme compilation, cache reuse and packaging independently. Verify that changed dependencies invalidate cached outputs and offline rebuilds still work.
-- [ ] Automate regression checks on repeatable workloads. Record CPU, device, refresh rate, renderer, profile, sample counts and cache state. Keep debug probes, translated emulator runs, hosted runners and physical release measurements separate.
+The reference runs below remain open. The [earlier A34 results](docs/performance.md#sona-052-on-the-galaxy-a34) are historical. The new synthetic measurements do not set hardware budgets.
 
 ### 0.80.0 · Developer experience and distribution
 
@@ -721,6 +717,8 @@ Ship when the following conditions hold. Adopt the [1.x versioning rules](README
 
 Use real applications to find gaps before freezing an API. Keep application-specific policy and assets in the app. A new framework primitive should solve the same problem in another context and have tests outside its original consumer.
 
+- [ ] Recheck Daybreak GPU startup and Folio search on an unlocked, uncontended Windows desktop. Time visible live updates and run the [application workloads](docs/performance.md#reproduce-the-comparison) on a physical Galaxy A34. Measure Sona opening, dismissal, artwork, flicks, active video, SurfaceFlinger deadlines and unplugged idle energy. Target 8.33 ms p95 at 120 Hz. Promote repeatable limits to CI only after matching hardware, renderer, profile and cache state.
+- [ ] Recheck the [build goals](#0790--performance-and-build-speed) after reducing link and Gradle work. Investigate thumbnail decoding cost and Android idle redraws with real data.
 - [ ] Listen to Narrator and TalkBack on physical devices during the [assistive technology workflow](docs/testing.md#assistive-technology). Check announcement order, pronunciation, duplicate status updates and password privacy. The 0.77.0 sessions verified visual focus and actions only.
 
 | Application | Workflows to preserve and test |

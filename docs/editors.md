@@ -1,6 +1,6 @@
 # Editing moi applications
 
-With SDK 0.78.0, hover over `moi/attempt` to see how to return an operation failure as an event. In a file importing `moi/files`, compare `files/read-snapshot` and `files/write-snapshot!` for the decoder contract and recovery behavior. The `async/cancel` entry explains what happens to queued results. Both clients get these updates from the SDK language server.
+SDK 0.79.0 speeds up the CLI used by VS Code and Zed. Both clients use the same project pin and local language server. On Windows, [live updates](build-speed.md#installation-and-live-updates) wake on project directory changes, including editor saves that replace a file. Polling remains available if notifications fail. The editor packages stay at 0.45.0.
 
 In VS Code and Zed, hover over `theme/scale-text` for an example that applies the system text size. A project with `moi-i18n` 0.3.0 installed also gets hover help for `locale-chain`, `plural-category`, `number-text` and `date-text` under its chosen import prefix.
 
@@ -8,7 +8,7 @@ Hover over `screen/mount-at`, `screen/render-at!`, `screen/focused?`, `screen/ro
 
 Starting with moi 0.60.0, both clients use the same hover entries for `moi/build` settings and [native view elements](native-views.md). For a [distribution](distribution.md#distribution-flavors), run `moi deps . --flavor ocean`, set `MOI_EDITOR_FLAVOR=ocean` in the editor environment and restart the language server. Set `MOI_EDITOR_MODE=release` for release pins. The default is debug. Omit the flavor for shared pins only.
 
-Install the [moi SDK](../README.md#installation) and run `moi help` in a new terminal. Download `moi-language-0.45.0.vsix` for VS Code or `moi-zed-0.45.0.zip` for Zed from the [SDK 0.78.0 release](https://github.com/moi-meta/moi/releases/tag/v0.78.0). Editor clients have their own version. Both use the installed SDK’s local language server. An Android device is optional.
+Install the [moi SDK](../README.md#installation) and run `moi help` in a new terminal. Download `moi-language-0.45.0.vsix` for VS Code or `moi-zed-0.45.0.zip` for Zed from the [SDK 0.79.0 release](https://github.com/moi-meta/moi/releases/tag/v0.79.0). Editor clients have their own version. Both use the installed SDK’s local language server. An Android device is optional.
 
 ### Use the project SDK
 
@@ -80,7 +80,7 @@ to see how the button caption is calculated.
 
 ## VS Code
 
-Download [moi-language-0.45.0.vsix](https://github.com/moi-meta/moi/releases/download/v0.78.0/moi-language-0.45.0.vsix). Choose **Extensions → … → Install from VSIX…**, or run the following command.
+Download [moi-language-0.45.0.vsix](https://github.com/moi-meta/moi/releases/download/v0.79.0/moi-language-0.45.0.vsix). Choose **Extensions → … → Install from VSIX…**, or run the following command.
 
 ```sh
 code --install-extension moi-language-0.45.0.vsix
@@ -90,7 +90,7 @@ Open a trusted folder containing a `.moi` file. To inspect generated code, put t
 
 ## Zed
 
-Download and extract [moi-zed-0.45.0.zip](https://github.com/moi-meta/moi/releases/download/v0.78.0/moi-zed-0.45.0.zip) into a directory you can keep. Install [Rust via rustup](https://rustup.rs/). In the command palette, run **zed: install dev extension** and select the inner directory containing `extension.toml`. In a checkout, select [editors/zed](../editors/zed) directly.
+Download and extract [moi-zed-0.45.0.zip](https://github.com/moi-meta/moi/releases/download/v0.79.0/moi-zed-0.45.0.zip) into a directory you can keep. Install [Rust via rustup](https://rustup.rs/). In the command palette, run **zed: install dev extension** and select the inner directory containing `extension.toml`. In a checkout, select [editors/zed](../editors/zed) directly.
 
 Zed builds a WebAssembly adapter and the pinned Tree-sitter Scheme grammar. The first build needs internet access. See [Zed's extension setup](https://zed.dev/docs/extensions/developing-extensions) for the Rust target and WASI SDK. Open a trusted project and choose a `.moi` file. The status bar should show **moi**. The extension also recognizes `.sls` dependencies.
 

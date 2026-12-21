@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.79.0 · Performance and build speed
+
+- Reuse the compiled CLI and plan Scheme imports in process. [Measured repeat builds](https://github.com/moi-meta/moi/blob/v0.79.0/docs/build-speed.md#windows-and-android-build-times) took a median 490 ms for a Windows ZIP and 758 ms for an unsigned Android ARM64 APK on the test host.
+- Reuse verified Windows ZIP members and skip Gradle for eligible unchanged Android releases. Signing still runs for every signed build. Windows live updates respond to directory change notifications with a polling fallback.
+- Reduce repeated PNG uploads under pressure while keeping the two-megapixel texture budget. The new release regression checks that fresh images can still replace the old set.
+- Run [independent scrolling and video benchmarks](https://github.com/moi-meta/moi/blob/v0.79.0/docs/performance.md#release-workloads) with startup, event response, frame timing, allocations, idle and cache metrics. Windows headless and Android emulator results are published separately. Physical display and energy checks remain open.
+
 ## 0.78.0 · Runtime resilience
 
 - Save small [settings snapshots](https://github.com/moi-meta/moi/blob/v0.78.0/docs/services.md#recoverable-settings) with `files/write-snapshot!`. Use `files/read-snapshot` to distinguish a new install from a recovered copy. Sona now saves preferences on a worker and alerts the user when recovery is needed.
