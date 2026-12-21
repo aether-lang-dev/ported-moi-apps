@@ -8,6 +8,21 @@
   ;; permanent grant. A provider can revoke access between any two calls.
   (define-record-type (document make-document document?)
     (fields (immutable source locator) (immutable directory folder?)))
+  ;; Private operation numbers mirror services/documents/documents.h.
+  (define op-open-one 1)
+  (define op-open-many 2)
+  (define op-save-one 3)
+  (define op-pick-folder 4)
+  (define op-selection 5)
+  (define op-display-name 6)
+  (define op-read-document 7)
+  (define op-write-document 8)
+  (define op-retain 9)
+  (define op-persisted 10)
+  (define op-release-grant 11)
+  (define op-children 12)
+  (define op-directory 13)
+
   (define maximum (* 64 1024 1024))
   (define (content? s)
     (and (> (string-length s) 10) (string=? (substring s 0 10) "content://")))
@@ -64,13 +79,13 @@
       [(types) (open! types #f)]
       [(types many?)
        (unless (boolean? many?) (error 'open! "expected a multiple-selection flag"))
-       (request (if many? 2 1) (extensions types) 0)]))
+       (request (if many? op-open-many op-open-one) (extensions types) 0)]))
   (define (save! suggested)
     (unless (and (clean? suggested) (not (member suggested '("." "..")))
                  (not (exists (lambda (c) (memv c '(#\\ #\/ #\:))) (string->list suggested))))
       (error 'save! "expected a suggested file name without a path" suggested))
-    (request 3 suggested 0))
-  (define (folder!) (request 4 "" 0))
+    (request op-save-one suggested 0))
+  (define (folder!) (request op-pick-folder "" 0))
 
   ;; Native records are NUL-delimited so embedded newlines in filenames
   ;; survive. An empty directory is distinct from a cancelled dialog.
@@ -86,7 +101,7 @@
                                              (char=? (string-ref s start) #\D)) out)))]
                 [else (loop start (+ i 1) out)])))))
   (define (selection)
-    (let ([reply (query 5 "" 0)])
+    (let ([reply (query op-selection "" 0)])
       (and reply
         (case (and (positive? (bytevector-length reply)) (integer->char (bytevector-u8-ref reply 0)))
           [(#\C) 'cancelled] [(#\P) 'denied]
@@ -97,11 +112,11 @@
     (let* ([options '(home desktop documents downloads music pictures videos)]
            [index (memq kind options)])
       (unless index (error 'standard-directory "unknown standard folder" kind))
-      (let ([path (as-text (query 13 "" (- (length options) (length index))))])
+      (let ([path (as-text (query op-directory "" (- (length options) (length index))))])
         (and (clean? path) (make-document path #t)))))
   (define (name doc)
     (let ([s (locator doc)])
-      (if (content? s) (as-text (query 6 s 0))
+      (if (content? s) (as-text (query op-display-name s 0))
           (let loop ([n (string-length s)])
             (if (and (> n 1) (memv (string-ref s (- n 1)) '(#\/ #\\)))
                 (loop (- n 1))
@@ -109,7 +124,7 @@
   (define (children doc)
     (unless (folder? doc) (error 'children "expected a folder handle"))
     (let ([s (locator doc)])
-      (if (content? s) (decode (query 12 s 0))
+      (if (content? s) (decode (query op-children s 0))
           (guard (e [else #f])
             (map (lambda (item)
                    (let ([child (string-append s (if (memv (string-ref s (- (string-length s) 1))
@@ -122,20 +137,20 @@
       [(doc limit)
        (unless (and (fixnum? limit) (<= 0 limit maximum))
          (error 'read-bytes "expected a byte limit up to 64 MiB" limit))
-       (and (not (folder? doc)) (query 7 (locator doc) limit))]))
+       (and (not (folder? doc)) (query op-read-document (locator doc) limit))]))
   (define (read-text doc) (as-text (read-bytes doc)))
   (define (write-bytes! doc bytes)
     (unless (and (bytevector? bytes) (<= (bytevector-length bytes) maximum))
       (error 'write-bytes! "expected at most 64 MiB of data"))
-    (and (not (folder? doc)) (request 8 (locator doc) bytes)))
+    (and (not (folder? doc)) (request op-write-document (locator doc) bytes)))
   (define (write-text! doc text) (write-bytes! doc (string->utf8 text)))
   (define (grant op doc mode)
     (let ([flags (case mode [(read) 1] [(write) 2] [(read-write) 3]
                    [else (error 'grant "expected read, write or read-write" mode)])])
       (and (content? (locator doc)) (request op (locator doc) flags))))
   (define retain!
-    (case-lambda [(doc) (retain! doc 'read)] [(doc mode) (grant 9 doc mode)]))
+    (case-lambda [(doc) (retain! doc 'read)] [(doc mode) (grant op-retain doc mode)]))
   (define persisted?
-    (case-lambda [(doc) (persisted? doc 'read)] [(doc mode) (grant 10 doc mode)]))
+    (case-lambda [(doc) (persisted? doc 'read)] [(doc mode) (grant op-persisted doc mode)]))
   (define release!
-    (case-lambda [(doc) (release! doc 'read)] [(doc mode) (grant 11 doc mode)])))
+    (case-lambda [(doc) (release! doc 'read)] [(doc mode) (grant op-release-grant doc mode)])))

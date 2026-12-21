@@ -1,3 +1,12 @@
+# Always available. All hosts use SDL for local files. Pickers and
+# content URIs use exactly one backend.
+target_sources(main PRIVATE shared/services/system.c shared/services/documents/documents.c)
+if(ANDROID)
+    target_sources(main PRIVATE "${adapter}/documents.c")
+else()
+    target_sources(main PRIVATE shared/services/documents/sdl_documents.c)
+endif()
+
 # These modules are selected by application imports. Keep each backend, its
 # compile definition and its link dependencies within the same option.
 option(MOI_SESSION "Enable Android media session controls" OFF)

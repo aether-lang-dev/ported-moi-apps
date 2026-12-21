@@ -1,5 +1,5 @@
 #include <SDL3/SDL.h>
-#include "runtime/platform.h"
+#include "services/system.h"
 
 #if !defined(MOI_CAMERA) || (!defined(__ANDROID__) && !defined(__APPLE__))
 // Platforms without a separate prompt enforce policy on device open.

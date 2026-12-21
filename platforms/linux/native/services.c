@@ -1,4 +1,4 @@
-#include "runtime/platform.h"
+#include "services/system.h"
 #include <gio/gio.h>
 
 // GNOME schemas are optional on other desktops and headless hosts.

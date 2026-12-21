@@ -1,6 +1,6 @@
 #include "input/ui.h"
 #include "rendering/canvas.h"
-#include "runtime/platform.h"
+#include "services/system.h"
 #include "accessibility/access.h"
 #include <scheme.h>
 #ifdef __ANDROID__

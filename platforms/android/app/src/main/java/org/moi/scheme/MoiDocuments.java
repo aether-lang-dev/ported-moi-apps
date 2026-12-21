@@ -24,7 +24,20 @@ import java.util.Set;
 // A dialog result owns no open streams. Only the picker and its result run
 // on the main looper. All provider reads may run on Chez worker threads.
 final class MoiDocuments {
-    private static final int FIRST = 0x4d60, OPEN = 1, MANY = 2, SAVE = 3, FOLDER = 4;
+    private static final int FIRST = 0x4d60;
+    private static final int DOC_OPEN_ONE = 1;
+    private static final int DOC_OPEN_MANY = 2;
+    private static final int DOC_SAVE_ONE = 3;
+    private static final int DOC_PICK_FOLDER = 4;
+    private static final int DOC_SELECTION = 5;
+    private static final int DOC_DISPLAY_NAME = 6;
+    private static final int DOC_READ_DOCUMENT = 7;
+    private static final int DOC_WRITE_DOCUMENT = 8;
+    private static final int DOC_RETAIN = 9;
+    private static final int DOC_PERSISTED = 10;
+    private static final int DOC_RELEASE_GRANT = 11;
+    private static final int DOC_CHILDREN = 12;
+    private static final int DOC_DIRECTORY = 13;
     private static final int LIMIT = 4 * 1024 * 1024;
     private static final byte[] YES = {'Y'}, CANCEL = {'C'}, DENIED = {'P'}, ERROR = {'E'};
     private final Activity owner;
@@ -54,15 +67,15 @@ final class MoiDocuments {
         owner.runOnUiThread(() -> {
             try {
                 if (owner.isFinishing() || owner.isDestroyed()) { finish(CANCEL); return; }
-                Intent intent = new Intent(kind == FOLDER ? Intent.ACTION_OPEN_DOCUMENT_TREE :
-                        kind == SAVE ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
+                Intent intent = new Intent(kind == DOC_PICK_FOLDER ? Intent.ACTION_OPEN_DOCUMENT_TREE :
+                        kind == DOC_SAVE_ONE ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                if (kind == SAVE) intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                if (kind != FOLDER) {
+                if (kind == DOC_SAVE_ONE) intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                if (kind != DOC_PICK_FOLDER) {
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    if (kind == SAVE) intent.putExtra(Intent.EXTRA_TITLE, value);
-                    if (kind == MANY) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                    String filter = kind == SAVE ? value.substring(value.lastIndexOf('.') + 1) : value;
+                    if (kind == DOC_SAVE_ONE) intent.putExtra(Intent.EXTRA_TITLE, value);
+                    if (kind == DOC_OPEN_MANY) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    String filter = kind == DOC_SAVE_ONE ? value.substring(value.lastIndexOf('.') + 1) : value;
                     Set<String> types = new LinkedHashSet<>();
                     for (String extension : filter.split(";")) {
                         String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension.toLowerCase(Locale.ROOT));
@@ -71,7 +84,7 @@ final class MoiDocuments {
                         types.add(type);
                     }
                     intent.setType(types.size() == 1 ? types.iterator().next() :
-                                   kind == SAVE ? "application/octet-stream" : "*/*");
+                                   kind == DOC_SAVE_ONE ? "application/octet-stream" : "*/*");
                     if (types.size() > 1) intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
                 }
                 owner.startActivityForResult(intent, FIRST + kind);
@@ -92,14 +105,14 @@ final class MoiDocuments {
 
     boolean receive(int request, int code, Intent data) {
         int kind = request - FIRST;
-        if (kind < OPEN || kind > FOLDER) return false;
+        if (kind < DOC_OPEN_ONE || kind > DOC_PICK_FOLDER) return false;
         if (code != Activity.RESULT_OK || data == null) { finish(CANCEL); return true; }
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             ClipData items = data.getClipData();
-            if (kind == MANY && items != null && items.getItemCount() > 0) {
+            if (kind == DOC_OPEN_MANY && items != null && items.getItemCount() > 0) {
                 for (int i = 0; i < items.getItemCount(); ++i) append(out, items.getItemAt(i).getUri(), false);
-            } else append(out, data.getData(), kind == FOLDER);
+            } else append(out, data.getData(), kind == DOC_PICK_FOLDER);
             finish(out.toByteArray());
         } catch (SecurityException denied) { finish(DENIED); }
           catch (IOException | RuntimeException invalid) { finish(ERROR); }
@@ -140,20 +153,20 @@ final class MoiDocuments {
     byte[] request(int op, byte[] input, byte[] bytes, int arg) {
         try {
             String value = new String(input, StandardCharsets.UTF_8);
-            if (op >= OPEN && op <= FOLDER) return start(op, value);
-            if (op == 5) return take();
-            if (op == 13) return directory(arg);
+            if (op >= DOC_OPEN_ONE && op <= DOC_PICK_FOLDER) return start(op, value);
+            if (op == DOC_SELECTION) return take();
+            if (op == DOC_DIRECTORY) return directory(arg);
             ContentResolver resolver = owner.getContentResolver();
             Uri uri = Uri.parse(value);
             if (!"content".equals(uri.getScheme())) return null;
             switch (op) {
-                case 6:
+                case DOC_DISPLAY_NAME:
                     if (uri.getPathSegments().size() == 2 && "tree".equals(uri.getPathSegments().get(0)))
                         uri = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri));
                     try (Cursor row = resolver.query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
                         return row != null && row.moveToFirst() ? utf8(row.getString(0)) : null;
                     }
-                case 7:
+                case DOC_READ_DOCUMENT:
                     try (InputStream stream = resolver.openInputStream(uri)) {
                         if (stream == null) return null;
                         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -165,25 +178,25 @@ final class MoiDocuments {
                         }
                         return out.toByteArray();
                     }
-                case 8:
+                case DOC_WRITE_DOCUMENT:
                     try (OutputStream stream = resolver.openOutputStream(uri, "wt")) {
                         if (stream == null) return null;
                         stream.write(bytes);
                     }
                     return YES;
-                case 9:
+                case DOC_RETAIN:
                     resolver.takePersistableUriPermission(uri, arg);
                     return YES;
-                case 10:
+                case DOC_PERSISTED:
                     for (UriPermission grant : resolver.getPersistedUriPermissions()) {
                         if (uri.equals(grant.getUri()) && ((arg & 1) == 0 || grant.isReadPermission())
                                 && ((arg & 2) == 0 || grant.isWritePermission())) return YES;
                     }
                     return null;
-                case 11:
+                case DOC_RELEASE_GRANT:
                     resolver.releasePersistableUriPermission(uri, arg);
                     return YES;
-                case 12: return children(resolver, uri);
+                case DOC_CHILDREN: return children(resolver, uri);
                 default: return null;
             }
         } catch (IOException | RuntimeException unavailable) { return null; }

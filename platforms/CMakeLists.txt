@@ -24,8 +24,8 @@ target_link_libraries(main PRIVATE SDL3::SDL3 chez)
 # the same runtime and drawing code for all four backends.
 target_include_directories(main PRIVATE "${shared}/include")
 target_sources(main PRIVATE
-    shared/runtime/main.c shared/runtime/events.c shared/runtime/modules.c shared/runtime/platform.c
-    shared/windowing/windows.c shared/windowing/menus.c shared/runtime/documents.c
+    shared/runtime/main.c shared/runtime/events.c shared/runtime/modules.c
+    shared/windowing/windows.c shared/windowing/menus.c
     shared/input/ui.c shared/input/clipboard.c
     shared/rendering/canvas.c shared/rendering/geometry.c shared/rendering/media.c shared/rendering/gradient.c shared/rendering/effects.c)
 include(shared/services/build.cmake)

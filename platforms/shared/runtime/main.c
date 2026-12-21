@@ -6,12 +6,12 @@
 #include <scheme.h>
 #include <stdlib.h>
 #include <string.h>
-#include "runtime/platform.h"
+#include "services/system.h"
 #include "runtime/modules.h"
 #include "runtime/events.h"
 #include "windowing/windows.h"
 #include "runtime/integration.h"
-#include "runtime/documents.h"
+#include "services/documents/documents.h"
 #include "rendering/canvas.h"
 #include "rendering/media.h"
 #ifdef MOI_PLUGINS

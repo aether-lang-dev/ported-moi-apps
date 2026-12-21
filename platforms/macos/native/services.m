@@ -1,6 +1,6 @@
 #import <AppKit/AppKit.h>
 #include <SDL3/SDL.h>
-#include "runtime/platform.h"
+#include "services/system.h"
 #include "windowing/titlebar.h"
 
 // Keep a titled, resizable NSWindow. AppKit continues to own the traffic

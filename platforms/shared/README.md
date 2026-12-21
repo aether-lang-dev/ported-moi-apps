@@ -12,9 +12,11 @@ The entry point is [runtime/main.c](runtime/main.c). [CMakeLists.txt](../CMakeLi
 | `rendering/` | Canvas, geometry, textures, fonts, effects and shaders. `media.c` owns image and text rendering. |
 | `input/` | Window and control events, text input and clipboard snapshots. |
 | `text/`, `accessibility/` | Shared contracts for shaping and accessibility. |
-| [`../`](../) | One host per OS, including its service adapters. Shared SDL device support lives in `runtime/platform.c`. |
+| [`../`](../) | One host per OS, including its service adapters. Shared SDL device support lives in `services/system.c`. |
 | `services/` | Import-selected services. Shared code and contracts live here. CMake adds the selected host’s implementation when required. |
 | [`plugins/`](plugins/) | Build the selected packages and dispatch callbacks through the internal [plugin manager](plugins/plugin_manager.c). |
+
+[Document I/O](services/documents/documents.c) owns byte limits, reply lifetimes and local file streams. The [SDL picker](services/documents/sdl_documents.c) retains filter strings until its callback runs. [Android](../android/native/documents.c) forwards picker requests and content URIs to the activity. Keep the [operation numbers](services/documents/documents.h) aligned with the Scheme and Java constants. The host tests check each mapping.
 
 [runtime/events.c](runtime/events.c) holds bounded queues for cold links and desktop or share callbacks. Links have priority. A sleeping host wakes on the first action and consumes the payload on its app thread after resume. Keep waits interruptible and remove the lifecycle watch before stopping the queues.
 
