@@ -159,6 +159,24 @@ The script reports milliseconds and bytes in `build/speed/<run>/results.json`. T
 
 The [Stability workflow](../.github/workflows/stability.yml) runs the Windows packaging job on pushes and pull requests. Release branches and manual runs also exercise the installer, Scheme tests and Android builds on Linux and macOS. The Linux job checks activation in Bash, Zsh and Fish. Emulator and physical device checks run separately.
 
+## Runtime resilience
+
+Use the following checks from a Windows checkout. The native tests build disposable release fixtures. They do not need an app signing key, a store account or a physical phone.
+
+| Command | What it checks |
+| --- | --- |
+| `moi test` | Four busy worker slots, 64 jobs including those running, 1,000 replacements, ordered delivery, fair polling, paused results, cancellation after navigation, cleanup and shutdown deadlines. |
+| `moi test --suite diagnostics` | Fail an update, its error observer and cleanup. Relaunch and check that only the original sanitized report survives. |
+| `moi test --suite native-services --service database --target windows` | Trigger a full database with a page limit, roll back inside a nested transaction and block a second connection during migration. Check the original rows and schema after reopening. |
+| `moi test --suite native-services --service files --target windows` | Corrupt the primary and then the backup, reject oversized input and block backup replacement. Check [snapshot recovery](services.md#recoverable-settings) and preservation of the originals. |
+| `moi test --suite renderers --require-gpu` | Inject SDL display, render target and device events. After each reset, check the emptied texture cache, rerendered images, gradients, filters and pixel samples. Exercise device loss separately with software fallback. |
+| `moi test --suite resilience` | Create, resize, paint and close 180 secondary windows with SDL’s dummy video driver and software renderer. Interrupt alternate paints. Replace one subscription per cycle and verify all 180 disposals on shutdown. |
+| `moi test --suite reclamation --target x86_64 --serial emulator-5572` | On a dedicated [moi emulator](#android-emulators), resume an idle frame, rotate twice, background the app and kill it during a migration. Revoke camera access after recovery. Check permissions, a missing document, schema, stored data and screen pixels after relaunch. Substitute your emulator serial. |
+
+The Windows x64 process test samples thread count, handle count, private bytes and working set after 20, 100 and 180 cycles. It allows up to two additional threads, 12 handles and 32 MiB of private memory after warm-up. Working set is reported for comparison. These limits catch large regressions. Use longer runs to investigate sustained growth. The GPU check uses an actual renderer with simulated events. Physically moving between monitors and losing a device still need hardware testing.
+
+The Android fixture uses local records for a purchase, a save and a network write. Relaunch reads the saved page and checks one record per action. It never submits a transaction or takes a photo. For real remote operations, persist an operation ID and reconcile its outcome with the service before retrying. Neither a restored view nor an interrupted client can infer whether a server committed the request. The storage tests simulate write failures and database exhaustion, with no power cut or filling of the host disk.
+
 ## Assistive technology
 
 The [accessibility fixture](../tests/accessibility.moi) combines a scrollable form, a 10,000-row list and a dialog. Both suites build temporary projects in release mode. They do not use an example app.
@@ -319,9 +337,9 @@ Only run this section on an explicit request for example builds. The Stability, 
 Use a clean checkout at the release commit. Keep credentials and the distribution directory outside tracked files. Use the same Android demo keystore across releases. On Windows set `ANDROID_USER_HOME` to the directory containing the established demo `debug.keystore`. The builds use the release profile with a test certificate. Check the certificate against the last release before uploading.
 
 ```powershell
-.\moi.cmd tools package-examples --target windows --output dist/v0.77.0
-.\moi.cmd tools package-examples --target arm64-v8a --output dist/v0.77.0
-.\moi.cmd tools package-examples --target x86_64 --output dist/v0.77.0
+.\moi.cmd tools package-examples --target windows --output dist/v0.78.0
+.\moi.cmd tools package-examples --target arm64-v8a --output dist/v0.78.0
+.\moi.cmd tools package-examples --target x86_64 --output dist/v0.78.0
 ```
 
 Dispatch **Linux desktop** and **macOS desktop** at the same commit with the `examples` input enabled. Download the three artifacts whose names end in `-examples` after confirming the run commit and result. Put their contents directly into the same distribution directory. To reproduce locally use `./moi tools package-examples --target linux` under a desktop session, or `./moi tools package-examples --target macos` on each Mac architecture. The default destination is `build/distribution`.
@@ -333,9 +351,9 @@ The tool builds each top-level `.moi` file and each project containing `moi.json
 For a regular SDK release, run the following from the tested commit. For an explicitly requested release with apps, stage all six collections, standalone demos and both legacy demo upgrades alongside the SDK files and add `--with-examples` to `release-guide`.
 
 ```powershell
-.\moi.cmd tools release-guide --source dist/v0.77.0 --output build/release-notes.md
-gpg --armor --detach-sign dist/v0.77.0/SHA256SUMS.txt
-gpg --verify dist/v0.77.0/SHA256SUMS.txt.asc dist/v0.77.0/SHA256SUMS.txt
+.\moi.cmd tools release-guide --source dist/v0.78.0 --output build/release-notes.md
+gpg --armor --detach-sign dist/v0.78.0/SHA256SUMS.txt
+gpg --verify dist/v0.78.0/SHA256SUMS.txt.asc dist/v0.78.0/SHA256SUMS.txt
 ```
 
 The command checks the exact file list and versioned notes. With `--with-examples`, it also verifies the [app download table](../tools/cli/release-guide.md), all six inventories and archived READMEs before writing `SHA256SUMS.txt` and the guide. Keep the notes outside the upload directory. Use the generated Markdown as the draft body, compare every uploaded file and SHA-256 digest with the local directory, then publish. Never reuse a released version.
@@ -349,14 +367,14 @@ The packaging script stages the mascot as a project and runs the same `--release
 .\moi.cmd tools verify-demo --source build/distribution
 ```
 
-For the older signing key, use `moi tools verify-apks --source dist/v0.77.0 --legacy` with the two downloaded legacy APKs. Packaging and APK verification require no Python.
+For the older signing key, use `moi tools verify-apks --source dist/v0.78.0 --legacy` with the two downloaded legacy APKs. Packaging and APK verification require no Python.
 
 Stage the Windows ZIP and both APKs from `build/distribution/`. Other Windows builds can overwrite the convenience copy in `build/`. Pass `--source build/distribution` to `moi test --suite android` or `moi test --suite stability` to run the exact distribution builds. Android may reject a downgrade or an upgrade signed with another key. Use a fresh test AVD for incompatible installations.
 
-To verify a downloaded release, place `moi-windows-x64.zip`, `moi-arm64-v8a.apk` and `moi-x86_64.apk` together in a directory such as `dist/v0.77.0`. Run this from the matching checkout after preparing the two Android targets.
+To verify a downloaded release, place `moi-windows-x64.zip`, `moi-arm64-v8a.apk` and `moi-x86_64.apk` together in a directory such as `dist/v0.78.0`. Run this from the matching checkout after preparing the two Android targets.
 
 ```powershell
-moi tools verify-demo --source dist/v0.77.0
+moi tools verify-demo --source dist/v0.78.0
 ```
 
 This check compares the packaged boot images with fresh development builds. It decompresses the records without executing the downloaded Scheme code. On Windows, every probe must also match a development build converted to Chez's native VFASL format. The check verifies that the mascot excludes the reload service, REPL compiler, picker, preview controls, frame tracing, native test fixtures, optional SQLite and media backends, and Android camera permission. Use the [release notes](../CHANGELOG.md) to choose between the two Android signing keys for demo upgrades. The demo keys are for testing. Use your own signing configuration for store distribution.

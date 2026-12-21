@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.77.0](https://github.com/moi-meta/moi/releases/tag/v0.77.0) adds [assistive editing, grouping and navigation](docs/ui.md#accessibility) on Windows and Android. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.78.0](https://github.com/moi-meta/moi/releases/tag/v0.78.0) adds [runtime recovery and interruption checks](docs/testing.md#runtime-resilience). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,7 +10,6 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.78.0](#0780--runtime-resilience) | Runtime resilience | Recover from interruption, failed storage and late work. |
 | [0.79.0](#0790--performance-and-build-speed) | Performance and build speed | Establish repeatable release budgets on reference hardware. |
 | [0.80.0](#0800--developer-experience-and-distribution) | Developer experience and distribution | Take a new project from installation to an independently runnable release. |
 | [0.81.0](#0810--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
@@ -645,13 +644,13 @@ The [accessibility bridges](docs/ui.md#accessibility) now share a hierarchy of v
 
 ### 0.78.0 · Runtime resilience
 
-Bounded queues, cancellation, transactional migrations and [navigation restoration](docs/navigation.md#restoration) give us a foundation. Test how they behave together when the OS interrupts an operation or storage fails.
+Restore committed data without replaying actions. See [runtime resilience](docs/testing.md#runtime-resilience) for the release fixtures, failure cases and hardware limits.
 
-- [ ] Exercise Android backgrounding, process reclamation, rotation, permission revocation and foreground redraw while idle. Restore the last committed state without replaying purchases, saves or network writes.
-- [ ] Interrupt database transactions, migrations and preference writes. Simulate full storage, corrupt settings and unavailable documents. Preserve recoverable data, report the failure and offer a deliberate recovery path.
-- [ ] Stress worker saturation, cancellation, blocked I/O, shutdown deadlines, late results after navigation and repeated subscription replacement. Check fairness, bounded memory, cleanup and duplicate delivery.
-- [ ] Exercise renderer reset, GPU resource recreation, rapid resize and display changes. Track memory, threads, handles, textures and subscriptions during sustained use and repeated open/close cycles.
-- [ ] Review [callback failure handling](docs/runtime.md#failures). Define where a failed operation can safely return an error to the model. Keep termination and diagnostics for unsafe partial frames. Test cleanup and preserve the original failure when cleanup also fails.
+- [x] On an Android emulator, background and resume an idle frame, rotate twice, reclaim the process during a migration and revoke camera permission. Check restored pixels and one local record per simulated purchase, save and network write.
+- [x] Guard against writes after SQLite rolls back a whole transaction. Force a full database, blocked migration, failed preference replacement, corrupt settings and unavailable document. Adopt [recoverable settings](docs/services.md#recoverable-settings) in Sona.
+- [x] Cancel undelivered results on replacement or navigation. Exercise worker saturation, blocked work, fairness, shutdown deadlines and repeated subscription cleanup.
+- [x] Exercise renderer resets, GPU resource recreation, simulated display changes, resize and repeated window creation. Check texture retirement, threads, handles, subscriptions and process memory in Windows release builds.
+- [x] Map short, recoverable operations to events with [`moi/attempt`](docs/runtime.md#failures). Keep unsafe callback failures fatal and retain the original diagnostic through failing observers and cleanup.
 
 ### 0.79.0 · Performance and build speed
 

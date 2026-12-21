@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.78.0 · Runtime resilience
+
+- Save small [settings snapshots](https://github.com/moi-meta/moi/blob/v0.78.0/docs/services.md#recoverable-settings) with `files/write-snapshot!`. Use `files/read-snapshot` to distinguish a new install from a recovered copy. Sona now saves preferences on a worker and alerts the user when recovery is needed.
+- Handle a short, fallible operation with [`moi/attempt`](https://github.com/moi-meta/moi/blob/v0.78.0/docs/runtime.md#failures). A failing error handler or cleanup no longer obscures the original diagnostic. VS Code and Zed share the updated SDK help.
+- Cancel or replace workers and subscriptions without delivering queued results from a retired page. SQLite now rejects subsequent writes inside a transaction that the database has already rolled back.
+- Honor the configured renderer when the environment override is empty and redraw on display changes. New [release tests](https://github.com/moi-meta/moi/blob/v0.78.0/docs/testing.md#runtime-resilience) cover Android process death, Windows resource use, GPU resets and storage failures.
+
 ## 0.77.0 · Accessibility and interaction
 
 - Name a section with `semantic-group`, describe controls with `accessible-description`, omit duplicate labels with `decorative` and announce changes with `live-region`. The [accessibility guide](https://github.com/moi-meta/moi/blob/v0.77.0/docs/ui.md#accessibility) shows the named properties and view modifiers. VS Code and Zed share their help through the SDK.
