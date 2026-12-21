@@ -329,6 +329,10 @@ The protocol test checks that opening an unchanged library leaves its importers'
 
 Run `moi test --suite maven` after Android setup. It builds a temporary file repository, resolves competing transitive versions offline, verifies identical lock output, exercises a legacy override and rejects a substituted direct dependency, changing versions, missing locks, graph changes and modified bytes.
 
+## Package migration
+
+Run `moi test --suite compat-release` to restore all sixteen cross-platform packages, verify their pins with the registry unavailable and run one release consumer on the current desktop. For Android add `--target arm64-v8a` or `--target x86_64`. A dedicated emulator selected with `--serial` enables runtime checks. To rehearse the 0.85 release before publishing, add `--source tests/fixtures/packages-085.json`. The [manual workflow](../.github/workflows/package-migration.yml) checks out the exact reviewed commits, regenerates the ZIPs and compares each digest before running the probe on Linux and both Macs. Only use trusted commits for a build.
+
 ## Report packages
 
 Run `moi test --suite reports --target windows` to compare a clean baseline with the three individual packages and all three together. The [fixture](../tests/integration/reports.ss) checks asset isolation, notices, the embedded font license and a real conversion. Repeat with `--target arm64-v8a` or `--target x86_64` to inspect release APKs. Supply `--serial emulator-5584` on a matching SDK emulator to sign, install and launch each temporary package. Run one Android target at a time. Use `--source path/to/zips` when testing unpublished candidate archives.

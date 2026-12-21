@@ -1,0 +1,59 @@
+name: Check staged package migration
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            machine: tarm64osx
+          - os: macos-15-intel
+            machine: ta6osx
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+      MACHINE: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.moi/sdk
+          key: macos-desktop-v1-${{ matrix.os }}-${{ hashFiles('tools/packages.json', 'tools/cli/host.c') }}
+      - name: Prepare desktop tools
+        run: |
+          command -v ninja || brew install ninja
+          ./moi setup --target macos
+          ./moi prepare --host-only
+          for dev in "$(xcode-select -p)" /Applications/Xcode_*.app/Contents/Developer; do
+            if DEVELOPER_DIR="$dev" xcrun -sdk macosx metal --version; then
+              echo "DEVELOPER_DIR=$dev" >> "$GITHUB_ENV"
+              break
+            fi
+          done
+      - name: Reproduce the staged archives and exercise their providers together
+        run: ./moi test --suite compat-release --source tests/fixtures/packages-085.json
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install host dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 update -qq
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config curl unzip \
+            zlib1g-dev liblz4-dev libpango1.0-dev libatk-bridge2.0-dev libmediainfo-dev libgdk-pixbuf-2.0-dev libsoup-3.0-dev glib-networking libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev \
+            libdecor-0-dev libdrm-dev libgbm-dev libegl-dev libgl-dev libasound2-dev libpulse-dev glslc \
+            fonts-dejavu-core fonts-noto-color-emoji libgl1-mesa-dri mesa-vulkan-drivers weston xvfb xauth xdotool at-spi2-core libatspi2.0-dev dbus-x11
+      - name: Run the release probe
+        run: dbus-run-session -- xvfb-run -a ./moi test --suite compat-release --source tests/fixtures/packages-085.json

@@ -1,0 +1,53 @@
+(import
+  moi
+  (open moi/test)
+  moi-channels:channels
+  moi-crypto:crypto
+  moi-csv:csv
+  moi-datetime:dt
+  moi-datetime/zones:zones
+  moi-forms:forms
+  moi-i18n:locale
+  moi-icons/catalog:icons
+  moi-metadata:metadata
+  moi-mpv:mpv
+  moi-pdf:pdf
+  moi-pdf/bundled:fonts
+  moi-playback:playback
+  moi-secure-storage:vault
+  moi-settings:settings
+  moi-sound:sound
+  moi-spectrum:spectrum
+  moi-swatches:swatches)
+
+(settings/defsettings Options [theme 'light])
+
+(test "Release packages share an SDK, providers and namespaced assets"
+  (def queue (channels/create 1))
+  (channels/send! queue 42)
+  (expect (channels/receive! queue) => 42)
+  (channels/close! queue)
+  (expect (bytevector-length (crypto/hash (string->utf8 "test"))) => 32)
+  (expect (procedure? vault/put!))
+  (expect (settings/open Options))
+  (expect (forms/trim " input ") => "input")
+  (expect (locale/direction :fa) => :rtl)
+  (expect (icons/path :heart) => "packages/moi-icons/heart.svg")
+  (expect (metadata/display-name "album/title.flac") => "title.flac")
+  (expect (playback/status) => :empty)
+  (expect (number? (mpv/player-rate)))
+  (expect (eq? (sound/group :ui) (sound/group :ui)))
+  (expect (swatches/hex-color (spectrum/hsv->rgb 120 100 100)) => "#00FF00")
+  (def next (csv/reader (open-string-input-port "1710892800,3.3\n")))
+  (def instant (string->number (car (next))))
+  (def day (dt/local-date (zones/open "Asia/Tehran") instant :jalali))
+  (expect (dt/format-date day :fa) => "۱۴۰۳/۰۱/۰۱")
+  (let-values [[out data] (open-bytevector-output-port)]
+    (expect (pdf/write-report out (fonts/load-font) "Release" '("Date") (fn [] #f)) => 1)
+    (expect (> (bytevector-length (data)) 120000))))
+
+(moi/log-line "PASS migrated packages")
+(defevent update [model event]
+  (on :tap [x y] => (+ model 1))
+  (else => model))
+(moi/run 0 update (fn [model] (moi/clear #x202629)))
