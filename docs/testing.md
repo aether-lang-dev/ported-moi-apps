@@ -182,10 +182,10 @@ The Android fixture uses local records for a purchase, a save and a network writ
 
 ## Production validation
 
-Use [production.ss](../tests/integration/production.ss) to build two versions of a [small library app](../tests/production.moi) and verify their packaged releases. The first version writes 432 records with Persian, English and emoji to private storage. The update must read the exact bytes, report its own SDK and app versions and start again without reseeding. Omit `--source` to build both apps with the checkout, as the Windows CI job does. For the cross-SDK test, supply [RC1’s source ZIP](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.1) after verifying the signed checksums. The test checks its exact digest before running that SDK.
+Use [production.ss](../tests/integration/production.ss) to build two versions of a [small library app](../tests/production.moi) and verify their packaged releases. The first version writes 432 records with Persian, English and emoji to private storage. The update must read the exact bytes, report its own SDK and app versions and start again without reseeding. Omit `--source` to build both apps with the checkout, as the Windows CI job does. For a cross-SDK test, verify the signed checksums of the [RC2 source ZIP](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.2) first. The suite accepts only the published RC1 and RC2 source digests and derives the expected version from the digest before extraction.
 
 ```powershell
-$prior = 'dist/v1.0.0-rc.1/moi-source.zip'
+$prior = 'dist/v1.0.0-rc.2/moi-source.zip'
 .\moi.cmd test --suite production --target windows --source $prior --runs 20
 .\moi.cmd test --suite automation --background
 .\moi.cmd test --suite resilience

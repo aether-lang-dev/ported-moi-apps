@@ -106,7 +106,7 @@
     (expect (execute (command default-sdk "lsp") output (tmp "request") #f) => 0)
     (expect (at (json:parse (cadr (split (text output) "\r\n\r\n"))) "result" "serverInfo" "version")
             => candidate))))
-(for-each check-selection (list rc second-rc default-sdk rc))
+(for-each check-selection (list rc second-rc stable second-rc default-sdk rc))
 (unchanged file (lambda ()
   (apply reject "story@0.1.0" (command patch-release "deps" app "--offline"))))
 (rollback "No compatible release" "update")

@@ -1,5 +1,5 @@
 ;; Install two independently packaged versions of a disposable application.
-;; --source accepts only the published RC1 SDK archive, never project code.
+;; Select the SDK identity by the signed release digest before extraction.
 (load "tests/device.ss")
 (load "tests/frames.ss")
 (load "tests/metrics.ss")
@@ -16,7 +16,16 @@
 (define runs (if (option 'runs) (bounded 'runs 1 60 #t) 6))
 (define (marker sdk version)
   (cat "Verified 432 rows, app " version ", SDK " sdk))
-(define seeded (marker (if (option 'source) "1.0.0-rc.1" (sdk-version root)) "2.0.0"))
+(define prior-zip (and (option 'source) (absolute (option 'source))))
+(define prior-sdk
+  (if prior-zip
+      (let ([entry (assoc (hash-file prior-zip)
+                     '(("351487b5d2d0a6fa4ed93de57148d66b01c9f7ef2ded4a95d5fd43c536c68f58" . "1.0.0-rc.1")
+                       ("564192b7fafe14305c4e671fc5b120ba52367c604da978c833cd2ebc39ce36af" . "1.0.0-rc.2")))])
+        (ensure entry "Expected moi-source.zip from v1.0.0-rc.1 or v1.0.0-rc.2")
+        (cdr entry))
+      (sdk-version root)))
+(define seeded (marker prior-sdk "2.0.0"))
 (define restored (marker (sdk-version root) "2.0.1"))
 (define (package-version sdk version code previous)
   (define (invoke . args) (apply ok scheme "--script" (path sdk "tools/moi.ss") args))
@@ -35,17 +44,14 @@
 (define trial-name (cat "Trial" (fresh)))
 (save (path app "main.moi") (replace (text "tests/production.moi") "DATA_ROOT" trial-name))
 (define first
-  (if (option 'source)
+  (if prior-zip
       ;; Keep the old Gradle/CMake tree below the Windows path length limit.
-      (let ([zip (absolute (option 'source))]
-            [dir (under root (cat "build/old-" (drop (fresh) 24)))]
+      (let ([dir (under root (cat "build/old-" (drop (fresh) 24)))]
             [out (tmp (if mobile? "old.apk" "old.zip"))])
-        (ensure (equal? (hash-file zip) "351487b5d2d0a6fa4ed93de57148d66b01c9f7ef2ded4a95d5fd43c536c68f58")
-                "Expected moi-source.zip from v1.0.0-rc.1")
         (dynamic-wind (lambda () (mkdir dir))
           (lambda ()
-            (unzip zip dir)
-            (copy (package-version (path dir "moi-1.0.0-rc.1") "2.0.0" 20 #f) out)
+            (unzip prior-zip dir)
+            (copy (package-version (path dir (cat "moi-" prior-sdk)) "2.0.0" 20 #f) out)
             out)
           (lambda () (remove-tree dir))))
       (package-version root "2.0.0" 20 #f)))
