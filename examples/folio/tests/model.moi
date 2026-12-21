@@ -72,3 +72,23 @@
   (expect (title (draft reopened)) => heading)
   (expect (body (draft reopened)) => paragraph)
   (expect (folder (draft reopened)) => "Travel"))
+
+(test "Search uses the current saved rows and never joins title and body"
+  (def rows '(#(7 "Travel" "Straße" "Yazd") #(3 "Home" "YAZD" "خانه")))
+  (def search (change (loaded rows #f) '(navigation 1 tab search)))
+  (defn results [state query]
+    (let ([next (change state (list 'search query))]) (visible next (current next))))
+  (expect (eq? rows (results search "")))
+  (expect (results search "yazd") => rows)
+  (expect (results search "STRASSE") => (list (car rows)))
+  (expect (results search "sseyazd") => '())
+  (expect (results search "خانه") => (cdr rows))
+  (let* ([before (change search '(search "strasse"))]
+      [editing (change before '(open 7))]
+      [saved (committed editing '(#(8 "Home" "Street" "") #(7 "Travel" "Road" "Tabriz")))]
+      [restored (loaded rows (navigation/snapshot (navigation before)))])
+    (expect (visible saved (current saved)) => '())
+    (expect (map note-id (results saved "TABRIZ")) => '(7))
+    (expect (map note-id (results saved "street")) => '(8))
+    (expect (visible restored (current restored)) => (list (car rows)))
+    (expect (visible before (current before)) => (list (car rows)))))

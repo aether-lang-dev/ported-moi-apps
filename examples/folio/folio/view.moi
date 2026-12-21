@@ -26,14 +26,17 @@
   (defn first-line [text]
     (let scan ([i 0])
       (cond
-        [(or (= i (string-length text)) (memv (string-ref text i) '(#\newline #\return)))
-          (substring text 0 i)]
+        [(= i (string-length text)) text]
+        [(memv (string-ref text i) '(#\newline #\return)) (substring text 0 i)]
         [(= i 80) (substring text 0 (text/previous-grapheme text (+ i 1)))]
         [else (scan (+ i 1))])))
-  (defn draw-line [x y w size color text]
+  ;; A lazy row gets rebuilt when its width or note changes. Keep the
+  ;; fitted labels here so scrolling and successive matches only draw.
+  (defn line-painter [w size color text]
     (let ([s (canvas/fit-text (first-line text) size #f w)])
-      (unless (string=? s "")
-        (canvas/label x (- y (* .5 (layout/height (canvas/measure-text size s)))) size color s))))
+      (if (string=? s "") (fn [x y] (void))
+        (let ([half (* .5 (layout/height (canvas/measure-text size s)))])
+          (fn [x y] (canvas/label x (- y half) size color s))))))
   (defn preview [value width]
     (let* ([text (first-line value)] [s (canvas/fit-text text 14 #f width)]
         [limit (- (string-length s) 1)])
@@ -46,20 +49,24 @@
             [else (split (- i 1))])))))
   (defview card [item width]
     (def lines (preview (body item) (- width 44)))
+    (def accent (ink (folder item)))
+    (def category (line-painter (- width 68) 12 accent (string-upcase (folder item))))
+    (def heading (line-painter (- width 38) 20 #x202945 (title item)))
+    (def summary (line-painter (- width 44) 14 #x565f69 (car lines)))
+    (def continuation (and (pair? (cdr lines)) (line-painter (- width 44) 14 #x565f69 (cadr lines))))
     (defn paint [tree node]
-      (let* ([b (view/node-bounds node)] [x (layout/x b)] [y (layout/y b)] [w (layout/width b)]
-          [accent (ink (folder item))]
+      (let* ([b (view/node-bounds node)] [x (layout/x b)] [y (layout/y b)]
           [active? (and (view/focus-visible? tree) (eq? node (view/focused tree)))]
           [fill (cond [(eq? node (view/pressed tree)) 'pressed]
               [(eq? node (view/hovered tree)) 'hover] [else 'surface])])
         (canvas/rounded-rect (layout/inset b 1) 17 (if active? #xa04419 #xe3e0d9))
         (canvas/rounded-rect (layout/inset b (if active? 3 2)) 16 (theme/color paper fill))
         (canvas/rounded-rect (layout/bounds (+ x 18) (+ y 18) 8 8) 4 accent)
-        (draw-line (+ x 32) (+ y 22) (- w 62) 12 accent (string-upcase (folder item)))
-        (draw-line (+ x 15) (+ y 49) (- w 32) 20 #x202945 (title item))
-        (draw-line (+ x 15) (+ y 76) (- w 38) 14 #x565f69 (car lines))
-        (when (pair? (cdr lines)) (draw-line (+ x 15) (+ y 98) (- w 38) 14 #x565f69 (cadr lines)))))
-    (view/size #f (if (pair? (cdr lines)) 128 106)
+        (category (+ x 32) (+ y 22))
+        (heading (+ x 15) (+ y 49))
+        (summary (+ x 15) (+ y 76))
+        (when continuation (continuation (+ x 15) (+ y 98)))))
+    (view/size #f (if continuation 128 106)
       (view/inset 'margin 3
         ;; Fill the measured row instead of using the theme's single-line button height.
         (view/size #f #f

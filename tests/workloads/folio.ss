@@ -62,7 +62,12 @@
           (set! queries (cdr queries))
           (m:with-effects (cons next steps)
             (if (pair? queries) (m:after 'type .09) (m:after 'done .35))))]
-       [(done) (check-cards (notes-lane)) (finish!) state]
+       [(done)
+        (check-cards (notes-lane))
+        (unless (equal? (map note-id (visible m (current m)))
+                        (map (lambda (n) (+ 1 (* 10 n))) (iota 50)))
+          (error 'folio "Incorrect final search results"))
+        (finish!) state]
        [else state])]
     [else state]))
 (view/run-viewport (cons (loaded notes-data #f) 0) update observe)

@@ -4,6 +4,8 @@ An offline notebook for Windows, Linux, macOS and Android. The library groups no
 
 Choose **فا** or **EN** in the header to change the interface language for the current session. [moi-i18n 0.3.0](https://github.com/moi-meta/moi-i18n/tree/v0.3.0) translates messages and mirrors toolbar and folder choices. Note text and stored folder identifiers stay unchanged. Long previews end at a grapheme boundary so the list keeps accents and joined emoji intact.
 
+Search folds each title and body once on the database worker when loading or saving the notebook. Each edit folds the query once and compares it against the two fields separately. The in-memory index belongs to the loaded notebook. It preserves the original rows and their order, and stays out of SQLite and navigation snapshots. Each mounted card reuses fitted labels until its content or width changes.
+
 From the repository root, restore the pinned translation package and try the model tests before launching the app.
 
 ```sh
