@@ -1,6 +1,7 @@
 (library (moi files)
   (export open-root root? resolve exists? directory? entries create-directory!
-          remove-directory! remove-file! move! read-bytes read-text write-bytes! write-text!)
+          remove-directory! remove-file! move! read-bytes read-text write-bytes! write-text!
+          read-snapshot write-snapshot!)
   (import (chezscheme) (moi storage))
 
   (define-record-type root (fields path))
@@ -85,4 +86,43 @@
           (unless installed?
             (guard (e [else (void)]) (close-port p))
             (guard (e [else (void)]) (delete-file temporary)))))))
-  (define (write-text! root name text) (write-bytes! root name (string->utf8 text))))
+  (define (write-text! root name text) (write-bytes! root name (string->utf8 text)))
+
+  ;; A small, versioned-by-the-app UTF-8 snapshot. Only validation can
+  ;; select a backup. Never translate an I/O failure into a fresh install.
+  (define snapshot-limit 1048576)
+  (define (load-copy root name decode)
+    (and (exists? root name)
+         (let* ([file (resolve root name)]
+                [bytes (call-with-port (open-file-input-port file)
+                         (lambda (p)
+                           (let ([v (get-bytevector-n p (+ snapshot-limit 1))])
+                             (if (eof-object? v) #vu8() v))))])
+           (when (> (bytevector-length bytes) snapshot-limit)
+             (error 'read-snapshot "snapshot exceeds 1 MiB" name))
+           (guard (e [else 'invalid])
+             (let ([text (utf8->string bytes)])
+               (if (bytevector=? bytes (string->utf8 text))
+                   (cons (decode text) bytes)
+                   'invalid))))))
+  (define (snapshot root name decode)
+    (unless (procedure? decode) (error 'read-snapshot "expected a decoder"))
+    (let ([current (load-copy root name decode)])
+      (if (pair? current) (values current 'current)
+          (let ([previous (load-copy root (string-append name ".prev") decode)])
+            (cond [(pair? previous) (values previous 'previous)]
+                  [(or current previous) (error 'read-snapshot "no valid copy, originals preserved" name)]
+                  [else (values #f 'missing)])))))
+  (define (read-snapshot root name decode)
+    (let-values ([(copy origin) (snapshot root name decode)])
+      (values (and copy (car copy)) origin)))
+  (define (write-snapshot! root name text decode)
+    (let ([bytes (string->utf8 text)])
+      (when (> (bytevector-length bytes) snapshot-limit)
+        (error 'write-snapshot! "snapshot exceeds 1 MiB" name))
+      (let ([validated (decode text)])
+        (let-values ([(copy origin) (snapshot root name decode)])
+          ;; The old primary remains readable throughout backup rotation.
+          (when (eq? origin 'current)
+            (write-bytes! root (string-append name ".prev") (cdr copy)))
+          (write-bytes! root name bytes))))))

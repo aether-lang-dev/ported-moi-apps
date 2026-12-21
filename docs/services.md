@@ -28,6 +28,28 @@ Use `entries` on a root or a named directory for a sorted list, and `exists?` an
 
 Run `moi test --suite native-services --service files --target windows` or substitute `--target x86_64 --serial DEVICE_ID` for the emulator. Tests use an isolated application and cover failed replacements, Unicode, binary data and invalid paths.
 
+### Recoverable settings
+
+For small preferences and navigation state, reserve a filename and its `.prev` sibling. The decoder must be pure, accept the entire UTF-8 string and return one value or raise on invalid input. A decoded `#f` is valid.
+
+```scheme
+(defn decode-theme [text]
+  (unless (member text '("light" "dark")) (error 'theme "Unknown theme"))
+  text)
+
+(let-values ([(theme origin) (files/read-snapshot root "theme" decode-theme)])
+  (case origin
+    [(missing) "light"]
+    [(previous) (show-recovery-notice theme)]
+    [else theme]))
+
+(files/write-snapshot! root "theme" "dark" decode-theme)
+```
+
+Reading returns the value and `current`, `previous` or `missing`. Only absence of both files yields `#f` and `missing`. Invalid or missing primary data can fall back to a valid backup. Reading never changes either file. An I/O error, a file over 1 MiB or no valid existing copy raises. Offer to retry or export the originals. Before a deliberate reset, move both originals to unused names with `files/move!`. Never replace them with defaults in a failure handler.
+
+A write validates the candidate, copies a valid current file to the backup and then atomically replaces the primary. A damaged primary never replaces a good backup. A process kill can leave an unused temporary file. The two renames are independent and provide no power-loss guarantee. Serialize writes in one [worker lane](async.md) and checkpoint on meaningful changes. Store data only, never queued operations. Use a database transaction for related records or durable operation IDs. See [Sona’s settings](../examples/sona/sona/settings.moi).
+
 ## SQLite databases
 
 The [SQLite amalgamation](https://www.sqlite.org/download.html) is pinned in the SDK. Run `.\moi.cmd setup` when upgrading a source checkout. Normal builds link the engine only when they import `moi/database`. Development builds include it for live imports.

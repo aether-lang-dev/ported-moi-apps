@@ -233,6 +233,10 @@
     "A bytevector containing the file contents." "(@ root \"cover.png\")")
    (read-text "Read a file under the application root as UTF-8."
     "A string." "(@ root \"notes.txt\")")
+   (read-snapshot (("root" "name" "decode")) "Read up to 1 MiB of UTF-8. decode must return one value or raise for invalid data. Try name.prev after missing or invalid content. Both invalid or an I/O error raises. Reading never repairs a file."
+    "Two values, the decoded value and current or previous, or #f and missing." "(let-values ([(v origin) (@ root \"settings\" decode)]) v)")
+   (write-snapshot! (("root" "name" "text" "decode")) "Validate UTF-8 text with a pure decoder before replacing a small snapshot. Keep the last valid primary in name.prev. Serialize writers. If no existing copy validates, preserve the files and raise."
+    "No useful value. Raises on validation or storage failure." "(@ root \"settings\" (encode prefs) decode)")
    (write-bytes! "Write a bytevector to a temporary file beside the destination, then replace the destination."
     "No useful value. Raises on failure." "(@ root \"cover.png\" bytes)")
    (write-text! "Encode a string as UTF-8 and replace the destination via a temporary file."
