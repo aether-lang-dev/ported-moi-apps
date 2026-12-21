@@ -88,6 +88,16 @@ jobs:
         run: ./moi.cmd test --suite ecosystem
       - name: Exercise Windows UI Automation against a release fixture
         run: ./moi.cmd test --suite automation --background
+      - name: Check release recovery and window resource usage
+        run: |
+          foreach ($case in 'diagnostics','renderers','resilience') {
+            ./moi.cmd test --suite $case
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          foreach ($service in 'database','files') {
+            ./moi.cmd test --suite native-services --service $service --target windows
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - name: Test Windows bundle and Scheme services
         if: inputs.examples
         run: ./moi.cmd test --suite windows
