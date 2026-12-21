@@ -3,6 +3,17 @@
   (open sona/frame)
   moi/layout)
 
+(test "The main menu version stays inside the bottom left safe corner"
+  (for-each
+    (fn [safe]
+      (let ([box (version-bounds safe)])
+        (expect (= 18 (- (layout/x box) (layout/x safe))))
+        (expect (= 10 (- (+ (layout/y safe) (layout/height safe))
+              (+ (layout/y box) (layout/height box)))))
+        (expect (<= (+ (layout/x box) (layout/width box)) (+ (layout/x safe) (layout/width safe))))))
+    (list (layout/bounds 8 24 384 680) (layout/bounds 32 0 720 324)
+      (layout/bounds 0 62 1440 800))))
+
 (test "Sona window controls and title bar"
   ;; A mobile inset or system title bar must never acquire a second gutter.
   (def screen (layout/bounds 0 0 1040 762))

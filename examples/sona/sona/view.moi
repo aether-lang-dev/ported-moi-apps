@@ -2,6 +2,7 @@
   (export view)
   (import
     moi/view
+    moi/build
     moi/media-session
     moi/canvas
     moi/layout
@@ -17,6 +18,14 @@
     (open sona/art)
     (open sona/transport)
     (open sona/collection))
+
+  (def release-name
+    (let ([version (build/app-version)]) (if version (string-append "v" version) "Development")))
+  (defview version-label [d safe]
+    (let ([box (version-bounds safe)])
+      (at (layout/x box) (layout/y box) (layout/width box) (layout/height box)
+        (paint (fn [tree node w h] (label 0 (* .5 h) release-name 13 medium (soft d)))
+          (view/label 'version (string-append "Sona " release-name))))))
 
   (defview landscape [item sleeve]
     (layer 'landscape
@@ -237,6 +246,7 @@
             [else
               (view/inert (or overlay? (and pinned? (not side?)))
                 (at x y deck ah (player d deck ah (+ x (* .5 deck)))))])
+          (if d.id (view/spacer 'no-version) (version-label d safe))
           (feedback d sw sh)
           (scrim overlay? sw sh (fn [tree node] (dim-player tree sw sh)))
           (if side?

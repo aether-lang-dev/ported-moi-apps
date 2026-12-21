@@ -1,7 +1,7 @@
 (library (sona frame)
   (export
     frame-height frame-left frame-right frame-content frame-controls
-    frame-actions)
+    frame-actions version-bounds)
   (import moi/layout)
 
   ;; The host and the view share this geometry. Keep the entire button
@@ -10,6 +10,11 @@
   (def frame-height 62)
   ;;; Width reserved for the player actions. **Example**  `(heading player frame-actions)`
   (def frame-actions 182)
+  ;;; Place the main menu's version label above the bottom system inset.
+  ;;; **Example**  `(version-bounds safe)`
+  (defn version-bounds [safe]
+    (layout/bounds (+ (layout/x safe) 18)
+      (- (+ (layout/y safe) (layout/height safe)) 32) 108 22))
   ;;; Return the width kept clear for native controls. **Example**  `(frame-left 'macos)`
   (defn frame-left [style] (if (eq? style 'macos) 84 0))
   ;;; Return the width of Sona’s own window buttons. **Example**  `(frame-controls 'desktop)`

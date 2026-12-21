@@ -23,8 +23,12 @@
   ;;; **Example**  `(welcome player width height)`
   (defview welcome [d w h]
     (let* ([mid (* .5 w)] [width (min 314 (- w 24))]
-        [x (- mid (* .5 width))] [small? (< h 460)]
-        [top (* .5 (- h (if small? 242 432)))]
+        [x (- mid (* .5 width))]
+        ;; A wide menu leaves the version beside the buttons. Narrow
+        ;; windows need room between the last action and the footer.
+        [available (if (< x 126) (- h 30) h)]
+        [small? (< available 460)]
+        [top (* .5 (- available (if small? 242 432)))]
         [y (+ top (if small? 14 204))])
       (view/stack 'welcome 'start 'start
         (layer 'identity
