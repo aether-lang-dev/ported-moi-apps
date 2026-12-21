@@ -48,10 +48,17 @@
 (define (package-guide d)
   (let ([entry (package-entry d)])
     (and entry
-         (let ([args (json:ref entry "signatures")])
-           (make-guide (and args (map vector->list (vector->list args)))
+         (let* ([args (json:ref entry "signatures")]
+                [example (json:ref entry "example")]
+                [shapes (and args (map vector->list (vector->list args)))])
+           ;; Some metadata generators emit a single empty parameter list
+           ;; for values. A bare example and a non-procedure definition agree
+           ;; on the reference. Keep a real zero-argument call intact.
+           (make-guide (if (and (equal? shapes '(())) (equal? example "@")
+                                (eq? (head (decl-form d)) 'define) (null? (arglists d)))
+                           '() shapes)
                        (package-prose (json:ref entry "summary"))
-                       (package-prose (json:ref entry "returns")) (json:ref entry "example"))))))
+                       (package-prose (json:ref entry "returns")) example)))))
 (define (decl-syntax d)
   (and d (eq? (head (decl-form d)) 'define-syntax)
        (let ([entry (package-entry d)]) (and entry (json:ref entry "syntax")))))

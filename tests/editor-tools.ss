@@ -227,6 +227,8 @@
                        (pair? (buffer-forms b)) (null? (buffer-errors b)))
             (error 'help "invalid documentation or example" lib name example))
           (unless (or (pair? args)
+                      (and (package-entry d) (null? (guide-shapes g)) (equal? example name)
+                           (null? (arglists d)))
                       (memq (decl-original d) '(day night high-contrast sql-null null-value release-info names)))
             (error 'help "missing signature" lib name))
           ;; Readable parameter labels must still match every source arity.

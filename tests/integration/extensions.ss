@@ -109,5 +109,5 @@
 (let ([dir (tmp "Preferences")])
   (moi "new" dir)
   (for-each (lambda (name) (moi "add" (cat name "@0.1.0") "--project" dir))
-            '("moi-settings" "moi-crypto" "moi-secure-storage"))
+            '("moi-settings" "moi-crypto" "moi-secure-storage" "moi-csv" "moi-datetime" "moi-pdf"))
   (ok scheme "--libdirs" (cat "tests/mocks" sep "scheme") "--script" "tests/data-editor.ss" dir))

@@ -4,10 +4,11 @@ For app upgrades, follow [Upgrade a pinned project](libraries.md#upgrade-a-pinne
 
 ## Inventory
 
-The [0.83.0 snapshot](../registry/registry-v1.json) has 54 releases from 20 packages. Every range ends before 1.0.0. All twelve current native archives also have an exclusive 1.0.0 bound. The following versions are the migration starting points, with the targets currently advertised. None has been certified for 1.0.
+The [0.84.0 snapshot](../registry/registry-v1.json) has 57 releases from 23 packages. Every range ends before 1.0.0. All twelve current native archives also have an exclusive 1.0.0 bound. The following versions are the migration starting points, with the targets currently advertised. None has been certified for 1.0.
 
 | Published packages | Interface | Required targets |
 | --- | --- | --- |
+| `moi-csv@0.1.0`, `moi-datetime@0.1.0`, `moi-pdf@0.1.0` | Scheme, zone data and embedded font assets | All six |
 | `moi-settings@0.1.0` | Scheme with named schema rows | All six |
 | `moi-crypto@0.1.0`, `moi-secure-storage@0.1.0` | Native ABI 2 | All six |
 | `moi-channels@0.1.1`, `moi-forms@0.3.0`, `moi-i18n@0.3.0`, `moi-icons@0.2.1` | Scheme | All six |

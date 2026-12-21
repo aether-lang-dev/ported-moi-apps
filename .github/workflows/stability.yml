@@ -88,6 +88,8 @@ jobs:
         run: ./moi.cmd test --suite registry
       - name: Verify the optional packages in Windows and Android releases
         run: ./moi.cmd test --suite ecosystem
+      - name: Check report package isolation and a measurement round trip
+        run: ./moi.cmd test --suite reports --target windows
       - name: Check release recovery and window resource usage
         run: |
           foreach ($case in 'diagnostics','renderers','resilience') {

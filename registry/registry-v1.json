@@ -1160,6 +1160,75 @@
         "android-x86_64"
       ],
       "requires": {}
+    },
+    {
+      "name": "moi-csv",
+      "version": "0.1.0",
+      "summary": "Streaming CSV for moi with strict UTF-8, bounded records, cancellation and spreadsheet-aware export.",
+      "license": "MIT",
+      "repository": "https://github.com/moi-meta/moi-csv",
+      "documentation": "https://github.com/moi-meta/moi-csv/blob/v0.1.0/README.md",
+      "source": "https://github.com/moi-meta/moi-csv/releases/download/v0.1.0/moi-csv-0.1.0.zip",
+      "sha256": "fa48eea6b320c9c3f10e25b766379481b118fc8b1def96d0f2271ae6dffc837b",
+      "sdk": {
+        "min": "0.84.0",
+        "before": "1.0.0"
+      },
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "android-arm64-v8a",
+        "android-x86_64"
+      ],
+      "requires": {}
+    },
+    {
+      "name": "moi-datetime",
+      "version": "0.1.0",
+      "summary": "Gregorian and Jalali calendar arithmetic, English and Persian formatting and bundled IANA time zones for moi.",
+      "license": "MIT",
+      "repository": "https://github.com/moi-meta/moi-datetime",
+      "documentation": "https://github.com/moi-meta/moi-datetime/blob/v0.1.0/README.md",
+      "source": "https://github.com/moi-meta/moi-datetime/releases/download/v0.1.0/moi-datetime-0.1.0.zip",
+      "sha256": "0705d33e578c7cae7b1373aca91c972f25337f99ba7aae5689b390d7b015308c",
+      "sdk": {
+        "min": "0.84.0",
+        "before": "1.0.0"
+      },
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "android-arm64-v8a",
+        "android-x86_64"
+      ],
+      "requires": {}
+    },
+    {
+      "name": "moi-pdf",
+      "version": "0.1.0",
+      "summary": "Generate paginated PDF reports and invoices from moi with an embedded font and selectable English and Persian text.",
+      "license": "MIT AND OFL-1.1",
+      "repository": "https://github.com/moi-meta/moi-pdf",
+      "documentation": "https://github.com/moi-meta/moi-pdf/blob/v0.1.0/README.md",
+      "source": "https://github.com/moi-meta/moi-pdf/releases/download/v0.1.0/moi-pdf-0.1.0.zip",
+      "sha256": "6329033efbbc5beb82d169f7b0d7e2408bbf0154cd7017125353e9abb0f7984f",
+      "sdk": {
+        "min": "0.84.0",
+        "before": "1.0.0"
+      },
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "android-arm64-v8a",
+        "android-x86_64"
+      ],
+      "requires": {}
     }
   ]
 }
