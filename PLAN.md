@@ -666,7 +666,7 @@ Restore committed data without replaying actions. See [runtime resilience](docs/
 | Simple scrolling within 16.67 ms p95 at 60 Hz | Windows headless 16.67 ms. Folio on the Windows display 17.04 ms. The A34 plain list took 9.70 ms at 120 Hz. |
 | No unnecessary continuous rendering | Daybreak rendered one frame for the injected wake in four seconds on Windows and the A34. The Android emulator recorded eight frames. |
 
-The [reference runs](docs/performance.md#0790-reference-runs) cover five release launches per configuration and separate A34 compositor traces. Both platforms missed the Folio search allocation limit. The [earlier A34 results](docs/performance.md#sona-052-on-the-galaxy-a34) remain historical.
+The [reference runs](docs/performance.md#0790-reference-runs) cover five release launches per configuration and separate A34 compositor traces. Both platforms missed the Folio search allocation limit. The [full card retest](docs/performance.md#folio-card-sizing-follow-up) covers Windows timing and Android emulator layout. The [earlier A34 results](docs/performance.md#sona-052-on-the-galaxy-a34) remain historical.
 
 ### 0.80.0 · Developer experience and distribution
 
@@ -718,7 +718,7 @@ Ship when the following conditions hold. Adopt the [1.x versioning rules](README
 Use real applications to find gaps before freezing an API. Keep application-specific policy and assets in the app. A new framework primitive should solve the same problem in another context and have tests outside its original consumer.
 
 - [x] Measure Daybreak startup with both renderers, Folio scroll and search, and Sona panel and list interactions on an unlocked Windows desktop and a physical Galaxy A34. Record Windows live updates, Android artwork and active video workloads, and [SurfaceFlinger latch rates](docs/performance.md#0790-reference-runs).
-- [ ] Reduce Folio search allocations and Sona panel frame times. Check per-buffer presentation deadlines against 8.33 ms at 120 Hz and measure unplugged idle energy separately. Promote repeatable limits to CI only after matching hardware, renderer, profile and cache state.
+- [ ] Repeat the full Folio card workload on the A34. Reduce Folio search allocations and Sona panel frame times. Check per-buffer presentation deadlines against 8.33 ms at 120 Hz and measure unplugged idle energy separately. Promote repeatable limits to CI only after matching hardware, renderer, profile and cache state.
 - [ ] Recheck the [build goals](#0790--performance-and-build-speed) after reducing link and Gradle work. Investigate Windows live update latency and rendering oversized list artwork on Android.
 - [ ] Listen to Narrator and TalkBack on physical devices during the [assistive technology workflow](docs/testing.md#assistive-technology). Check announcement order, pronunciation, duplicate status updates and password privacy. The 0.77.0 sessions verified visual focus and actions only.
 

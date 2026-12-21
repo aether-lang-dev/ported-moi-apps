@@ -61,8 +61,10 @@
         (when (pair? (cdr lines)) (draw-line (+ x 15) (+ y 98) (- w 38) 14 #x565f69 (cadr lines)))))
     (view/size #f (if (pair? (cdr lines)) 128 106)
       (view/inset 'margin 3
-        (view/paint paint
-          (view/button 'open (string-append (title item) ", " (folder item)) (list 'open (note-id item)))))))
+        ;; Fill the measured row instead of using the theme's single-line button height.
+        (view/size #f #f
+          (view/paint paint
+            (view/button 'open (string-append (title item) ", " (folder item)) (list 'open (note-id item))))))))
   (defview choices [locale key options selected action]
     (apply view/row key 1 'center
       (map (fn [item]

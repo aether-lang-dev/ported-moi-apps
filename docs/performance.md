@@ -132,7 +132,13 @@ Sona uses SDL GPU over a paused film for the panel test, then 432 synthetic trac
 
 The [desktop limits](../tests/workloads/windows.json) passed 36 of 37 checks and the [A34 limits](../tests/workloads/a34.json) passed 41 of 42. The same issue remains on both targets. Folio search averaged **304.7 KiB per frame** on Windows against 165 KiB, and **327.6 KiB** on Android against 180 KiB. Both search timing limits passed. The limits remain unchanged.
 
-The old harness reconstructed a 500-note model and invalidated the memoized list on every scroll step. It also kept applying a scroll offset during search. The Windows control scrolls the mounted list 60 times through 2,100 logical units, then sends ten search edits. Scroll allocations dropped from 301.0 to 225.9 KiB per frame. Removing extra redraws left ten measured search frames, so each edit now bears the full cost of filtering and drawing. The corrected report uses actual elapsed time between edits for cadence and keeps response time per edit separate. Treat the two harnesses as different workloads.
+The old harness reconstructed a 500-note model and invalidated the memoized list on every scroll step. It also kept applying a scroll offset during search. The revised test scrolls the mounted list 60 times through 2,100 logical units, then sends ten search edits. Scroll allocations dropped from 301.0 to 225.9 KiB per frame. Removing extra redraws left ten measured search frames, so each edit now bears the full cost of filtering and drawing. The corrected report uses actual elapsed time between edits for cadence and keeps response time per edit separate. Treat the two harnesses as different workloads.
+
+#### Folio card sizing follow-up
+
+The Folio numbers above and in both CSV files predate a fix for clipped previews. Each row allocated 106 or 128 units but its custom button painted only 46. Folio now fills the row inside the three-unit margin. The workload checks the mounted button bounds after scrolling and searching.
+
+Five more Windows release runs with the complete cards measured 17.12 ms p95 and 230.2 KiB per frame for scrolling, and 6.04 ms p95 and 310.9 KiB per frame for search. Search still exceeded the 165 KiB allocation limit. The Android emulator verified the corrected layout. A new physical A34 run is needed for comparable timing with the complete cards.
 
 ### Automated release checks
 

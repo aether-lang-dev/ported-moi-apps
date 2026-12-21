@@ -1,4 +1,5 @@
 (import (chezscheme) (prefix (moi) m:) (prefix (moi view) view/)
+        (only (moi view tree) node-children) (prefix (moi layout) layout/)
         (moi private trace) (folio model) (folio view))
 
 (define notes-data
@@ -18,6 +19,21 @@
                              (eq? (view/node-key n) 'notes)))
             (view/nodes mounted))
       (error 'folio "Notes list not mounted")))
+;; The paint clip and the hit target must cover the title and preview.
+;; Check the mounted rows between timed phases, including wrapped previews.
+(define (check-cards lane)
+  (define rows (node-children lane))
+  (unless (pair? rows) (error 'folio "Missing note cards"))
+  (for-each
+    (lambda (row)
+      (let* ([button (find (lambda (n) (eq? 'open (view/node-key n))) (node-children row))]
+             [box (layout/inset (view/node-bounds row) 3)]
+             [actual (and button (view/node-bounds button))])
+        (unless (and actual (>= (layout/height box) 100)
+                     (for-all (lambda (get) (< (abs (- (get box) (get actual))) .01))
+                              (list layout/x layout/y layout/width layout/height)))
+          (error 'folio "Note preview clipped" box actual))))
+    rows))
 (define (update state event)
   (define m (car state))
   (define steps (cdr state))
@@ -32,6 +48,7 @@
           (if (< steps 59) (m:after 'scroll .001) (m:after 'tab .02)))]
        [(tab)
         (let ([lane (notes-lane)])
+          (check-cards lane)
           (unless (and (= steps 60) (> (view/scroll-limit lane) 40000)
                        (> (view/scroll-position lane) 1900))
             (error 'folio "Incomplete notes scroll"))
@@ -45,7 +62,7 @@
           (set! queries (cdr queries))
           (m:with-effects (cons next steps)
             (if (pair? queries) (m:after 'type .09) (m:after 'done .35))))]
-       [(done) (finish!) state]
+       [(done) (check-cards (notes-lane)) (finish!) state]
        [else state])]
     [else state]))
 (view/run-viewport (cons (loaded notes-data #f) 0) update observe)
