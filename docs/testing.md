@@ -159,6 +159,16 @@ The script reports milliseconds and bytes in `build/speed/<run>/results.json`. T
 
 The [Stability workflow](../.github/workflows/stability.yml) runs the Windows packaging job on pushes and pull requests. Release branches and manual runs also exercise the installer, Scheme tests and Android builds on Linux and macOS. The Linux job checks activation in Bash, Zsh and Fish. Emulator and physical device checks run separately.
 
+## Mixed-script editing
+
+Run `moi test` for the Unicode boundary corpus, composition and history regressions. Run `moi test examples/folio` for note recovery, locale changes and reopening from saved rows. The model tests use in-memory rows.
+
+For native testing, create a disposable project with `moi new Writing --id org.moi.writing` and add `moi add moi-i18n@0.3.0 --project Writing`. Copy [writing.moi](../tests/writing.moi) as `Writing/main.moi` and [writing-probe.sls](../tests/writing-probe.sls) beside it. Build a release for the target under test. The entry point runs assertions against the native shaper, then opens a bilingual form. Look for `PASS native writing` in the host log. The probe uses private APIs to inspect the caret.
+
+1. Select the embedded English text, drag a selection handle, cut and paste, then undo. Compare the restored punctuation, digits, Arabic marks and emoji. Use Home and End on wrapped lines and Ctrl+Home and Ctrl+End across paragraphs.
+2. With a Japanese keyboard, type nihon and choose 日本. Check that Undo skips the unfinished reading. Repeat with Korean 한글 and Pinyin nihao → 你好. Try cancelling an unfinished word and switching fields. Candidate placement belongs to the keyboard when it uses its own suggestion strip.
+3. Increase the system text size and reopen the probe. Check that the selected field clears the keyboard, including after a resize. Save, edit again, change language and reopen. This fixture keeps one saved value in memory.
+
 ## Application controls
 
 `moi test` exercises the [control regressions](../tests/controls.ss) with pointer, touch and keyboard events on the host. Run `moi test examples/daybreak` for the optional validator integration.

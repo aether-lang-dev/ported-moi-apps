@@ -4,11 +4,11 @@ For app upgrades, follow [Upgrade a pinned project](libraries.md#upgrade-a-pinne
 
 ## Inventory
 
-The [0.73.0 snapshot](../registry/registry-v1.json) has 50 releases from 17 packages. Every range ends before 1.0.0. All ten current native archives also have an exclusive 1.0.0 bound. The following versions are the migration starting points, with the targets currently advertised. None has been certified for 1.0.
+The [0.76.0 snapshot](../registry/registry-v1.json) has 51 releases from 17 packages. Every range ends before 1.0.0. All ten current native archives also have an exclusive 1.0.0 bound. The following versions are the migration starting points, with the targets currently advertised. None has been certified for 1.0.
 
 | Published packages | Interface | Required targets |
 | --- | --- | --- |
-| `moi-channels@0.1.1`, `moi-forms@0.3.0`, `moi-i18n@0.2.1`, `moi-icons@0.2.1` | Scheme | All six |
+| `moi-channels@0.1.1`, `moi-forms@0.3.0`, `moi-i18n@0.3.0`, `moi-icons@0.2.1` | Scheme | All six |
 | `moi-charts@0.1.0-preview.2`, `moi-markdown@0.1.0-preview.3` | Scheme previews | Windows and both Android ABIs |
 | `moi-swatches@4.1.0` | Scheme, requires `moi-spectrum@2.2.0` | All six |
 | `moi-spectrum@2.2.0` | Native ABI 2 | All six |

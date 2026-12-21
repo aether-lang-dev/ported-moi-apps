@@ -4,9 +4,9 @@
   "linkScheme": "moi-folio",
   "dependencies": {
     "moi-i18n": {
-      "version": "0.2.1",
-      "source": "https://github.com/moi-meta/moi-i18n/releases/download/v0.2.1/moi-i18n-0.2.1.zip",
-      "sha256": "5a625f26bdf36684ff678aeb9d215652560c35872a4426ca34299da0c9ae1864",
+      "version": "0.3.0",
+      "source": "https://github.com/moi-meta/moi-i18n/releases/download/v0.3.0/moi-i18n-0.3.0.zip",
+      "sha256": "f2cf218dd7fee273756314bf0840420ebdac7ed37242ededd129552b33c7b1d8",
       "constraints": {
         "sdk": {
           "min": "0.71.0",

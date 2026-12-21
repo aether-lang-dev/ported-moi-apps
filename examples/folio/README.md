@@ -2,7 +2,7 @@
 
 An offline notebook for Windows, Linux, macOS and Android. The library groups notes in Studio, Travel and Home. Search matches titles and bodies across all three folders. Open a note, edit its title or body and use the folder button to move it. Save commits the note and its return destination in one SQLite transaction.
 
-Choose **فا** or **EN** in the header to change the interface language for the current session. [moi-i18n](https://github.com/moi-meta/moi-i18n) translates messages and mirrors toolbar and folder choices. Note text and stored folder identifiers stay unchanged.
+Choose **فا** or **EN** in the header to change the interface language for the current session. [moi-i18n 0.3.0](https://github.com/moi-meta/moi-i18n/tree/v0.3.0) translates messages and mirrors toolbar and folder choices. Note text and stored folder identifiers stay unchanged. Long previews end at a grapheme boundary so the list keeps accents and joined emoji intact.
 
 From the repository root, restore the pinned translation package and try the model tests before launching the app.
 

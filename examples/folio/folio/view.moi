@@ -10,6 +10,7 @@
     moi/navigation
     moi/navigation/ui:navigation-ui
     moi/layout
+    moi/text
     moi/theme
     moi/canvas)
 
@@ -24,8 +25,11 @@
     (cond [(equal? folder "Travel") #x9d462d] [(equal? folder "Studio") #x3f578a] [else #x2c6957]))
   (defn first-line [text]
     (let scan ([i 0])
-      (if (or (= i (string-length text)) (char=? (string-ref text i) #\newline) (>= i 80))
-        (substring text 0 i) (scan (+ i 1)))))
+      (cond
+        [(or (= i (string-length text)) (memv (string-ref text i) '(#\newline #\return)))
+          (substring text 0 i)]
+        [(= i 80) (substring text 0 (text/previous-grapheme text (+ i 1)))]
+        [else (scan (+ i 1))])))
   (defn draw-line [x y w size color text]
     (let ([s (canvas/fit-text (first-line text) size #f w)])
       (unless (string=? s "")

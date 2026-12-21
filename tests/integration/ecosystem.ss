@@ -3,7 +3,7 @@
     (let* ([v (case (string->symbol name)
                 [(moi-markdown) "0.1.0-preview.3"]
                 [(moi-charts) "0.1.0-preview.2"]
-                [(moi-forms) "0.3.0"]
+                [(moi-forms moi-i18n) "0.3.0"]
                 [else "0.2.1"])]
            [src (if (option 'source) (path (absolute (option 'source)) (cat name "-" v ".zip")) (cat name "@" v))])
       (apply moi "add" src "--project" app

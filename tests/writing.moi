@@ -1,0 +1,54 @@
+;; Disposable release probe. See docs/testing.md for setup.
+(import
+  moi/ui
+  moi/view
+  moi/state
+  moi/theme
+  moi/system
+  moi-i18n:locale
+  writing-probe)
+
+(def catalog
+  '((en (title . "Writing") (save . "Save") (load . "Reopen"))
+    (fa (title . "نوشتن") (save . "ذخیره") (load . "باز کردن"))))
+(def initial "قیمت (USB 3.0) ۱۲۳٫۴۵ ریال\nID 42: السَّلام، ١٢! 👩🏽‍💻")
+(defstruct Page [lang :en] [note initial] [saved initial] [name ""])
+
+(defevent update [page event]
+  (on (start)
+    => (writing-probe/check! 420)
+       page)
+  (on (language)
+    => (Page-update page [lang (if (eq? page.lang :en) :fa :en)]))
+  (on (note s)
+    => (Page-update page [note s]))
+  (on (name s)
+    => (Page-update page [name s]))
+  (on (save)
+    => (Page-update page [saved page.note]))
+  (on (reopen)
+    => (Page-update page [note page.saved]))
+  (else => page))
+
+(defview screen [page]
+  (defn message [key] (locale/translate catalog page.lang key))
+  (view/direction (locale/direction page.lang)
+    (ui/form
+      (ui/column (options (gap :md))
+        (ui/row
+          (ui/text (message :title) (type-style :title))
+          (ui/button "EN / فا" (on-click '(language))))
+        (ui/field "Name" (value page.name) (on-change (state/event-fn :name)))
+        (view/direction :auto
+          (ui/text-area "Note" (value page.note) (on-change (state/event-fn :note))))
+        (ui/row
+          (ui/button (message :save) (on-click '(save)))
+          (ui/button (message :load) (on-click '(reopen))))
+        (ui/text (locale/date-text page.lang 2024 2 29))
+        (ui/text (locale/number-text page.lang 12345.5 2)))
+      (content-padding 14))))
+
+(defview scaled [page]
+  (view/themed (theme/scale-text theme/night (system/text-scale)) (screen page)))
+
+(view/run (Page-new) update scaled)

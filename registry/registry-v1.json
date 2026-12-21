@@ -745,6 +745,29 @@
       "requires": {}
     },
     {
+      "name": "moi-i18n",
+      "version": "0.3.0",
+      "summary": "Translate regional messages, choose integer plurals and format localized numbers and Gregorian dates.",
+      "license": "MIT",
+      "repository": "https://github.com/moi-meta/moi-i18n/tree/v0.3.0",
+      "documentation": "https://github.com/moi-meta/moi-i18n/blob/v0.3.0/README.md",
+      "source": "https://github.com/moi-meta/moi-i18n/releases/download/v0.3.0/moi-i18n-0.3.0.zip",
+      "sha256": "f2cf218dd7fee273756314bf0840420ebdac7ed37242ededd129552b33c7b1d8",
+      "sdk": {
+        "min": "0.71.0",
+        "before": "1.0.0"
+      },
+      "targets": [
+        "windows-x64",
+        "linux-x64",
+        "macos-arm64",
+        "macos-x64",
+        "android-arm64-v8a",
+        "android-x86_64"
+      ],
+      "requires": {}
+    },
+    {
       "name": "moi-icons",
       "version": "0.2.1",
       "summary": "Tint and animate pixel-aligned vector icons for navigation, actions and playback.",

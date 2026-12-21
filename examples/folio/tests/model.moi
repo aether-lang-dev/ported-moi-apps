@@ -57,3 +57,18 @@
   (def saving (busy named 'saving))
   (expect (eq? saving (change saving '(field 2 "late"))))
   (expect (not (pending (fail saving "Save failed")))))
+
+(test "A mixed-script note survives language changes, draft recovery, save and reopen"
+  (def heading "فاکتور USB (۱۲۳) 👩🏽‍💻")
+  (def paragraph "السَّلام، ١٢!\nفارسی / English\n日本語 中文 한글")
+  (def note (change (loaded '(#(3 "Travel" "Old" "")) #f) '(open 3)))
+  (def titled (change note (list 'field 2 heading)))
+  (def edited (change (change titled '(language)) (list 'field 3 paragraph)))
+  (expect (message "fa-IR" :save) => "ذخیره")
+  (def recovered (loaded edited.items (navigation/snapshot (navigation edited))))
+  (expect (draft recovered) => (draft edited))
+  (def saved (committed recovered (list (draft recovered))))
+  (def reopened (change (change (loaded saved.items #f) '(language)) '(open 3)))
+  (expect (title (draft reopened)) => heading)
+  (expect (body (draft reopened)) => paragraph)
+  (expect (folder (draft reopened)) => "Travel"))
