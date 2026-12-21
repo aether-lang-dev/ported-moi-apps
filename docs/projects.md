@@ -186,7 +186,7 @@ The [Windows installer](../install.ps1) or [Unix installer](../install.sh) reads
 
 Rerun the [installation command](../README.md#installation) to upgrade the launcher. Each launcher uses the SDK location selected during installation. Set `MOI_NO_PATH=1` before installing to manage PATH yourself. On Unix, omit the final `&& . …` or `&& source …` in that case.
 
-The installer defaults to GitHub’s latest stable release. To choose another published SDK, set `MOI_VERSION` before installation to its exact SemVer without `v`. A candidate such as `1.0.0-rc.1` requires explicit selection. Include any build metadata. The installer checks the extracted [VERSION](../VERSION) against that identity.
+The installer defaults to GitHub’s latest stable release. To choose another published SDK, set `MOI_VERSION` before installation to its exact SemVer without `v`. A candidate such as `1.0.0-rc.1` requires explicit selection. Include any build metadata. The installer checks the extracted [VERSION](../VERSION) against that identity. [Candidate installs](sdk-upgrades.md#try-rc1) leave an existing launcher unchanged. Install both versions under the same SDK root so a project pin can select either. On a clean machine, the first installed version becomes the default.
 
 Fresh Windows x64 installs use `moi-sdk-windows-x64.zip` when listed in the release checksums. The installer checks the SHA-256 digest before extraction. It includes the pinned Chez source, Windows compiler, Android cross-compilers and common release libraries for all three targets. Existing Chez installations stay in place. To compile from source, choose an empty `MOI_SDK` directory and set `MOI_FROM_SOURCE=1`. Linux and macOS build Chez from source.
 

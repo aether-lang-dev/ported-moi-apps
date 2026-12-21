@@ -83,7 +83,7 @@ Save the matching `<name>-apk-mapping.txt` or `<name>-aab-mapping.txt` privately
 
 To isolate a release-only problem, repeat the same build with `--no-shrink`. The flag takes precedence over all saved settings. For example, `moi build Counter --release --no-shrink` and `moi package Counter --format aab --no-shrink` produce separate `-unshrunk` files without a mapping. The flag disables both R8 optimization and resource shrinking for that invocation. Signing and dependency verification still apply. Use the same lock for both builds.
 
-Test native calls, reflection, store services and resources loaded by name with the optimized build. Review missing-class errors against the dependency graph before adding any [plugin exceptions](libraries.md#android-plugin-fields). Apps using Adivery need `moi-adivery@0.2.0` or later for R8. Use `moi-adivery@0.3.0` with SDK 0.85.0. The earlier 0.2.1 release supports SDK 0.71.0.
+Test native calls, reflection, store services and resources loaded by name with the optimized build. Review missing-class errors against the dependency graph before adding any [plugin exceptions](libraries.md#android-plugin-fields). Apps using Adivery need `moi-adivery@0.2.0` or later for R8. Use `moi-adivery@0.3.0` with SDK 0.85.0 or 1.0.0-rc.1. The earlier 0.2.1 release supports SDK 0.71.0.
 
 ### Distribution flavors
 

@@ -1,6 +1,6 @@
 # CSV, calendars and PDF reports
 
-Use these optional packages together or individually on Windows, Linux, macOS and Android. From an application directory with SDK 0.85.0, install the ones you need.
+Use these optional packages together or individually on Windows, Linux, macOS and Android. From an application directory with SDK 0.85.0 or 1.0.0-rc.1, install the ones you need.
 
 ```sh
 moi add moi-csv@0.2.0
