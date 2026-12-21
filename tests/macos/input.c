@@ -5,7 +5,7 @@
 void check_input(SDL_Window *win, SDL_Renderer *ren) {
     moi_ui_init(win, ren);
     moi_ui_enable();
-    moi_ui_keyboard(12, 14, 110, 30, 30, 0);
+    moi_ui_keyboard(12, 14, 110, 30, 30, 0, 1);
     assert(SDL_TextInputActive(win));
     SDL_Event e = {0};
     e.type = SDL_EVENT_TEXT_EDITING;
