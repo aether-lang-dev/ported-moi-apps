@@ -1,4 +1,5 @@
 (import
+  moi
   moi/view
   moi/motion
   moi/state
@@ -24,6 +25,10 @@
     (fn [tree node]
       (when (not s.extra) (view/scroll-to! tree node 37))
       (view/default-paint tree node)
+      ;; A cold release must use the saved view, reducer and imported helper.
+      (when (= s.count -100)
+        (let ([next (reduce s '(increment))])
+          (moi/log-line (format "Saved ~a ~a -> ~a" title s.count next.count))))
       ;; Truncate in place so the Windows probe can keep a shared read handle.
       (call-with-port (open-file-output-port path (file-options no-fail) (buffer-mode block) (native-transcoder))
         (fn [p]

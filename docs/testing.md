@@ -247,6 +247,7 @@ On Android, compare a background pixel away from any control before and after pr
 | `moi test --suite graphics --renderer gpu` | Check blur boundaries, shadow falloff, glass fallback, project shader variants and uniforms. Sample color stops, SVG, animated GIF, masks, blending and image transformations. Also run with `--renderer software` on Windows and `--target x86_64 --serial emulator-5584` or `--target arm64-v8a --serial emulator-5584` on the dedicated 720 × 1280 emulator. |
 | `moi test --suite renderers --require-gpu` | Check GPU image filters, simulated device loss and fallback. Omit `--require-gpu` when testing on a host without a supported driver. |
 | `moi test --suite live --target windows` | Test hot reload, REPL evaluation, inspection, error recovery, file locks and restart. |
+| `moi test --suite live --application --build --target windows` | Rehearse a standalone release after picking, editing, rewinding and tuning motion. The test saves a reducer and view, leaves an imported helper unsaved, checks out just the saved sources with Git and builds offline with caching disabled. It runs `release check` and verifies the cold result of the next increment is −95. Replace `--target windows` with `--target x86_64 --serial emulator-5580` for the dedicated Android emulator. |
 | `moi test --suite windows` | Unpack the Windows ZIP, capture three software-rendered frames and check starter generation, mocked services and startup failures. |
 
 ## Android emulators
