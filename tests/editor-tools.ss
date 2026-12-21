@@ -272,6 +272,14 @@
     (let loop ([i 0])
       (and (<= i limit)
            (or (string=? part (substring s i (+ i (string-length part)))) (loop (+ i 1)))))))
+;; The policy follows SDK imports across aliases. Local helpers have no badge.
+(let ([b (parse "(import moi/ui:widgets moi/playback moi/media-session) (widgets/text \"Hello\") (playback/play!) (media-session/end!)")])
+  (expect (contains-text? (hover-text b (string-length "(import moi/ui:widgets mo")) "Compatibility only"))
+  (for-each (lambda (item)
+    (let ([info (hover-text b (car (identifier-offsets b (car item))))])
+      (expect (contains-text? info (cadr item)))))
+    '(("widgets/text" "Stable SDK interface")
+      ("playback/play!" "moi-metadata") ("media-session/end!" "Experimental SDK interface"))))
 ;; Both clients use the same hover response for runtime behavior.
 (let ([b (parse "(import moi/async moi/view moi/layout moi/reactive)
                  (async/flush) (async/watch) (view/field)

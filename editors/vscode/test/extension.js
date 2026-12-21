@@ -33,6 +33,8 @@ exports.run = async function () {
         return info.flatMap(h => h.contents).map(c => c.value || c).join("\n");
     };
     const contents = await hover("ui/text", 5);
+    assert.match(contents, /Stable SDK interface/);
+    assert.match(await hover("moi/ui", 4), /Stable SDK interface/);
     assert.match(contents, /ui\/text string[\s\S]*Returns[\s\S]*Example[\s\S]*ui\/text "Today"/);
     assert.doesNotMatch(contents, /expansion|define-syntax|gensym/i);
     assert.match(await hover("ui/column", 4), /automatic keys/i);

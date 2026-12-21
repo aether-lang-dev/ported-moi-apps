@@ -86,6 +86,7 @@
              (resolve xs (read-name name read?) read?)
              (find (lambda (d) (memq (decl-token d) path)) (map cdr xs))))))
 (include "tools/editor/help.ss")
+(include "tools/editor/stability.ss")
 (define (source-target b pos)
   (let* ([forms (ancestors b pos)]
          [d (help-binding b #f forms (lambda () (target b pos)))])
@@ -204,6 +205,8 @@
     (if (pair? params) (join (map (lambda (args) (label name args)) params) "\n")
         name)))
 (define (documentation name binding)
+  (string-append (binding-doc name binding) (stability-note (origin binding))))
+(define (binding-doc name binding)
   (define d (help-origin binding))
   (define g (guide-for d))
   (define tag (view-form d))
@@ -326,7 +329,7 @@
                 (join (map (lambda (p) (format "`~a`" (car p)))
                            (list-head entries (min count 8))) ", ")
                 (if (> count 8) ", …" "")
-                "\n\nUse **Go to Definition** to open the module."))))]
+                "\n\nUse **Go to Definition** to open the module." (stability-note (buffer-path lib))))))]
     [(property-at b forms)
      => (lambda (info)
           (show (label name (list (car info)))
