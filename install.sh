@@ -64,6 +64,15 @@ install_moi() (
     fi
     "$dest/moi" prepare --host-only </dev/null
     "$dest/moi" doctor --host-only </dev/null
+    # A project pin can select an installed candidate through the current
+    # launcher. Leave the default and shell startup files alone on upgrades.
+    case ${version%%+*} in
+        *-*) if [ -f "$bin/moi" ]; then
+            echo "Installed moi $version at $dest. Kept the existing launcher."
+            echo "Set .moi-version to $version or run $dest/moi directly."
+            exit 0
+        fi ;;
+    esac
     mkdir -p "$bin"
     {
         echo '#!/bin/sh'

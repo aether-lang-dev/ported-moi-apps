@@ -26,13 +26,25 @@ STUB
 chmod +x "$FIXTURE/curl"
 export PATH="$FIXTURE:$PATH"
 printf '%064d  moi-source.zip\n' 0 > "$FIXTURE/SHA256SUMS.txt"
+unset MOI_VERSION
+case ${MOI_TEST_RELEASE%%+*} in
+    *-*) if sh install.sh >"$FIXTURE/default" 2>&1; then exit 1; fi
+         grep -q 'Expected a stable moi release' "$FIXTURE/default"
+         export MOI_VERSION="$MOI_TEST_RELEASE" ;;
+esac
 if sh install.sh; then echo 'Accepted an invalid checksum' >&2; exit 1; fi
+test ! -e "$HOME/.moi/bin/moi"
 (cd "$FIXTURE"; if command -v sha256sum >/dev/null; then sha256sum moi-source.zip; else shasum -a 256 moi-source.zip; fi) > "$FIXTURE/SHA256SUMS.txt"
-case ${MOI_TEST_RELEASE%%+*} in *-*) export MOI_VERSION="$MOI_TEST_RELEASE" ;; esac
 cat install.sh | sh
+case ${MOI_TEST_RELEASE%%+*} in
+    *-*) echo '# preserved launcher' >> "$HOME/.moi/bin/moi"
+         cp "$HOME/.moi/bin/moi" "$FIXTURE/launcher" ;;
+esac
 MOI_VERSION="$MOI_TEST_RELEASE" sh install.sh
+if [ -f "$FIXTURE/launcher" ]; then cmp "$FIXTURE/launcher" "$HOME/.moi/bin/moi"; fi
 . "$HOME/.moi/env"
 test "$(command -v moi)" = "$HOME/.moi/bin/moi"
-moi new "$FIXTURE/Test & spaces"
+moi new "$FIXTURE/Test & spaces" --pin
+test "$(cat "$FIXTURE/Test & spaces/.moi-version")" = "$MOI_TEST_RELEASE"
 moi test "$FIXTURE/Test & spaces"
 echo 'PASS source verification, repeated install, activation and generated project'

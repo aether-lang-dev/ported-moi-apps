@@ -111,6 +111,12 @@
         }
     }
 
+    # Install candidates side by side. Existing projects keep their default.
+    if (($version -split '\+')[0].Contains('-') -and (Test-Path -LiteralPath $launcher)) {
+        Write-Host "Installed moi $version at $dest. Kept the existing launcher."
+        Write-Host "Set .moi-version to $version or run $dest\moi.cmd directly."
+        return
+    }
     $null = [IO.Directory]::CreateDirectory($bin)
     $launcherSdk = if ($sdk -eq (Join-Path $HOME '.moi\sdk')) { '%USERPROFILE%\.moi\sdk' } else { $sdk.Replace('%','%%') }
     $lines = @(

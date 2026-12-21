@@ -62,6 +62,9 @@
 (when prebuilt
   (expect (dir? (path framework "build/cache/release-windows/libs")) => #t)
   (expect (file? (path test-sdk "moi-cache/csv10.4.1.tar.gz")) => #f))
+;; Distinguish preserving the launcher from replacing it with identical bytes.
+(when (prerelease release)
+  (save launcher (cat (text launcher) "\r\nrem existing default\r\n")))
 (unchanged launcher (lambda () (apply ok installer)))
 (save (path framework "VERSION") "0.0.0")
 (unchanged launcher (lambda () (apply reject "SDK version mismatch" installer)))
@@ -69,7 +72,9 @@
 (expect (dir? (path test-sdk "android/ndk")) => #f)
 (putenv "MOI_SDK" "")
 (putenv "MOI_LAUNCHER" (cat "\"" (windows-path launcher) "\""))
-(installed "new" "Counter" "--name" "Tap Counter")
+(installed "new" "Counter" "--name" "Tap Counter" "--pin")
+(expect (trim (text (path fixture "Counter/.moi-version"))) => release)
+(has (installed "tools" "api-manifest") "public contract rows")
 (installed "test" "Counter")
 (has (installed "api" "search" "--filter" "ui/button" "--project" "Counter") "**Example**" "ui/button")
 (installed "api" "export" "--output" "installed.html")
