@@ -11,6 +11,7 @@
   (define disconnect (foreign-procedure __collect_safe "sqlite3_close" (void*) int))
   (define message (foreign-procedure "moi_db_message" (void*) string))
   (define error-code (foreign-procedure "sqlite3_extended_errcode" (void*) int))
+  (define autocommit? (foreign-procedure "sqlite3_get_autocommit" (void*) boolean))
   (define prepare (foreign-procedure "moi_db_prepare" (void* string) void*))
   (define finalize (foreign-procedure __collect_safe "sqlite3_finalize" (void*) int))
   ;; Statement handles belong to SQLite. Allow Chez to collect on the
@@ -36,7 +37,15 @@
                         (make-message-condition
                           (if (zero? code) "expected one SQL statement" (message handle)))))))
   (define (connection db)
-    (or (database-handle db) (error 'database "connection is closed")))
+    (let ([handle (or (database-handle db) (error 'database "connection is closed"))])
+      ;; A constraint with ON CONFLICT ROLLBACK or SQLITE_FULL can end
+      ;; the outer transaction even inside a savepoint. If the callback
+      ;; catches that error, never run its next write in autocommit mode.
+      (when (and (positive? (database-depth db)) (autocommit? handle))
+        (raise (condition (make-database-error 4) ; SQLITE_ABORT
+                          (make-who-condition 'transaction)
+                          (make-message-condition "transaction ended before its callback returned"))))
+      handle))
   (define (last-insert-id db) (inserted (connection db)))
   (define (close! db)
     (when (database-handle db)

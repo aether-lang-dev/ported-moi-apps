@@ -59,7 +59,7 @@ void moi_database_register(void) {
 #define BIND(name) Sforeign_symbol(#name, (void *)name)
     BIND(moi_db_open); BIND(moi_db_message); BIND(moi_db_prepare);
     BIND(moi_db_bind_bytes); BIND(moi_db_read);
-    BIND(sqlite3_extended_errcode);
+    BIND(sqlite3_extended_errcode); BIND(sqlite3_get_autocommit);
     BIND(sqlite3_close); BIND(sqlite3_finalize); BIND(sqlite3_step);
     BIND(sqlite3_bind_parameter_count); BIND(sqlite3_bind_int64);
     BIND(sqlite3_bind_double); BIND(sqlite3_bind_null);

@@ -377,7 +377,7 @@
     "No useful value." "(@ db)")
    (with-database "Open a database, run pending migrations and pass the handle to a procedure. Close it even on failure."
     "The values returned by the procedure." "(@ root \"notes.db\" migrations (fn [db] (%schema-version db)))")
-   (transaction "Run a zero-argument procedure in a transaction. Commit on normal return and roll back on failure. Nested calls use savepoints."
+   (transaction "Run a zero-argument procedure in a transaction. Nested calls use savepoints. If SQLite rolls back the entire transaction, leave the outer callback before retrying. Further statements in that scope raise SQLITE_ABORT."
     "The values returned by the procedure." "(@ db (fn [] (save-notes db)))")
    (execute! "Run one SQL statement without result rows. Supply a bound value for each `?`. Use `query` to read rows."
     "SQLite's change count for the connection." "(@ db \"UPDATE notes SET title=? WHERE id=?\" title id)")

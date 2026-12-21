@@ -18,6 +18,30 @@
     (expect (= 1 (db:execute! first "INSERT INTO notes(title, data) VALUES (?,?)" text bytes)))
     (expect (= 1 (db:last-insert-id first)))
     (expect (rows first) => (list (vector 1 text bytes)))
+    ;; Catching an automatic SQLite rollback must never let a later write
+    ;; escape into autocommit, even from a nested transaction.
+    (check-fails (lambda ()
+      (db:transaction first (lambda ()
+        (check-fails (lambda ()
+          (db:transaction first (lambda ()
+            (db:execute! first "INSERT OR ROLLBACK INTO notes(id,title) VALUES(1,'conflict')")))))
+        (db:execute! first "INSERT INTO notes(title) VALUES('escaped')")))))
+    (expect (rows first) => (list (vector 1 text bytes)))
+    ;; Exhaust only this temporary database's page quota, never the disk.
+    (db:query first "PRAGMA max_page_count=1")
+    (expect (guard (e [(db:database-error? e) (= 13 (bitwise-and 255 (db:database-error-code e)))])
+              (db:transaction first (lambda ()
+                (db:execute! first "DELETE FROM notes")
+                (db:execute! first "INSERT INTO notes(title,data) VALUES('full',zeroblob(1048576))")))
+              #f))
+    (expect (rows first) => (list (vector 1 text bytes)))
+    (db:query first "PRAGMA max_page_count=100000")
+    ;; A second connection waits only for the native busy timeout. It
+    ;; must close on failed BEGIN and never apply the blocked migration.
+    (db:transaction first (lambda ()
+      (expect (guard (e [(db:database-error? e) (= 5 (bitwise-and 255 (db:database-error-code e)))])
+                (db:open-database root file (list version1 version2)) #f))))
+    (expect (db:schema-version first) => 1)
     (let ([values (list -9223372036854775808 9223372036854775807 1.25 "" #vu8() db:sql-null)])
       (expect (apply db:query first "SELECT ?,?,?,?,?,?" values) => (list (list->vector values))))
     (check-fails (lambda () (db:query first "SELECT ?" 9223372036854775808)))

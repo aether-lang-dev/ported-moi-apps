@@ -51,6 +51,8 @@ Append one migration procedure per schema version. Opening runs the missing step
 
 `with-database` closes the connection on return or error. For a long-lived connection use `open-database` with the same first three arguments, then `close!` on stop. Run `(database/transaction d thunk)` for a batch of writes. Nested calls use savepoints. An exception or nonlocal exit rolls back that scope. Let the library manage transaction boundaries.
 
+SQLite can [roll back the entire transaction](https://www.sqlite.org/c3ref/get_autocommit.html) after a full disk or a conflict with `ROLLBACK` policy. Catch the failure outside the outermost transaction. If a nested handler catches it inside, moi rejects subsequent statements with `SQLITE_ABORT` (4) until the outer callback unwinds. This prevents a write from committing independently. For a failed migration, retain the existing file, resolve the storage or schema problem and reopen it. Retry only after checking what was committed.
+
 Pass exactly one statement and bind values to `?` placeholders. `query` returns a list of row vectors. `execute!` returns SQLite's most recent change count for inserts, updates and deletes. `last-insert-id` returns the last inserted row ID. Parameters support signed 64-bit integers, finite numbers, booleans (0 or 1), UTF-8 strings, bytevectors and `database/sql-null`. Catch SQLite failures with `database-error?` and inspect `database-error-code`. The API is synchronous. Keep work on the app thread short.
 
 Run the service tests with `--service database` for bound values, duplicate keys, savepoints, upgrade recovery and reopen checks.
