@@ -1,3 +1,13 @@
+;; A source checkout may have an existing Ninja tree configured by 0.80.
+(let* ([dir (tmp "native tree")] [cache (path dir "CMakeCache.txt")])
+  (define (seed home)
+    (save cache (cat "# CMake cache\r\nCMAKE_HOME_DIRECTORY:INTERNAL=" home "\r\n"))
+    (retire-native-cache! dir)
+    (file? cache))
+  (expect (seed (path root "platforms")) => #t)
+  (expect (seed (path root "other/native")) => #t)
+  (expect (seed (path root "native")) => #f)
+  (retire-native-cache! dir))
 (define project (tmp "cache project"))
 (define macro-file (path project "syntax-helper.sls"))
 (define source "(library (syntax-helper) (export sample) (import (chezscheme)) (define-syntax sample (syntax-rules () [(_) 1])))")

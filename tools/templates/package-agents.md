@@ -11,7 +11,7 @@ moi is a reactive application framework built with Chez Scheme and SDL3. This pr
 
 ## Check the consumer experience
 
-Run `moi docs plugins` for the authoring guide and `moi docs libraries` for resolution and packaging. Run `moi docs` for all topics and the SDK path. Check native contracts under that SDK's `native/include/`. The [public directory](https://github.com/moi-meta/moi-registry/blob/main/PACKAGES.md) links to real packages.
+Run `moi docs plugins` for the authoring guide and `moi docs libraries` for resolution and packaging. Run `moi docs` for all topics and the SDK path. Check native contracts under that SDK's `platforms/shared/include/`. The [public directory](https://github.com/moi-meta/moi-registry/blob/main/PACKAGES.md) links to real packages.
 
 1. Run the package's own tests. Build a local archive with `moi package . --format library`.
 2. In a separate scratch app created with `moi new Probe`, run `moi add PATH_TO_ZIP`. Import the library, exercise its exports and run `moi check .` and `moi test .` in the app. For native code, run the app on the relevant targets as well.

@@ -13,6 +13,15 @@
           (run "cmake" "--build" tmp)
           (run "cmake" "--install" tmp))
         dir)))
+;; CMake caches the absolute -S path. Retire only a cache owned by this
+;; checkout's previous entry point, leaving unrelated CMake trees alone.
+(define (retire-native-cache! dir)
+  (let ([cache (safe! (path dir "CMakeCache.txt"))]
+        [previous (cat "CMAKE_HOME_DIRECTORY:INTERNAL=" (path root "native"))])
+    (when (and (file? cache)
+               (exists (lambda (line) ((if windows? string-ci=? string=?) (slashes line) previous))
+                       (lines cache)))
+      (remove-file cache))))
 (define (desktop-compile)
   (define cmake (if windows? (path cmake-bin "cmake.exe") "cmake"))
   (define plugins? (file? (path plugins "packages.txt")))
@@ -37,8 +46,9 @@
            (cmake-def (cat "MOI_" (string-upcase k))
              (on-off? (or (module? k) (and development? (member k '("camera" "gamepad")))))))
          available)))
+  (define source (path root "platforms"))
   (define stamp (path native "moi-config.txt"))
-  (define signature (join (append (list root cmake (env "CL" "") (env "_CL_" "") (env "LINK" "")) options) "\n"))
+  (define signature (join (append (list source cmake (env "CL" "") (env "_CL_" "") (env "LINK" "")) options) "\n"))
   (safe! native) (safe! resources)
   (when windows? (save-changed (path resources "moi.ico") (bytes (project-icon "windowsIcon" "assets/moi.ico"))))
   (save-changed (path resources "moi-title.h") (cat "#define MOI_TITLE \"" (apply cat (map (lambda (n) (format "\\x~2,'0x" n))
@@ -51,7 +61,8 @@
       (trace "Ninja confirmed Windows native outputs are current")
       (begin
         (when windows? (remove-file stamp) (vs!))
-        (apply run cmake "-S" (path root "native") "-B" native "-G" "Ninja" "-DCMAKE_BUILD_TYPE=Release" options)
+        (retire-native-cache! native)
+        (apply run cmake "-S" source "-B" native "-G" "Ninja" "-DCMAKE_BUILD_TYPE=Release" options)
         (run cmake "--build" native)
         (when windows? (save stamp signature)))))
 (define (stage-runtime)

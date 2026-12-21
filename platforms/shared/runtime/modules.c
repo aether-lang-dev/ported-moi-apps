@@ -3,10 +3,10 @@
 #include "input/clipboard.h"
 #include "runtime/platform.h"
 #ifdef MOI_GAMEPAD
-#include "modules/gamepad/gamepad.h"
+#include "services/gamepad/gamepad.h"
 #endif
 #ifdef MOI_CAMERA
-#include "modules/camera/camera.h"
+#include "services/camera/camera.h"
 #endif
 #ifdef MOI_NETWORK
 void moi_network_register(void);

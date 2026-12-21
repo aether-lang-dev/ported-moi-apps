@@ -81,7 +81,7 @@ Use symbols exactly as listed. Unknown capabilities and explicit unknown targets
 - HTTP and WebSocket support depends on the network module. A successful capability query says nothing about connectivity or server responses.
 - `moi-playback` enables playback. `moi-metadata` enables tags and embedded artwork independently. The compatibility import `moi/playback` selects both. Linux and macOS playback require a provider such as moi-mpv. Codec support, track contents and artwork vary by file and provider. The module list does not identify a particular decoder.
 
-See [service APIs](services.md) and the [native layout](../native/README.md). The [catalog](../scheme/moi/private/capabilities.sls) drives the public queries and the desktop build. The host tests compare every matrix row with that catalog.
+See [service APIs](services.md) and the [native layout](../platforms/shared/README.md). The [catalog](../scheme/moi/private/capabilities.sls) drives the public queries and the desktop build. The host tests compare every matrix row with that catalog.
 
 ## Conformance checks
 
@@ -93,6 +93,6 @@ CI runs the desktop probes and inspects the Android x86-64 binary and permission
 
 ## Compatibility in 0.50.0
 
-The public Scheme exports and [native plug-in headers](../native/include/) are unchanged from 0.49.0. No API is newly deprecated or removed. Existing apps can keep using `moi/playback`. New code can import `moi-playback` and `moi-metadata` separately to avoid linking services it does not use. Keep the existing import until both replacements are available on every required target.
+The public Scheme exports and [native plug-in headers](../platforms/shared/include/) are unchanged from 0.49.0. No API is newly deprecated or removed. Existing apps can keep using `moi/playback`. New code can import `moi-playback` and `moi-metadata` separately to avoid linking services it does not use. Keep the existing import until both replacements are available on every required target.
 
 The remaining implementation gaps are device haptics on Windows, sensor readings and device haptics on Linux, and sensor readings on macOS. Android media sessions remain Android-specific. A missing provider requires a different fallback from a denied permission or a temporarily disconnected device.

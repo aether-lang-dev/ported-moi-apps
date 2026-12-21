@@ -9,7 +9,7 @@
 #include "runtime/platform.h"
 #include "runtime/modules.h"
 #include "runtime/events.h"
-#include "runtime/windows.h"
+#include "windowing/windows.h"
 #include "runtime/integration.h"
 #include "runtime/documents.h"
 #include "rendering/canvas.h"
@@ -43,7 +43,7 @@ static int frames;
 static bool simulate_loss;
 static bool simulate_reset, simulate_display;
 #ifdef MOI_RENDER_BENCHMARK
-#include "../../tests/renderer-profile.h"
+#include "../../../tests/renderer-profile.h"
 #endif
 #ifdef MOI_DEVELOPMENT
 #include "runtime/trace.h"

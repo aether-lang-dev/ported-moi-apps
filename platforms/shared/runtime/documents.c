@@ -1,6 +1,6 @@
 #include <scheme.h>
 #include "runtime/documents.h"
-#include "runtime/windows.h"
+#include "windowing/windows.h"
 #ifdef __ANDROID__
 #include "bridge.h"
 #endif

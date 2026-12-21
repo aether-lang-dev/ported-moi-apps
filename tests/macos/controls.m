@@ -4,7 +4,7 @@
 #include "text/text.h"
 #include "input/ui.h"
 #include "runtime/integration.h"
-#include "runtime/titlebar.h"
+#include "windowing/titlebar.h"
 
 static char command[64];
 void moi_post_action(const char *format, int number) {

@@ -21,7 +21,8 @@
        (not (dir? "platforms/android/buildSrc"))
        (let ([files (append
                       '("VERSION" "tools/cli/android.ss" "tools/cli/android-cache.ss")
-                      (tree "native") (tree "platforms/android" tracked?)
+                      (list "platforms/CMakeLists.txt") (tree "platforms/shared")
+                      (tree "platforms/android" tracked?)
                       (tree assets) (tree resources) (list (path work "modules.txt"))
                       (opt permissions? (path work "network-manifest.xml"))
                       (opt (android-minify?) (path work "android-keep.pro"))

@@ -1,7 +1,7 @@
 #include "runtime/events.h"
 #include "runtime/integration.h"
 #ifdef MOI_SERVICE_PROBE
-#include "../../tests/native-events.h"
+#include "../../../tests/native-events.h"
 #endif
 
 // Callbacks can arrive before surface creation or while paused. Only

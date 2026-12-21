@@ -1,4 +1,4 @@
-#include "modules/network/network.h"
+#include "services/network/network.h"
 #include <stdbool.h>
 #include <libsoup/soup.h>
 

@@ -3,7 +3,7 @@
 #include "rendering/geometry.h"
 #include "text/text.h"
 #ifdef MOI_IMAGES
-#include "modules/images/formats.h"
+#include "services/images/formats.h"
 #endif
 #include <scheme.h>
 #ifdef MOI_HAS_spv

@@ -5,13 +5,13 @@
   (let ([s (text file)]) (ensure (find-at s from) "Missing fixture anchor ~s in ~a" from file)
     (save file (replace s from to))))
 (define (instrument)
-  (define main (path clone "native/runtime/main.c"))
+  (define main (path clone "platforms/shared/runtime/main.c"))
   (define java-dir (path clone "platforms/android/app/src/main/java/org/moi/scheme"))
-  (define files (ok "git" "ls-files" "-z" "--" "platforms" "native" "scheme" "tools" "registry" "assets"
+  (define files (ok "git" "ls-files" "-z" "--" "platforms" "scheme" "tools" "registry" "assets"
                     "VERSION" "LICENSE" "UNICODE-LICENSE.txt" "moi" "moi.cmd"))
   (for-each (lambda (f) (copy (under root f) (under clone f))) (filter nonempty? (split files "\x0;")))
   (copy "tests/workloads/trace.sls" (path clone "tools/production/moi/private/trace.sls"))
-  (copy "tests/workloads/metrics.h" (path clone "native/runtime/metrics.h"))
+  (copy "tests/workloads/metrics.h" (path clone "platforms/shared/runtime/metrics.h"))
   (patch main "static int handled;"
          "static int handled;\n#include \"metrics.h\"")
   (patch main "BIND(moi_log);"
@@ -36,7 +36,7 @@
            "<profileable android:shell=\"true\"/>\n        <activity android:name="))
   (patch main "if (moi_events_wake(&e)) continue;"
          "if (bench_received(&e)) return 5;\n        if (moi_events_wake(&e)) continue;")
-  (patch (path clone "native/rendering/media.c") "media->total += pixels;"
+  (patch (path clone "platforms/shared/rendering/media.c") "media->total += pixels;"
          "media->total += pixels;\n    extern void bench_upload(int); bench_upload(media->total);")
   (patch main "moi_effects_end_frame(ok);" "bench_presented(ok); moi_effects_end_frame(ok);")
   (patch main "bool ok = SDL_RenderPresent(renderer);"

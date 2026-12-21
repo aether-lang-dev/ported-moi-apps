@@ -10,11 +10,13 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.81.0](#0810--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
+| [0.81.0](#0810--shared-native-host) | Shared native host | Verify host boundaries, plugin builds and the source layout upgrade. |
+| [0.82.0](#0820--cryptography-and-secure-storage) | Cryptography and secure storage | Validate optional packages and OS-backed storage without adding default dependencies. |
+| [0.83.0](#0830--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
 | [Release candidates](#phase-3--release-candidates) | Production validation | Exercise clean installs, upgrades and real devices with the frozen API. |
 | [1.0.0](#100--stable-release) | Stable release | Meet the published acceptance criteria and begin the 1.x compatibility commitment. |
 
-Use the [application validation plan](#application-validation) throughout these milestones. After 0.81.0, move directly to release candidates, allowing extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
+Use the [application validation plan](#application-validation) throughout these milestones. After 0.83.0, move directly to release candidates, allowing extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
 
 ## Original prototype
 
@@ -409,11 +411,11 @@ Daybreak reached 357 ms on Windows and 645 ms on ARM64 with the faster renderer 
 - [x] Publish a platform matrix and provide `moi/system` queries for supported, experimental, unavailable and unimplemented capabilities. Distinguish platform support from what an app linked.
 - [x] Exercise the contract on Windows, Android, Linux and both Mac architectures. Verify optional module isolation in release builds and keep existing examples working.
 
-The [platform matrix](docs/capabilities.md) tracks support by target. The [release probe](tests/integration/capabilities.ss) checks the API and executable with and without database and gamepad imports. [Native module boundaries](native/README.md) now separate playback from the metadata package that provides artwork.
+The [platform matrix](docs/capabilities.md) tracks support by target. The [release probe](tests/integration/capabilities.ss) checks the API and executable with and without database and gamepad imports. [Native module boundaries](platforms/shared/README.md) now separate playback from the metadata package that provides artwork.
 
 ### 0.46.0 · Media packages and a general plugin ABI
 
-- [x] Put public `moi_` headers in [`native/include/`](native/include/) and keep the [plugin manager](native/plugins/plugin_manager.h) private. Preserve ABI 1 include names and check the boundary in package builds.
+- [x] Put public `moi_` headers in [`platforms/shared/include/`](platforms/shared/include/) and keep the [plugin manager](platforms/shared/plugins/plugin_manager.h) private. Preserve ABI 1 include names and check the boundary in package builds.
 - [x] Move playback and metadata, including embedded artwork, into independent packages. Keep playlist and subtitle policy in the player. Preserve existing users through a documented migration.
 - [x] Replace the playback-specific plugin slot with versioned provider contracts. Test ABI 1 compatibility and independent packages. Migrate Sona and compare release size and behavior.
 
@@ -588,7 +590,7 @@ The [0.71.0 registry](https://github.com/moi-meta/moi/blob/v0.71.0/registry/regi
 - [x] Implement [SemVer precedence and exact pins](tests/toolchain.ss), including numeric prereleases, stable ordering, metadata, malformed versions and range boundaries. Keep installers stable by default. Pass each [editor project root](docs/editors.md#use-the-project-sdk) to the same launcher.
 - [x] Generate native SDK bounds through the next major version. Verify native manifests, advertised targets, exact dependencies, shared and flavor pins, and legacy media selection. Identify incompatible pins and document [recovery](docs/libraries.md#upgrade-a-pinned-project).
 - [x] [Rehearse](tests/integration/upgrade.ss) a fresh catalog install, upgrade, failed edits, offline restore and rollback across SDK identities `0.71.0`, `1.0.0-rc.1`, `1.0.0` and `1.0.1`. Reopen the original project with the signed 0.71.0 sources. Future SDKs and native package manifests are fixtures.
-- [x] Preserve all published archives and hashes. [Inventory all 17 package lines](docs/sdk-upgrades.md) for the 0.81.0 migration, including the plugin ABI and target checks. Actual 1.0 support requires new tested releases.
+- [x] Preserve all published archives and hashes. [Inventory all 17 package lines](docs/sdk-upgrades.md) for the 0.83.0 migration, including the plugin ABI and target checks. Actual 1.0 support requires new tested releases.
 
 ### 0.73.0 · One native plugin ABI
 
@@ -680,16 +682,33 @@ A developer new to Scheme should be able to install moi, correct a mistake, upgr
 
 - [x] Improve function, event and UI diagnostics at the offending source range. Verify the pinned language server. Offer conservative same-file rename, qualified SDK import fixes and package restoration suggestions in [both editors](docs/editors.md#rename-and-imports).
 - [x] Generate counter and checklist projects with optional SDK pins. Check the README counter, starter tests, public hover signatures and example call shapes. Generate a [searchable HTML reference and JSON snapshot](docs/projects.md#search-and-compare-apis) from editor help and restored shared packages.
-- [x] Run project diagnostics and preview SDK and dependency changes, conflicts and rollback steps with [`moi upgrade --dry-run`](docs/libraries.md#upgrade-a-pinned-project). Compare displayed signatures with `moi api diff`. Native ABI and stability classifications belong to 0.81.
+- [x] Run project diagnostics and preview SDK and dependency changes, conflicts and rollback steps with [`moi upgrade --dry-run`](docs/libraries.md#upgrade-a-pinned-project). Compare displayed signatures with `moi api diff`. Native ABI and stability classifications belong to 0.83.
 - [x] Check [Windows ZIPs and Android APKs and bundles](docs/distribution.md#check-a-saved-release) with build receipts. Review identity, flavors, assets, notices, native files, symbols, R8 and Android signer continuity. APKs expose merged permissions. Bundles report requested permissions for store review. Windows Authenticode remains a separate step.
 - [x] Rebuild a pinned Windows project offline from a clean source copy and verify the [standalone workflow](#ongoing-quality-and-compatibility) on Windows and Android. Check saved behavior after a cold launch, without requiring byte-identical toolchain outputs.
 
-### 0.81.0 · API stabilization and ecosystem migration
+### 0.81.0 · Shared native host
+
+A platform port should show which pieces it supplies and which pieces it inherits. Keep one SDL and Chez runtime, select one host at build time and keep app-specific dependencies in packages.
+
+- [ ] Move the runtime, windowing, rendering, input, service contracts and plugin headers into [platforms/shared](platforms/shared/). Give [platforms](platforms/) one CMake entry point and keep OS adapters beside their host.
+- [ ] Separate Android document and window integration from portable code. Check service selection, contract parity and plugin header isolation across targets. Preserve ABI 2 and package layouts.
+- [ ] Exercise upgrades with existing build caches, offline builds and native plugin probes. Review the external packages, examples, editor tooling and authoring instructions.
+
+### 0.82.0 · Cryptography and secure storage
+
+Applications need safe ways to store credentials and protect data. Keeping these concerns separate lets an app use the platform credential store without shipping a cryptography engine.
+
+- [ ] Prototype optional `moi-crypto` using an established, audited library such as libsodium. Start with secure random bytes, hashing and authenticated encryption. Use high-level operations, explicit binary formats and test vectors. Keep general networking and SDK archive verification independent.
+- [ ] Design optional `moi-secure-storage` for small secrets and key handles. Evaluate Android Keystore, Windows credential protection, macOS Keychain and Linux Secret Service. Specify per-app scope, update, deletion, user cancellation, locked or missing stores and invalidated keys. Never fall back to plaintext.
+- [ ] Use effects for blocking calls. Limit copies and lifetimes, keep secrets out of logs, inspector snapshots and replay, and document what the runtime can and cannot erase. Report capabilities and failure semantics per target.
+- [ ] Test interoperability, tamper rejection, restarts, cancellation and unavailable services. Verify apps that omit the packages ship neither their dependencies nor extra permissions. Document the threat model, supported algorithms, recovery limits and upgrade path before stabilizing the APIs.
+
+### 0.83.0 · API stabilization and ecosystem migration
 
 The [public API policy](README.md#versioning) makes an incompatible change a major release after 1.0. Resolve redundant interfaces and ambiguous behavior while changes are still practical.
 
 - [ ] Classify the 47 non-private libraries present in 0.71.0 and subsequent additions as stable, experimental or compatibility-only. Explicitly decide the future of `moi/container`, `moi/container/tree` and `moi/ui/tree` alongside `moi/view` and `moi/view/tree`. Keep private libraries internal.
-- [ ] Document deprecation windows, replacements and migration steps. Review [native plugin ABI](native/include/moi_plugin.h) version 2, provider revisions, callback lifetimes and advertised target ranges. Retire only approved redundancies after proving a migration path.
+- [ ] Document deprecation windows, replacements and migration steps. Review [native plugin ABI](platforms/shared/include/moi_plugin.h) version 2, provider revisions, callback lifetimes and advertised target ranges. Retire only approved redundancies after proving a migration path.
 - [ ] Generate a versioned API manifest covering exports, arities, macros and grammar, records and constructors, events and effects, CLI commands and flags, `moi.json` settings, package schemas, native contracts and platform guarantees. Compare it in CI and pair signature checks with behavioral regressions.
 - [ ] Rehearse migration of [every active package](docs/sdk-upgrades.md), including previews and transitive dependencies, against candidate and stable SDK versions. Verify all advertised targets, scope and flavor rules, legacy pins, rollback and offline builds. Prepare new immutable releases and registry entries for the candidate.
 - [ ] Migrate the SDK examples, starter, Electronics Toolbox, documentation and both editors. Publish an upgrade guide from supported 0.x releases. Freeze the 1.0 feature set once the migration and API review pass.
@@ -743,7 +762,7 @@ An offline-first business application would exercise connected records, dense da
 
 - [ ] During 0.74–0.77, create and edit customers, products and invoices. Exercise line-item validation, searchable tables, large datasets, desktop shortcuts, responsive mobile layouts, Persian and English, and accessible navigation.
 - [ ] During 0.78–0.79, model SQLite relationships and migrations. Interrupt writes, restore drafts, measure long lists and test import and export with realistic datasets. Try network synchronization with retries and conflicting edits while keeping local work available offline.
-- [ ] During 0.80–0.81, test printing and PDF export through optional integrations. Package and upgrade the app from a clean checkout. Feed reusable findings into the framework or independent packages.
+- [ ] During 0.80–0.83, test printing and PDF export through optional integrations. Package and upgrade the app from a clean checkout. Feed reusable findings into the framework or independent packages.
 
 ### Ongoing quality and compatibility
 
@@ -765,7 +784,7 @@ Keep these investigations independent of the stable release. Revisit them when a
 
 - [ ] Prototype optional `moi-material`, `moi-glass`, `moi-cupertino` and `moi-fluent` styles with existing controls and accessibility fallbacks. Keep the default theme independent.
 - [ ] Review remote image loading and disk caching for `moi-image`, recording and signal processing for `moi-audio`, and richer chart and Markdown rendering. Keep media downloads opt-in.
-- [ ] Evaluate `moi-routing`, `moi-notifications`, `moi-pdf`, `moi-maps`, `moi-qr`, `moi-calendar`, `moi-editor` and `moi-crypto` against real applications, existing APIs and platform support. Prefer separate versioned packages.
+- [ ] Evaluate `moi-routing`, `moi-notifications`, `moi-pdf`, `moi-maps`, `moi-qr`, `moi-calendar` and `moi-editor` against real applications, existing APIs and platform support. Prefer separate versioned packages.
 
 ### Other platform investigations
 
@@ -823,7 +842,7 @@ Use the [Chez cross-compilation instructions](https://github.com/cisco/ChezSchem
 | --- | --- |
 | `tools/` | Check prerequisites, build Chez, compile Scheme and stage assets |
 | [`platforms/`](platforms/) | Android packaging and the four OS hosts and adapters |
-| `native/` | Shared runtime, SDL rendering, optional services and public plugin headers |
+| `platforms/shared/` | Shared runtime, SDL rendering, optional services and public plugin headers |
 | `scheme/` | Portable event loop and Scheme interfaces to native functions |
 | [Examples](examples/) | Runnable applications, including Daybreak, Sona and Relay |
 | [Editors](editors/) | VS Code and Zed clients for the SDK language server |

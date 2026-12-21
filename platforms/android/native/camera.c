@@ -1,4 +1,4 @@
-#include "modules/camera/camera.h"
+#include "services/camera/camera.h"
 #include "runtime/platform.h"
 #include <camera/NdkCameraManager.h>
 #include <media/NdkImageReader.h>

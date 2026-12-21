@@ -1,7 +1,7 @@
 #import <AppKit/AppKit.h>
 #include <SDL3/SDL.h>
 #include "runtime/platform.h"
-#include "runtime/titlebar.h"
+#include "windowing/titlebar.h"
 
 // Keep a titled, resizable NSWindow. AppKit continues to own the traffic
 // lights, accessibility, native zoom, Spaces and the resize border.
@@ -63,7 +63,7 @@ int moi_request_permission(const char *name) { (void)name; return 0; }
 static SDL_AtomicInt permission;
 #ifdef MOI_CAMERA
 #import <AVFoundation/AVFoundation.h>
-#include "modules/camera/camera.h"
+#include "services/camera/camera.h"
 
 int moi_camera_permission_status(void) {
     if (SDL_GetAtomicInt(&permission) || moi_capture_status() == PENDING) return MOI_BUSY;

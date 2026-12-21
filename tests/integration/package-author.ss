@@ -23,6 +23,7 @@
       (expect (member "AGENTS.md" (entries archive)) => #f))
     (when (equal? kind "native")
       (expect (at (read-json (path pkg "moi-package.json")) "native" "abi") => 2)
+      (has (text (path pkg "AGENTS.md")) "platforms/shared/include/")
       (has (text (path pkg "native/plugin.c")) "MoiPluginV2"))
     (bad "Already exists" "new" pkg "--kind" kind)
     (apply bad "placeholder" publish-args)

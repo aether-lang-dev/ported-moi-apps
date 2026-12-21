@@ -16,7 +16,7 @@ All three templates include a [package-specific `AGENTS.md`](../tools/templates/
 
 ## Native interface
 
-Read [moi_plugin.h](../native/include/moi_plugin.h) and the [manifest reference](libraries.md). Use ABI 2 for every native plugin, set your minimum and exclusive upper SDK bounds, then list each tested target. Put portable C11 sources in `native/`, Mac files in `native/macos/`, Linux files in `native/linux/`, Windows files in `native/windows/` and Android files in `native/android/`. Use different file names across the selected set. Declare any headers or shared libraries in [archive maps](libraries.md#pinned-native-archives).
+Read [moi_plugin.h](../platforms/shared/include/moi_plugin.h) and the [manifest reference](libraries.md). Use ABI 2 for every native plugin, set your minimum and exclusive upper SDK bounds, then list each tested target. Put portable C11 sources in `native/`, Mac files in `native/macos/`, Linux files in `native/linux/`, Windows files in `native/windows/` and Android files in `native/android/`. Use different file names across the selected set. Declare any headers or shared libraries in [archive maps](libraries.md#pinned-native-archives).
 
 `moi new host-info --kind native` sets `native.sdk.min` to the exact SDK in use and `before` to the next major release. For example, a generator running under `1.0.0` emits a lower bound of `1.0.0` and an upper bound of `2.0.0`. Review [candidate eligibility](libraries.md#sdk-ranges) and narrow targets to those you have tested. The native ABI is independent of the SDK major. A change to the manifest needs a new package version and archive. See the [1.0 migration inventory](sdk-upgrades.md).
 
@@ -79,7 +79,7 @@ An optional fully qualified `initializer` implements `public static void initial
 
 ### Plugin descriptor
 
-The SDK adds [`native/include/`](../native/include/) to the compiler search path. Include `moi_plugin.h` by name. The runtime owns plugin discovery and dispatch through its private plugin manager. Packages supply callbacks through the descriptor below.
+The SDK adds [`platforms/shared/include/`](../platforms/shared/include/) to the compiler search path. Include `moi_plugin.h` by name. The runtime owns plugin discovery and dispatch through its private plugin manager. Packages supply callbacks through the descriptor below.
 
 Export one descriptor for your namespace. For `host-info` it looks like this.
 
@@ -142,7 +142,7 @@ The manager checks table names, count, revision and nonempty storage before star
 ### Playback providers
 
 For a decoder, require `moi-playback` 0.3.0, import `(moi-playback)` and
-include [moi_playback.h](../native/include/moi_playback.h). Declare
+include [moi_playback.h](../platforms/shared/include/moi_playback.h). Declare
 `"provides": {"moi.playback": 1}` and `"needs": {"moi.playback.host": 1}` in
 `native`. Export a static `MoiPlaybackV1` through `MOI_PROVIDER` and look up
 `moi.playback.host` with `sizeof(MoiPlaybackHostV1)`. See [moi-mpv](https://github.com/moi-meta/moi-mpv/blob/v3.2.2/native/cinema.c).

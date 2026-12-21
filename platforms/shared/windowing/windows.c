@@ -1,5 +1,5 @@
-#include "runtime/windows.h"
-#include "runtime/titlebar.h"
+#include "windowing/windows.h"
+#include "windowing/titlebar.h"
 #include "runtime/integration.h"
 #include "runtime/events.h"
 #ifdef MOI_MACOS

@@ -1,4 +1,4 @@
-#include "modules/camera/camera.h"
+#include "services/camera/camera.h"
 #include "runtime/platform.h"
 
 static SDL_Camera *camera;

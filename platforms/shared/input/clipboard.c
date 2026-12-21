@@ -1,7 +1,7 @@
 #include <SDL3/SDL.h>
 #include <scheme.h>
 #include "input/clipboard.h"
-#include "runtime/windows.h"
+#include "windowing/windows.h"
 #include "runtime/platform.h"
 
 #ifdef _WIN32

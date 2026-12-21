@@ -1,5 +1,5 @@
 #include <scheme.h>
-#include "modules/camera/camera.h"
+#include "services/camera/camera.h"
 #include "rendering/geometry.h"
 
 // One active stream on the SDL thread. Never retain a camera-owned frame.

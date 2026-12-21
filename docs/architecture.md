@@ -8,10 +8,10 @@ A [package-defined form](extensions.md) has two readers. Chez expands the import
 
 Follow the [starter view](../tools/starter/main.moi) and [model](../tools/starter/app/model.moi) side by side.
 
-1. `view/run` starts the app with `model/initial`, `model/update` and a view function. The [runtime](../native/runtime/main.c) receives SDL and platform events.
+1. `view/run` starts the app with `model/initial`, `model/update` and a view function. The [runtime](../platforms/shared/runtime/main.c) receives SDL and platform events.
 2. The [view tree](../scheme/moi/view/tree.sls) routes pointer or keyboard input to the control. The **Add one** button supplies the message `(increment)`.
 3. The [Scheme loop](../scheme/moi/private/loop.sls) calls the update function on the application thread. The reducer returns a count one higher. The same reducer runs in a [headless test](../tools/starter/tests/model.moi).
-4. The view describes the new screen. The runtime reconciles keyed nodes, resolves layout and paints through [SDL3](../native/rendering/). A stable key lets a row retain its identity when its position changes.
+4. The view describes the new screen. The runtime reconciles keyed nodes, resolves layout and paints through [SDL3](../platforms/shared/rendering/). A stable key lets a row retain its identity when its position changes.
 
 `moi/ui` expands [named properties](views.md) directly into tree constructors, controls and modifiers. The expander and both editor clients use the same [property definitions](../scheme/moi/private/ui-properties.sls) through the SDK. No property dictionary is built at runtime. `moi/view` owns the tree operations, runners and lower-level constructors. `moi/controls` builds additional controls on that foundation. They share keys, input routing and semantics. A [custom painter](canvas.md) can draw inside a node while the view still supplies its accessible name and action.
 
@@ -36,7 +36,7 @@ The [development history](development.md#inspect-and-rewind-state) stores a boun
 | Launch | A small launcher finds Chez and the SDK. The CLI resolves user paths from the original working directory. | [Entry](../tools/moi.ss), [dispatcher](../tools/cli/main.ss) |
 | Resolve | Validate `moi.json`, the selected target, locked dependency graph and ZIP digests. A release excludes test-only dependencies. | [Project](../tools/cli/project.ss), [resolver](../tools/cli/resolve.ss), [build](../tools/cli/build.ss) |
 | Compile | Expand `.moi` forms, load Scheme libraries and compile for the target machine. The program and its Scheme dependencies become `app.boot`. The build records selected native modules in `modules.txt`. | [Language](../tools/language.ss), [compiler](../tools/compile.ss), [cache](../tools/cli/cache.ss) |
-| Link | CMake selects the matching platform host, shared rendering code, requested modules and plugins. Android uses Gradle and the NDK. | [Shared CMake](../native/CMakeLists.txt), [modules](../native/modules/build.cmake), [hosts](../platforms/) |
+| Link | CMake selects the matching platform host, shared rendering code, requested modules and plugins. Android uses Gradle and the NDK. | [Shared CMake](../platforms/CMakeLists.txt), [modules](../platforms/shared/services/build.cmake), [hosts](../platforms/) |
 | Package | Bundle the native app, `petite.boot`, `app.boot`, runtime libraries, assets and notices. Release artifacts go under `build/release/<id>/`. | [Desktop](../tools/cli/desktop.ss), [Android](../tools/cli/android.ss), [distribution](distribution.md) |
 
 A desktop build targets the host OS. Android cross-compilation creates a native boot image for one ABI per artifact. A development session also includes [live tooling](../tools/live/) for reload, inspection and evaluation. Release builds use the saved program and omit the live compiler and session.
@@ -46,9 +46,9 @@ For [live function replacement](development.md#try-one-function), the watcher ke
 ## Platform and package boundaries
 
 - [`scheme/moi/`](../scheme/moi/) holds public libraries. `private/` contains implementation details. Use [`.moi`](language.md) for apps and ordinary Chez libraries for framework code.
-- [`native/`](../native/) contains the shared runtime, rendering, service contracts and plugin manager. [`platforms/`](../platforms/) contains OS adapters and the SDK-managed Android project. Platform SDK downloads live under `MOI_SDK`.
+- [`platforms/shared/`](../platforms/shared/) contains the shared runtime, rendering, service contracts and plugin manager. [`platforms/`](../platforms/) contains OS adapters and the SDK-managed Android project. Platform SDK downloads live under `MOI_SDK`.
 - [`registry/registry-v1.json`](../registry/registry-v1.json) is a snapshot of the [independent catalog](https://github.com/moi-meta/moi-registry). Application pins contain exact versions and digests. A catalog entry alone adds no native code.
-- [`moi_plugin.h`](../native/include/moi_plugin.h) defines the public plugin interface. [`moi_playback.h`](../native/include/moi_playback.h) describes the playback provider contract. The [plugin manager](../native/plugins/plugin_manager.c) connects callbacks to the host. See [writing a plugin](plugins.md) before depending on an ABI.
+- [`moi_plugin.h`](../platforms/shared/include/moi_plugin.h) defines the public plugin interface. [`moi_playback.h`](../platforms/shared/include/moi_playback.h) describes the playback provider contract. The [plugin manager](../platforms/shared/plugins/plugin_manager.c) connects callbacks to the host. See [writing a plugin](plugins.md) before depending on an ABI.
 
 An OS capability, a linked module and an available device are three different checks. For example, an app can link the camera adapter on a supported OS and still receive a permission denial or find no cameras. Consult the [matrix](capabilities.md) and handle the result of the operation.
 

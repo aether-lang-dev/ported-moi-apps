@@ -1,5 +1,5 @@
 #include <scheme.h>
-#include "modules/network/network.h"
+#include "services/network/network.h"
 
 int moi_net_fail(Transport *t, const char *reason) {
     snprintf(t->error, sizeof(t->error), "%s", reason);

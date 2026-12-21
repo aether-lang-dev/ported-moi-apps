@@ -130,8 +130,8 @@ android {
     if (metadata?.customIcon) sourceSets.main.res.srcDir new File(resourcesDir, 'res')
     externalNativeBuild {
         cmake {
-            path file('../../../native/CMakeLists.txt')
-            if (variantId) buildStagingDirectory new File(outputDir, 'cxx')
+            path file('../../CMakeLists.txt')
+            buildStagingDirectory new File(outputDir, 'cxx/platforms')
             version '3.22.1'
         }
     }

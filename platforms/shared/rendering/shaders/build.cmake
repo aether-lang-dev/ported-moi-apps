@@ -17,9 +17,9 @@ endif()
 function(moi_shader name format input compiler)
     set(out "${CMAKE_CURRENT_BINARY_DIR}/${name}.${format}")
     add_custom_command(OUTPUT "${out}.h"
-        COMMAND "${compiler}" ${ARGN} "${out}" "${CMAKE_CURRENT_SOURCE_DIR}/rendering/shaders/${input}"
-        COMMAND "${CMAKE_COMMAND}" "-DINPUT=${out}" "-DNAME=${name}" "-DFORMAT=${format}" -P "${CMAKE_CURRENT_SOURCE_DIR}/rendering/shaders/embed.cmake"
-        DEPENDS "rendering/shaders/${input}" rendering/shaders/embed.cmake
+        COMMAND "${compiler}" ${ARGN} "${out}" "${CMAKE_CURRENT_SOURCE_DIR}/shared/rendering/shaders/${input}"
+        COMMAND "${CMAKE_COMMAND}" "-DINPUT=${out}" "-DNAME=${name}" "-DFORMAT=${format}" -P "${CMAKE_CURRENT_SOURCE_DIR}/shared/rendering/shaders/embed.cmake"
+        DEPENDS "shared/rendering/shaders/${input}" shared/rendering/shaders/embed.cmake
         VERBATIM)
     target_sources(main PRIVATE "${out}.h")
     target_compile_definitions(main PRIVATE "MOI_HAS_${format}")
@@ -31,9 +31,9 @@ foreach(name IN ITEMS image panel)
         # Embed MSL for the Metal driver. No extra tooling on a CLT-only Mac.
         set(out "${CMAKE_CURRENT_BINARY_DIR}/${name}.msl")
         add_custom_command(OUTPUT "${out}.h"
-            COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/rendering/shaders/${name}.metal" "${out}"
-            COMMAND "${CMAKE_COMMAND}" "-DINPUT=${out}" "-DNAME=${name}" -DFORMAT=msl -P "${CMAKE_CURRENT_SOURCE_DIR}/rendering/shaders/embed.cmake"
-            DEPENDS "rendering/shaders/${name}.metal" rendering/shaders/embed.cmake VERBATIM)
+            COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/shared/rendering/shaders/${name}.metal" "${out}"
+            COMMAND "${CMAKE_COMMAND}" "-DINPUT=${out}" "-DNAME=${name}" -DFORMAT=msl -P "${CMAKE_CURRENT_SOURCE_DIR}/shared/rendering/shaders/embed.cmake"
+            DEPENDS "shared/rendering/shaders/${name}.metal" shared/rendering/shaders/embed.cmake VERBATIM)
         target_sources(main PRIVATE "${out}.h")
         target_compile_definitions(main PRIVATE MOI_HAS_msl)
     endif()

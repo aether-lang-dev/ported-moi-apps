@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(moi_macos_checks LANGUAGES C OBJC)
 find_package(SDL3 REQUIRED CONFIG)
-set(native "${CMAKE_CURRENT_SOURCE_DIR}/../../native")
+set(native "${CMAKE_CURRENT_SOURCE_DIR}/../../platforms/shared")
 set(adapter "${CMAKE_CURRENT_SOURCE_DIR}/../../platforms/macos/native")
 add_executable(controls controls.m input.c "${adapter}/access.m" "${adapter}/text.m" "${adapter}/services.m")
 target_compile_definitions(controls PRIVATE MOI_MACOS)

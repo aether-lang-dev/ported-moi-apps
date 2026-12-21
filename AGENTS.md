@@ -9,11 +9,11 @@ Read the [quick start](README.md), [architecture](docs/architecture.md) and [roa
 | Area | Start here | Keep in mind |
 | --- | --- | --- |
 | Application language | [language guide](docs/language.md), [frontend](tools/language.ss), [language library](scheme/moi/private/language.sls), [syntax](scheme/moi/syntax.sls) | Keep the Chez reader. Test expansion, source positions, hygiene, single evaluation and useful errors. |
-| Runtime | [public libraries](scheme/moi/), [loop](scheme/moi/private/loop.sls), [native entry](native/runtime/main.c) | Scheme owns models, transitions, effects and views. Native code hosts Chez, queues events and provides OS primitives. |
+| Runtime | [public libraries](scheme/moi/), [loop](scheme/moi/private/loop.sls), [native entry](platforms/shared/runtime/main.c) | Scheme owns models, transitions, effects and views. Native code hosts Chez, queues events and provides OS primitives. |
 | UI | [named properties](scheme/moi/ui.sls), [view](scheme/moi/view.sls), [tree](scheme/moi/view/tree.sls), [controls](scheme/moi/controls.sls) | Preserve identity, focus, event routing, accessibility, reduced motion and keyboard behavior. |
-| Graphics | [canvas](scheme/moi/canvas.sls), [renderer](native/rendering/), [platform hosts](platforms/) | Exercise the default renderer and relevant GPU or software paths. Treat GPU selection as an app setting. |
-| Native services | [capability catalog](scheme/moi/private/capabilities.sls), [modules](native/modules/), [platform matrix](docs/capabilities.md) | Keep OS code under `platforms/<os>/`. Reflect actual support, permissions and fallbacks in the matrix and tests. |
-| Packages | [resolver](tools/cli/resolve.ss), [registry snapshot](registry/registry-v1.json), [plugin headers](native/include/) | Keep feature-specific code in independent packages. Check both inclusion and absence in release builds. |
+| Graphics | [canvas](scheme/moi/canvas.sls), [renderer](platforms/shared/rendering/), [platform hosts](platforms/) | Exercise the default renderer and relevant GPU or software paths. Treat GPU selection as an app setting. |
+| Native services | [capability catalog](scheme/moi/private/capabilities.sls), [modules](platforms/shared/services/), [platform matrix](docs/capabilities.md) | Keep OS code under `platforms/<os>/`. Reflect actual support, permissions and fallbacks in the matrix and tests. |
+| Packages | [resolver](tools/cli/resolve.ss), [registry snapshot](registry/registry-v1.json), [plugin headers](platforms/shared/include/) | Keep feature-specific code in independent packages. Check both inclusion and absence in release builds. |
 | Tooling | [dispatcher](tools/cli/main.ss), [options](tools/cli/options.ss), [help](tools/cli/help.txt), [compiler](tools/compile.ss) | Implement portable tooling and integration tests in Chez. Shells handle bootstrap, installation and small OS-specific coordination. |
 | Editor support | [shared server](tools/editor/), [VS Code](editors/vscode/), [Zed](editors/zed/) | Update signatures, examples, navigation, diagnostics, formatting and highlights when public syntax or APIs change. |
 

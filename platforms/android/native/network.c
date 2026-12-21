@@ -1,6 +1,6 @@
 #include <SDL3/SDL.h>
 #include "bridge.h"
-#include "modules/network/network.h"
+#include "services/network/network.h"
 
 static int copy_result(JNIEnv *env, jobject obj, jclass cls, const char *name,
                        unsigned char **bytes, int *size) {

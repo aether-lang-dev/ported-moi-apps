@@ -1,7 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winhttp.h>
-#include "modules/network/network.h"
+#include "services/network/network.h"
 
 typedef struct {
     HINTERNET session, connection, request, socket;

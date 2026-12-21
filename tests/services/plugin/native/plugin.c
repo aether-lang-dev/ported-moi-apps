@@ -4,7 +4,8 @@
 #if __has_include("moi_plugin_v1.h")
 #error Obsolete plugin header in the SDK
 #endif
-#if __has_include("plugins/plugin_manager.h") || __has_include("runtime/modules.h") || __has_include("plugins.inc")
+#if __has_include("plugins/plugin_manager.h") || __has_include("runtime/modules.h") || __has_include("plugins.inc") || \
+    __has_include("services/camera/camera.h") || __has_include("windowing/windows.h")
 #error Private moi headers leaked into the plugin include path
 #endif
 

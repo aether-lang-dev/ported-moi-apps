@@ -1,4 +1,4 @@
-#include "modules/images/formats.h"
+#include "services/images/formats.h"
 #include <SDL3_image/SDL_image.h>
 
 enum { MAX_CLIPS = 4, MAX_FRAMES = 256, PIXELS = 2 * 1024 * 1024 };

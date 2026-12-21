@@ -1,5 +1,5 @@
 #include <scheme.h>
-#include "modules/gamepad/gamepad.h"
+#include "services/gamepad/gamepad.h"
 
 typedef struct Pad {
     SDL_JoystickID id;
@@ -93,7 +93,7 @@ void moi_gamepad_close(void) {
 }
 
 #ifdef MOI_SERVICE_PROBE
-#include "../../../tests/virtual-pad.h"
+#include "../../../../tests/virtual-pad.h"
 #endif
 void moi_gamepad_register(void) {
 #define BIND(name) Sforeign_symbol(#name, (void *)name)

@@ -1,5 +1,5 @@
 #import <Foundation/Foundation.h>
-#include "modules/network/network.h"
+#include "services/network/network.h"
 
 // URLSession delivers callbacks on its serial delegate queue. Never capture
 // Transport or Scheme buffers there. A timed-out worker may return before

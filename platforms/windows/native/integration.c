@@ -2,7 +2,7 @@
 #include <commctrl.h>
 #include <shellapi.h>
 #include "runtime/integration.h"
-#include "runtime/windows.h"
+#include "windowing/windows.h"
 
 #define NOTICE_MESSAGE (WM_APP + 537)
 
