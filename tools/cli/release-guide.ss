@@ -6,7 +6,9 @@
   (semver! version)
   (fold-left (lambda (s p) (replace s (car p) (cdr p)))
     (cat (if (prerelease version)
-             (cat "**Prerelease.** Set `MOI_VERSION=@version@` before running the installer.\n\n") "")
+             (cat "**Prerelease.** Set `MOI_VERSION=@version@` for this install only. "
+                  "An existing launcher keeps its default. "
+                  "[Select this SDK for one project](@repo@/blob/v@version@/docs/sdk-upgrades.md).\n\n") "")
          (text (if count "tools/cli/release-guide.md" "tools/cli/sdk-guide.md")))
     (list (cons "@repo@" repo) (cons "@version@" version)
           (cons "@assets@" (cat repo "/releases/download/v" version))

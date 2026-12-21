@@ -430,6 +430,7 @@
 (load "tools/cli/examples.ss")
 (test "SDK releases reject stale demo and collection downloads"
   (expect (find-at (guide "1.0.0-rc.2+test.3" #f) "MOI_VERSION=1.0.0-rc.2+test.3"))
+  (expect (find-at (guide "1.0.0-rc.1" #f) "/blob/v1.0.0-rc.1/docs/sdk-upgrades.md"))
   (expect (find-at (guide "1.0.0+build-2" #f) "Prerelease.") => #f)
   (reject! (lambda () (guide "1.0.0-01" #f)))
   (let* ([version (sdk-version root)]

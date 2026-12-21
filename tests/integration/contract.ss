@@ -22,4 +22,6 @@
   (unchanged copy (lambda () (bad "API drift at row" "tools" "api-manifest" "--source" copy))))
   (list (cat original "(unexpected)\n")
         (substring original 0 (find-at original "(native-abi 2"))
+        (replace original "(grammar reserved" "(grammar changed")
+        (replace original "(native-abi 2" "(native-abi 3")
         (replace original "\"run\" procedure (3 4)" "\"run\" procedure (3)")))
