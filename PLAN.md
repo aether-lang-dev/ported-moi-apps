@@ -658,15 +658,15 @@ Restore committed data without replaying actions. See [runtime resilience](docs/
 - [x] Measure [startup and interaction](docs/performance.md#release-workloads) through the event loop, panel opening and dismissal, list scrolling, flicks, video decoding, idle frames, CPU, peak memory, allocation, texture use and package sizes. Publish Windows software and Android emulator results separately.
 - [x] Limit repeated PNG uploads under pressure without increasing the cache. Add regression tests for reuse, replacement, event ordering, inconsistent samples and build receipts. Keep compositor measurements separate from app timing.
 
-| Engineering goal | Observed on the Windows x64 development host |
+| Engineering goal | Observed results |
 | --- | --- |
 | Unchanged release build under 500 ms | Median 490 ms on Windows and 758 ms for Android ARM64 |
 | Label edits under 2 s on Windows and 5 s on Android | Median 2.11 s and 7.23 s. Linking and Gradle dominate. |
-| Visible live update under 300 ms | Headless save to painter took 237 ms. Check on a real display. |
-| Simple scrolling within 16.67 ms p95 at 60 Hz | Windows headless 16.67 ms. Android emulator 24.78 ms. |
-| No unnecessary continuous rendering | One Windows frame for the injected idle wake. Eight Android emulator frames in four seconds. |
+| Visible live update under 300 ms | Windows save to painter took 237 ms headless and 316 ms using the normal display driver. |
+| Simple scrolling within 16.67 ms p95 at 60 Hz | Windows headless 16.67 ms. Folio on the Windows display 17.04 ms. The A34 plain list took 9.70 ms at 120 Hz. |
+| No unnecessary continuous rendering | Daybreak rendered one frame for the injected wake in four seconds on Windows and the A34. The Android emulator recorded eight frames. |
 
-The reference runs below remain open. The [earlier A34 results](docs/performance.md#sona-052-on-the-galaxy-a34) are historical. The new synthetic measurements do not set hardware budgets.
+The [reference runs](docs/performance.md#0790-reference-runs) cover five release launches per configuration and separate A34 compositor traces. Both platforms missed the Folio search allocation limit. The [earlier A34 results](docs/performance.md#sona-052-on-the-galaxy-a34) remain historical.
 
 ### 0.80.0 · Developer experience and distribution
 
@@ -717,8 +717,9 @@ Ship when the following conditions hold. Adopt the [1.x versioning rules](README
 
 Use real applications to find gaps before freezing an API. Keep application-specific policy and assets in the app. A new framework primitive should solve the same problem in another context and have tests outside its original consumer.
 
-- [ ] Recheck Daybreak GPU startup and Folio search on an unlocked, uncontended Windows desktop. Time visible live updates and run the [application workloads](docs/performance.md#reproduce-the-comparison) on a physical Galaxy A34. Measure Sona opening, dismissal, artwork, flicks, active video, SurfaceFlinger deadlines and unplugged idle energy. Target 8.33 ms p95 at 120 Hz. Promote repeatable limits to CI only after matching hardware, renderer, profile and cache state.
-- [ ] Recheck the [build goals](#0790--performance-and-build-speed) after reducing link and Gradle work. Investigate thumbnail decoding cost and Android idle redraws with real data.
+- [x] Measure Daybreak startup with both renderers, Folio scroll and search, and Sona panel and list interactions on an unlocked Windows desktop and a physical Galaxy A34. Record Windows live updates, Android artwork and active video workloads, and [SurfaceFlinger latch rates](docs/performance.md#0790-reference-runs).
+- [ ] Reduce Folio search allocations and Sona panel frame times. Check per-buffer presentation deadlines against 8.33 ms at 120 Hz and measure unplugged idle energy separately. Promote repeatable limits to CI only after matching hardware, renderer, profile and cache state.
+- [ ] Recheck the [build goals](#0790--performance-and-build-speed) after reducing link and Gradle work. Investigate Windows live update latency and rendering oversized list artwork on Android.
 - [ ] Listen to Narrator and TalkBack on physical devices during the [assistive technology workflow](docs/testing.md#assistive-technology). Check announcement order, pronunciation, duplicate status updates and password privacy. The 0.77.0 sessions verified visual focus and actions only.
 
 | Application | Workflows to preserve and test |

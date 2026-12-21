@@ -19,7 +19,7 @@ Three edit and repeat pairs used the release build changes through `0f8bb2c`. Wi
 
 The Windows median repeat met the 500 ms goal with little margin. On Android the median repeat spent 185 ms in the Scheme step and 206 ms checking Gradle inputs. Reusing an eligible unsigned APK still involves checking inputs and outputs. A changed label required a fresh link on both targets. Median link times were 1,277 ms on Windows and 1,378 ms on Android, included in Scheme time. Gradle spent another 4,379 ms on the median Android edit. The 2 s and 5 s edit targets remain open. See [cache rules](projects.md#incremental-builds) before comparing a project with native packages or custom build inputs.
 
-For the development loop, the five Windows save-to-paint observations with SDL's dummy driver were 253, 237, 253, 220 and 198 ms. The median fell from 457 to 237 ms. This measures the running painter. Visible display latency needs a separate test.
+For the development loop, the five Windows save-to-paint observations with SDL's dummy driver were 253, 237, 253, 220 and 198 ms. The median fell from 457 to 237 ms. This measures the running painter. On the unlocked 60 Hz desktop with the normal display driver, five saves reached the painter in 282, 266, 331, 330 and 316 ms. The median of 316 ms missed the 300 ms goal. Both tests stop at the painter and exclude compositor and display latency.
 
 ### 0.39.0 comparison
 

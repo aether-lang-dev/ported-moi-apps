@@ -93,7 +93,46 @@ With ordinary least-recently-used eviction, a preliminary three-run sample recor
 
 The [Android diagnostic CSV](performance-079-emulator.csv) covers three fresh x86_64 processes per fixture on an Android 15 API 35 emulator at 720×1280 and 60 Hz. The same Windows host ran WHPX and SwiftShader with SDL OpenGL ES 2. Other host tests ran concurrently. Simple scroll p50 / p95 was 16.96 / 24.78 ms, artwork 140.54 / 193.01 ms and active video 16.57 / 116.30 ms. The gallery rendered eight frames during the four-second idle probe. These software-emulated results exercise collection and expose expensive cases. Keep them separate from physical device budgets.
 
-The Windows desktop was locked during GPU attempts, which timed out. Physical A34, 120 Hz, off-USB energy, Daybreak GPU startup, Folio search and Sona reference runs remain open. No new time threshold uses these results.
+### 0.79.0 reference runs
+
+The [Windows results](performance-079-desktop.csv) and [Galaxy A34 results](performance-079-a34.csv) use the v0.79.0 runtime with a corrected benchmark harness. Run the workloads from this checkout to reproduce the mounted-list test. The changes affect the recorder and fixtures only. The example apps keep their shipped source. The SDK release has no example binaries.
+
+Five fresh release processes ran per configuration, with prepared dependencies, empty per-process texture caches and potentially warm filesystem caches. Daybreak alternated renderer order. Windows x64 used a Xeon E-2176M and Quadro P3200 at 60 Hz. GPU utilization sampled during the original desktop run averaged 5% and peaked at 27%. The physical ARM64 A34 (SM-A346E, MT6877) ran Android 16 at 120 Hz on USB. An additional process per Android configuration recorded a Perfetto trace. Timings below are medians across the five ordinary runs. Latch rates come from a single separate trace each.
+
+#### Daybreak startup
+
+| Target | Renderer | Launch to first frame | Renderer setup | Calendar p95 | Peak memory |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Windows | Direct3D 11 | 385 ms | 204 ms | 17.15 ms | 96.9 MiB |
+| Windows | SDL GPU, Direct3D 12 | 742 ms | 496 ms | 17.75 ms | 121.8 MiB |
+| Galaxy A34 | OpenGL ES 2 | 669 ms | 32 ms | 9.70 ms | 181.6 MiB |
+| Galaxy A34 | SDL GPU, Vulkan | 803 ms | 132 ms | 10.01 ms | 261.7 MiB |
+
+Renderer setup accounts for most of the Windows startup gap. The medians for Chez initialization were 22.84 ms and 21.79 ms respectively. All five screenshot pairs matched exactly on Windows. The Android pairs had mean absolute RGB error 0.0056 with no pixels differing by more than eight levels. Daybreak rendered one frame for the injected wake during the median four-second rest interval in each configuration. USB power precludes an unplugged energy comparison.
+
+#### Application and compositor timing
+
+| Workload | Windows p95 | A34 p50 | A34 p95 | A34 latched buffers/s |
+| --- | ---: | ---: | ---: | ---: |
+| Sona open Library | 18.39 ms | 9.77 ms | 12.42 ms | 78.0 |
+| Sona dismiss | 17.27 ms | 9.50 ms | 13.82 ms | 91.5 |
+| Sona titles | 17.52 ms | 8.17 ms | 9.46 ms | 120.0 |
+| Sona queue | 17.24 ms | 7.91 ms | 10.14 ms | 118.9 |
+| Sona flick | 17.18 ms | 8.03 ms | 9.81 ms | 115.6 |
+| Folio scroll | 17.04 ms | 8.25 ms | 9.26 ms | 117.8 |
+| Folio search | 4.35 ms | 11.78 ms | 15.11 ms | Spaced edits |
+| Gallery plain list | — | 8.30 ms | 9.70 ms | 118.0 |
+| Gallery oversized artwork | — | 34.75 ms | 40.57 ms | 24.9 |
+| Gallery artwork flick | — | 34.97 ms | 39.34 ms | 25.8 |
+| Video fixture | — | 1.98 ms | 4.03 ms | 90.2 |
+
+Sona uses SDL GPU over a paused film for the panel test, then 432 synthetic tracks for scrolling. The independent video fixture plays the small local clip using `moi-playback`. Its latch rate describes app buffers, not unique movie frames. The compositor latched all 399 accepted Sona buffers in the trace, but slow production can still miss a refresh. Title scrolling reached 120 buffers/s for this interval while p95 frame work exceeded the 8.33 ms goal. The gallery spent 39.53 ms at p95 in drawing with oversized sources versus 2.31 ms for plain rows. Prefer thumbnails for list artwork.
+
+#### Budget review
+
+The [desktop limits](../tests/workloads/windows.json) passed 36 of 37 checks and the [A34 limits](../tests/workloads/a34.json) passed 41 of 42. The same issue remains on both targets. Folio search averaged **304.7 KiB per frame** on Windows against 165 KiB, and **327.6 KiB** on Android against 180 KiB. Both search timing limits passed. The limits remain unchanged.
+
+The old harness reconstructed a 500-note model and invalidated the memoized list on every scroll step. It also kept applying a scroll offset during search. The Windows control scrolls the mounted list 60 times through 2,100 logical units, then sends ten search edits. Scroll allocations dropped from 301.0 to 225.9 KiB per frame. Removing extra redraws left ten measured search frames, so each edit now bears the full cost of filtering and drawing. The corrected report uses actual elapsed time between edits for cadence and keeps response time per edit separate. Treat the two harnesses as different workloads.
 
 ### Automated release checks
 
@@ -278,17 +317,17 @@ The [A34](../tests/workloads/a34.json) and [Windows](../tests/workloads/windows.
 The runner builds all variants with `-Release` in a temporary SDK copy. A small recorder replaces the empty production trace hooks there. Formatting and logging follow the measured frames. On Android the runner pulls `frames.log` from the temporary app after the completion marker. This avoids losing frames to logcat's rate limit on fast runs. Timing and allocation figures include the cost of recording samples. The [distribution check](../tests/distribution.ss) rejects recorder symbols in the downloadable mascot binaries.
 
 - Daybreak opens the calendar after 350 ms on a fixed date, dismisses it, idles and captures the settled calendar with reduced motion. The renderer order alternates each pair. Android reinstalls each variant with the same test ID and stops the process before launch. The runner checks for a cold launch and verifies the selected renderer.
-- Folio scrolls through 500 in-memory notes in 60 steps and runs ten search edits. This isolates UI and search work from database I/O. Sona waits for a test video to reach paused state before opening the compact library and dismissing it. Only the test package includes the video.
+- Folio moves the mounted 500-note list 35 logical units per step for 60 steps and runs ten search edits. This isolates UI and search work from database I/O. Sona waits for a test video to reach paused state before opening the compact library and dismissing it. Only the test package includes the video.
 - Sona then scrolls Library and Queue through 432 in-memory tracks with long titles. Each phase advances the viewport 38 logical units and the simulated playhead 1/30 second per step for 60 steps. The test checks the mounted row count and scroll range. Compare `titles-scroll` and `queue-scroll` to measure rendering and row reuse independently of file scanning and decoding.
 - The final `swipe` phase sends a 120-unit upward flick over 60 ms as a burst of timestamped SDL touch events in Library. The `SWIPE` entry in `frames.log` records total travel in logical units after 900 ms. With reduced motion enabled only the drag contributes to travel.
 - `launch_ms` runs from an on-device marker just before `am start -W` to the first successful SDL present on Android, and from process creation through showing the first rendered window on Windows. `native_ms` begins in native main. `chez_ms` spans Scheme initialization and heap construction. Actual panel scanout is outside the measurement.
 - `process_ms` measures Windows process creation to native entry. `ready_ms` measures native entry to the first successful present after dispatching a private SDL event queued immediately after frame one. `ready_queue_us` and `ready_response_ms` start at enqueue and end at dispatch and presentation respectively. This tests the event loop without invoking a user action.
 - `texture_pixels` is the high-water count for cached media pixels. `uploads` counts insertions across the process. Decoder buffers, driver overhead and render targets are separate. These counters cannot measure total VRAM.
 - `interval_p95_ms` includes the gap between frames. `over_budget_pct` compares active frame work to one refresh period. Tiny timing differences around a presentation wait can cross that boundary even during steady animation. Neither metric counts physical display misses.
-- `event_p95_ms` summarizes marked changes such as the ten edits in Folio. Phases with a single marker have a single response sample per run. `event_ms` measures the first scripted change of a phase through its frame's completion. The intentional delay before that change is excluded. `wake_ms` and `wake_present_ms` time a queued SDL event through dispatch and presentation. Touch hardware and OS input routing are outside these probes.
+- `event_p95_ms` summarizes marked changes such as the ten edits in Folio. Phases with a single marker have a single response sample per run. `event_ms` measures the median latency from each marked change to completion of its first frame. The intentional delay before that change is excluded. `wake_ms` and `wake_present_ms` time a queued SDL event through dispatch and presentation. Touch hardware and OS input routing are outside these probes.
 - `frame_ms` and `p95_ms` cover active frame work including presentation waits. `slow_pct` counts frames taking over 1.5 refresh periods as a proxy for missed refreshes. Exact compositor drops require a system trace. Layout, semantics, draw and present columns are separate p95 values in microseconds. The raw `frames.log` also includes view times, rebuild counts and gaps. The summary takes nearest-rank percentiles per phase per run, then the median across runs.
 - `max_ms` is the median of each run's slowest frame in the phase. It catches repeatable one-frame hitches that can fall above p95. `app_fps` divides frame count by the sum of frame gaps, including time between frames. Short bursts can exceed the display rate as the app queues buffers.
-- For Sona, [the Android trace query](../tests/workloads/android-trace.sql) also reports `latch_fps`. It counts intervals between distinct buffers latched by SurfaceFlinger during each phase's present window and divides by the time from first to last latch. Queued buffers can cross phase boundaries. This estimates compositor cadence without assuming every buffer reached the physical screen.
+- For continuously animated phases, [the Android trace query](../tests/workloads/android-trace.sql) also reports `latch_fps`. It counts intervals between distinct buffers latched by SurfaceFlinger during each phase's present window and divides by the time from first to last latch. Queued buffers can cross phase boundaries. This estimates compositor cadence without assuming every buffer reached the physical screen.
 - Android reports peak resident memory and a single idle PSS sample. Windows reports peak and sampled working sets. `kib_frame` and `mib_s` use Chez allocation deltas per frame and over elapsed time. `gc_max_ms` is the maximum cumulative GC time in any one frame of a run. Idle fields apply to Daybreak and the gallery. `idle_frames` counts frames during the rest interval, including the wake response. `polls_s` counts loop iterations and `cpu_pct` uses process CPU time over the rest interval.
 
 ## Mascot startup and memory checks

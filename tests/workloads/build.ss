@@ -23,6 +23,13 @@
   (patch main "moi_canvas_init(window, renderer);"
          "bench_renderer = bench_clock(0); moi_canvas_init(window, renderer);")
   (when phone?
+    ;; CMake nests SDL_image's architecture probe below the already deep
+    ;; throwaway SDK path. Keep Ninja within Windows path limits. One
+    ;; private SDK per run, one ABI, and distinct fixture/renderer pairs.
+    (when windows?
+      (patch (path clone "platforms/android/app/build.gradle")
+             "buildStagingDirectory new File(outputDir, 'cxx')"
+             "buildStagingDirectory rootProject.file('../../c/' + metadata.id.tokenize('.').last() + '-' + providers.gradleProperty('moiRenderer').getOrElse('app'))"))
     (patch (path clone "platforms/android/host.cmake") "main PRIVATE log)"
            "main PRIVATE log android)")
     (patch (path clone "platforms/android/app/src/main/AndroidManifest.xml") "<activity android:name="
@@ -83,15 +90,6 @@
       (copy (path example "main.moi") entry)
       (patch entry "(import" "(library (tally report) (export report-new view update count-words) (import")
       (patch entry "(view/run (report-new) update view)" ")")))
-  (when (equal? name "folio")
-    (save (path proj "bench/scroll.sls")
-      "(library (bench scroll) (export offset) (import (chezscheme)) (define offset (make-parameter 0)))")
-    (let ([view (path proj "folio/view.moi")])
-      (patch view "(open folio/model)" "(open bench/scroll) (open folio/model)")
-      (patch view "(view/memo 'notes (list items m.locale)" "(view/memo 'notes (list (offset) items m.locale)")
-      (patch view "(fn [] (ui/lazy-column" "(fn [] (view/scroll-to (offset) (offset) (ui/lazy-column")
-      (patch view "(row-height (view/estimated-height 106 m.locale))"
-                  "(row-height (view/estimated-height 106 m.locale)))")))
   (when (equal? name "sona")
     (copy-tree (path example "tests/fixtures") (path proj "tests/fixtures"))
     (copy-tree (path example "tests/media") (path proj "assets"))

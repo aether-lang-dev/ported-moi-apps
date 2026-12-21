@@ -36,7 +36,9 @@ FROM slice p JOIN slice parent ON p.parent_id=parent.id
 WHERE p.name='moi present' AND p.dur>=0
 GROUP BY parent.name;
 
--- Each trace contains one process and one sweep of each Sona phase.
+-- The runner records a separate trace for each fixture and renderer.
+-- Exclude search and other spaced inputs. They deliberately wait between
+-- actions, so their cadence would measure the timers rather than scrolling.
 -- Count distinct SurfaceView buffers latched during the present interval.
 -- Queued frames can cross a phase boundary, so use the first and last
 -- observed latch for the rate instead of dividing by the phase duration.
@@ -44,11 +46,12 @@ WITH phases AS (
   SELECT parent.name AS phase, min(p.ts+p.dur) AS start_ts, max(p.ts+p.dur) AS end_ts
   FROM slice p JOIN slice parent ON p.parent_id=parent.id
   WHERE p.name='moi present' AND p.dur>=0
-    AND parent.name IN ('library','dismiss','titles-scroll','queue-scroll','swipe')
+    AND parent.name IN ('library','dismiss','titles-scroll','queue-scroll','swipe',
+                        'calendar','open','scroll','artwork','decode')
   GROUP BY parent.name
 ), samples AS (
   SELECT buffer, min(ts) AS stamp FROM moi_buffers
-  WHERE latched AND buffer GLOB '*org.moi.bench.sona/*' GROUP BY buffer
+  WHERE latched AND buffer GLOB '*org.moi.bench.*/*' GROUP BY buffer
 )
 SELECT phase, count(*) AS latched,
        round(1e9*(count(*)-1)/nullif(max(stamp)-min(stamp),0),1) AS latch_fps

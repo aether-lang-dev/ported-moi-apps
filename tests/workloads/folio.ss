@@ -1,5 +1,5 @@
 (import (chezscheme) (prefix (moi) m:) (prefix (moi view) view/)
-        (moi private trace) (bench scroll) (folio model) (folio view))
+        (moi private trace) (folio model) (folio view))
 
 (define notes-data
   (map (lambda (n) (vector (+ n 1) "Travel" (format "Notebook ~a" n)
@@ -7,26 +7,45 @@
                          "A morning on the road through the mountains.")))
        (iota 500)))
 (define queries '("y" "ya" "yaz" "yazd" "Yaz" "Y" "" "road" "walk" "Yazd"))
-(define (update m event)
+;; The timer changes only the harness counter. Use the mounted viewport so
+;; scrolling leaves the notebook, navigation and memoized row source intact.
+(define mounted #f)
+(define (observe state screen safe)
+  (view/paint (lambda (tree node) (set! mounted tree))
+              (view (car state) screen safe)))
+(define (notes-lane)
+  (or (find (lambda (n) (and (eq? (view/node-role n) 'lazy-column)
+                             (eq? (view/node-key n) 'notes)))
+            (view/nodes mounted))
+      (error 'folio "Notes list not mounted")))
+(define (update state event)
+  (define m (car state))
+  (define steps (cdr state))
   (case (car event)
-    [(start) (m:with-effects m (m:after 'scroll .40))]
+    [(start) (m:with-effects state (m:after 'scroll .40))]
     [(timer)
      (case (cadr event)
        [(scroll)
-        (when (zero? (offset)) (stage! 'scroll))
-        (offset (+ (offset) 35))
-        (m:with-effects (loaded notes-data #f)
-          (if (< (offset) 2100) (m:after 'scroll .001) (m:after 'tab .02)))]
+        (when (zero? steps) (stage! 'scroll))
+        (view/scroll-by! mounted (notes-lane) 35)
+        (m:with-effects (cons m (+ steps 1))
+          (if (< steps 59) (m:after 'scroll .001) (m:after 'tab .02)))]
        [(tab)
+        (let ([lane (notes-lane)])
+          (unless (and (= steps 60) (> (view/scroll-limit lane) 40000)
+                       (> (view/scroll-position lane) 1900))
+            (error 'folio "Incomplete notes scroll"))
+          (note! (format "SCROLL ~a ~a" steps (view/scroll-position lane))))
         (stage! 'tab)
-        (m:with-effects (change m '(navigation 1 tab search)) (m:after 'type .5))]
+        (m:with-effects (cons (change m '(navigation 1 tab search)) steps) (m:after 'type .5))]
        [(type)
-        ;; Mark each keystroke independently so the tail includes all ten.
         (stage! 'search)
         (let ([next (change m (list 'search (car queries)))])
+          (when (eq? next m) (error 'folio "Search had no effect"))
           (set! queries (cdr queries))
-          (m:with-effects next (if (pair? queries) (m:after 'type .09) (m:after 'done .35))))]
-       [(done) (finish!) m]
-       [else m])]
-    [else m]))
-(view/run-viewport (loaded notes-data #f) update view)
+          (m:with-effects (cons next steps)
+            (if (pair? queries) (m:after 'type .09) (m:after 'done .35))))]
+       [(done) (finish!) state]
+       [else state])]
+    [else state]))
+(view/run-viewport (cons (loaded notes-data #f) 0) update observe)
