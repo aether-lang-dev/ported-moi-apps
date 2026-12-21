@@ -1,5 +1,11 @@
-name: Check staged package migration
-on: workflow_dispatch
+name: Check package migration
+on:
+  workflow_dispatch:
+    inputs:
+      published:
+        description: Install a clean SDK and use published packages instead of staged sources
+        type: boolean
+        default: true
 permissions:
   contents: read
 
@@ -14,7 +20,7 @@ jobs:
           - os: macos-15-intel
             machine: ta6osx
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
       MACHINE: ${{ matrix.machine }}
@@ -23,9 +29,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: ${{ !inputs.published }}
         with:
           path: ~/.moi/sdk
           key: macos-desktop-v1-${{ matrix.os }}-${{ hashFiles('tools/packages.json', 'tools/cli/host.c') }}
+      - name: Install from the candidate archive without restoring an SDK cache
+        if: inputs.published
+        run: |
+          MOI_SDK="$HOME/.moi/sdk" sh tests/install.sh
+          cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
+          ./moi tools api-manifest
       - name: Prepare desktop tools
         run: |
           command -v ninja || brew install ninja
@@ -37,12 +50,18 @@ jobs:
               break
             fi
           done
+      - name: Restore published packages and launch the release
+        if: inputs.published
+        run: |
+          cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
+          ./moi test --suite compat-release
       - name: Reproduce the staged archives and exercise their providers together
+        if: ${{ !inputs.published }}
         run: ./moi test --suite compat-release --source tests/fixtures/packages-085.json
 
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -55,5 +74,50 @@ jobs:
             libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev \
             libdecor-0-dev libdrm-dev libgbm-dev libegl-dev libgl-dev libasound2-dev libpulse-dev glslc \
             fonts-dejavu-core fonts-noto-color-emoji libgl1-mesa-dri mesa-vulkan-drivers weston xvfb xauth xdotool at-spi2-core libatspi2.0-dev dbus-x11
-      - name: Run the release probe
+      - name: Install from the candidate archive without restoring an SDK cache
+        if: inputs.published
+        run: |
+          MOI_SDK="$HOME/.moi/sdk" sh tests/install.sh
+          cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
+          ./moi tools api-manifest
+      - name: Restore published packages and launch the release
+        if: inputs.published
+        run: |
+          cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
+          dbus-run-session -- xvfb-run -a ./moi test --suite compat-release
+      - name: Run the staged release probe
+        if: ${{ !inputs.published }}
         run: dbus-run-session -- xvfb-run -a ./moi test --suite compat-release --source tests/fixtures/packages-085.json
+
+  android:
+    if: inputs.published
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install from the candidate archive without restoring an SDK cache
+        if: inputs.published
+        run: |
+          MOI_SDK="$HOME/.moi/sdk" sh tests/install.sh
+          cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
+          ./moi tools api-manifest
+      - name: Set up Android and build a pinned starter for a separate emulator check
+        run: |
+          cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
+          ./moi setup --target x86_64
+          ./moi doctor --target x86_64
+          ./moi new "$RUNNER_TEMP/Counter" --pin --id org.moi.validation.counter
+          ./moi test "$RUNNER_TEMP/Counter"
+          ./moi build "$RUNNER_TEMP/Counter" --target x86_64 --release
+          mkdir "$RUNNER_TEMP/device"
+          cp build/release/org.moi.validation.counter/*-x86_64-unsigned.apk "$RUNNER_TEMP/device/counter.apk"
+          cd "$RUNNER_TEMP/device"
+          sha256sum counter.apk | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-counter
+          path: ${{ runner.temp }}/device/
+          if-no-files-found: error
+          retention-days: 1
