@@ -1,10 +1,10 @@
 # Package validation for moi 1.0
 
-For app upgrades, follow [Upgrade a pinned project](libraries.md#upgrade-a-pinned-project). This page tracks the package work for [0.84.0](../PLAN.md#0840--api-stabilization-and-ecosystem-migration).
+For app upgrades, follow [Upgrade a pinned project](libraries.md#upgrade-a-pinned-project). This page tracks the package work for [0.85.0](../PLAN.md#0850--api-stabilization-and-ecosystem-migration).
 
 ## Inventory
 
-The [0.82.0 snapshot](../registry/registry-v1.json) has 54 releases from 20 packages. Every range ends before 1.0.0. All twelve current native archives also have an exclusive 1.0.0 bound. The following versions are the migration starting points, with the targets currently advertised. None has been certified for 1.0.
+The [0.83.0 snapshot](../registry/registry-v1.json) has 54 releases from 20 packages. Every range ends before 1.0.0. All twelve current native archives also have an exclusive 1.0.0 bound. The following versions are the migration starting points, with the targets currently advertised. None has been certified for 1.0.
 
 | Published packages | Interface | Required targets |
 | --- | --- | --- |

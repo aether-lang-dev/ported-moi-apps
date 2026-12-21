@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.82.0](https://github.com/moi-meta/moi/releases/tag/v0.82.0) adds three [optional packages](docs/services.md#recoverable-settings) for preferences, credentials and cryptography. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.83.0](https://github.com/moi-meta/moi/releases/tag/v0.83.0) gives fields, bindings and branches distinct shapes. Read the [migration guide](docs/language.md#upgrading-from-082) before upgrading an application. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,12 +10,12 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.83.0](#0830--data-exchange-dates-and-reports) | CSV, date and time, PDF | Exchange data and produce localized reports through optional packages. |
-| [0.84.0](#0840--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
+| [0.84.0](#0840--data-exchange-dates-and-reports) | CSV, date and time, PDF | Exchange data and produce localized reports through optional packages. |
+| [0.85.0](#0850--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
 | [Release candidates](#phase-3--release-candidates) | Production validation | Exercise clean installs, upgrades and real devices with the frozen API. |
 | [1.0.0](#100--stable-release) | Stable release | Meet the published acceptance criteria and begin the 1.x compatibility commitment. |
 
-Use the [application validation plan](#application-validation) throughout these milestones. After 0.84.0, move directly to release candidates, allowing extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
+Use the [application validation plan](#application-validation) throughout these milestones. After 0.85.0, move directly to release candidates, allowing extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
 
 ## Original prototype
 
@@ -589,7 +589,7 @@ The [0.71.0 registry](https://github.com/moi-meta/moi/blob/v0.71.0/registry/regi
 - [x] Implement [SemVer precedence and exact pins](tests/toolchain.ss), including numeric prereleases, stable ordering, metadata, malformed versions and range boundaries. Keep installers stable by default. Pass each [editor project root](docs/editors.md#use-the-project-sdk) to the same launcher.
 - [x] Generate native SDK bounds through the next major version. Verify native manifests, advertised targets, exact dependencies, shared and flavor pins, and legacy media selection. Identify incompatible pins and document [recovery](docs/libraries.md#upgrade-a-pinned-project).
 - [x] [Rehearse](tests/integration/upgrade.ss) a fresh catalog install, upgrade, failed edits, offline restore and rollback across SDK identities `0.71.0`, `1.0.0-rc.1`, `1.0.0` and `1.0.1`. Reopen the original project with the signed 0.71.0 sources. Future SDKs and native package manifests are fixtures.
-- [x] Preserve all published archives and hashes. [Inventory all 17 package lines](docs/sdk-upgrades.md) for the 0.84.0 migration, including the plugin ABI and target checks. Actual 1.0 support requires new tested releases.
+- [x] Preserve all published archives and hashes. [Inventory all 17 package lines](docs/sdk-upgrades.md) for the 0.85.0 migration, including the plugin ABI and target checks. Actual 1.0 support requires new tested releases.
 
 ### 0.73.0 · One native plugin ABI
 
@@ -681,7 +681,7 @@ A developer new to Scheme should be able to install moi, correct a mistake, upgr
 
 - [x] Improve function, event and UI diagnostics at the offending source range. Verify the pinned language server. Offer conservative same-file rename, qualified SDK import fixes and package restoration suggestions in [both editors](docs/editors.md#rename-and-imports).
 - [x] Generate counter and checklist projects with optional SDK pins. Check the README counter, starter tests, public hover signatures and example call shapes. Generate a [searchable HTML reference and JSON snapshot](docs/projects.md#search-and-compare-apis) from editor help and restored shared packages.
-- [x] Run project diagnostics and preview SDK and dependency changes, conflicts and rollback steps with [`moi upgrade --dry-run`](docs/libraries.md#upgrade-a-pinned-project). Compare displayed signatures with `moi api diff`. Native ABI and stability classifications belong to 0.84.
+- [x] Run project diagnostics and preview SDK and dependency changes, conflicts and rollback steps with [`moi upgrade --dry-run`](docs/libraries.md#upgrade-a-pinned-project). Compare displayed signatures with `moi api diff`. Native ABI and stability classifications belong to 0.85.
 - [x] Check [Windows ZIPs and Android APKs and bundles](docs/distribution.md#check-a-saved-release) with build receipts. Review identity, flavors, assets, notices, native files, symbols, R8 and Android signer continuity. APKs expose merged permissions. Bundles report requested permissions for store review. Windows Authenticode remains a separate step.
 - [x] Rebuild a pinned Windows project offline from a clean source copy and verify the [standalone workflow](#ongoing-quality-and-compatibility) on Windows and Android. Check saved behavior after a cold launch, without requiring byte-identical toolchain outputs.
 
@@ -703,7 +703,17 @@ Applications need recoverable preferences and a safe place for credentials. Thes
 - [x] Expose status-only worker effects, clear borrowed buffers and test interrupted operations, invalid input, reopening and release isolation. No plaintext fallback. The [release probes](docs/testing.md) exercise a disposable app on Windows and Android.
 - [x] Share schema formatting, field diagnostics, signatures and usage examples in VS Code and Zed through package metadata.
 
-### 0.83.0 · Data exchange, dates and reports
+### 0.83.0 · Application syntax
+
+Give each delimiter a predictable role before the API freeze. A reader should be able to identify a field, a binding or a branch without counting nested parentheses.
+
+- [x] Use braces and leading dots for all named fields, including required fields. Replace record destructuring with explicit reads. Preserve constructor and update evaluation order.
+- [x] Flatten local bindings inside brackets. Keep parallel `let`, sequential `let*` and named loops distinct.
+- [x] Group each branch in parentheses. Use `when` and `=>` for conditions, `on :tag [arguments]` for messages and literal alternatives for values.
+- [x] Migrate applications, starter projects, package sources and guides. Keep Scheme libraries and quoted data intact.
+- [x] Exercise diagnostics, expansion, scoping, navigation, formatting and live editing in the shared tooling and update VS Code and Zed.
+
+### 0.84.0 · Data exchange, dates and reports
 
 Apps such as Electronics Toolbox need to exchange measurements, handle local dates and produce printable documents. Ship these as independently versioned packages so unrelated applications inherit no renderer, font or time zone data.
 
@@ -712,7 +722,7 @@ Apps such as Electronics Toolbox need to exchange measurements, handle local dat
 - [ ] Build `moi-pdf` for reports and invoices with tables, page breaks, embedded fonts, selectable text and Persian shaping. Test multi-page output, reading order, licensing and memory bounds on mobile.
 - [ ] Exercise each package in a small real workflow, publish independent tests and editor metadata, and check release size with and without each dependency. Keep platform printing separate from document generation.
 
-### 0.84.0 · API stabilization and ecosystem migration
+### 0.85.0 · API stabilization and ecosystem migration
 
 The [public API policy](README.md#versioning) makes an incompatible change a major release after 1.0. Resolve redundant interfaces and ambiguous behavior while changes are still practical.
 
@@ -771,7 +781,7 @@ An offline-first business application would exercise connected records, dense da
 
 - [ ] During 0.74–0.77, create and edit customers, products and invoices. Exercise line-item validation, searchable tables, large datasets, desktop shortcuts, responsive mobile layouts, Persian and English, and accessible navigation.
 - [ ] During 0.78–0.79, model SQLite relationships and migrations. Interrupt writes, restore drafts, measure long lists and test import and export with realistic datasets. Try network synchronization with retries and conflicting edits while keeping local work available offline.
-- [ ] During 0.80–0.84, test printing and PDF export through optional integrations. Package and upgrade the app from a clean checkout. Feed reusable findings into the framework or independent packages.
+- [ ] During 0.80–0.85, test printing and PDF export through optional integrations. Package and upgrade the app from a clean checkout. Feed reusable findings into the framework or independent packages.
 
 ### Ongoing quality and compatibility
 

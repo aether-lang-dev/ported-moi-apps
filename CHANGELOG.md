@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.83.0 · Application syntax
+
+- **Breaking change for `.moi` applications.** Preview the [migration](https://github.com/moi-meta/moi/blob/v0.83.0/docs/language.md#upgrading-from-082) with `moi migrate MyApp --from-082`. Use `--output MyApp83` to write a separate copy. Review flagged record patterns and Scheme recipient clauses by hand. Ordinary Chez libraries keep their existing syntax.
+- Declare records with `(defstruct Task {.id .title .done? #f})`. Use dotted fields in named constructors and updates. Read `task.title` directly. Named values retain their evaluation order.
+- Use flat bindings such as `(let* [x 2 y (+ x 1)] y)`. Parallel `let`, named loops, recursive bindings and multiple-value bindings keep their scope rules.
+- Read conditions as `(cond (when ready? => :open) (else => :wait))`. Every branch in `match` and `defevent` has parentheses. Use `(on :increment [] => (+ count 1))` for a message with an empty payload and `((or :paused :stopped) => :play)` for literal alternatives in a match.
+- Updated the starter, templates, all examples, REPL and preview. VS Code and Zed 0.47.0 share the updated SDK’s diagnostics, hover examples, completion, navigation and formatter. Package archives and pins are unchanged.
+
 ## 0.82.0 · Preferences and data protection
 
 - Add [moi-settings](https://github.com/moi-meta/moi-settings/tree/v0.1.0) for declared preferences, per-field reactive reads, validated migration and backup recovery. Sona reads both older preference layouts. Back up `settings.scm` before downgrading after a save.
