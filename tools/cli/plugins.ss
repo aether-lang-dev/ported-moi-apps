@@ -105,7 +105,7 @@
       (validate-keys t (append '("sources" "systemLibraries" "archives" "needs")
                                (if (equal? os "macos") '("frameworks") '("links" "exports"))) k)
       (distinct! (array t "frameworks"))
-      (for-each (lambda (f) (ensure (member f '("AVFoundation" "CoreMedia" "ImageIO"))
+      (for-each (lambda (f) (ensure (member f '("AVFoundation" "CoreMedia" "ImageIO" "Security"))
                                     "Unsupported framework ~a for ~a" f k))
                 (array t "frameworks"))
       (contracts t "needs")

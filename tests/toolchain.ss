@@ -318,6 +318,9 @@
       (native-spec! (obj '("abi" . 2) (cons "sdk" (obj '("min" . "0.46.0") '("before" . "1.0.0")))
         (cons "targets" (obj (cons target (obj (cons "frameworks" (vector framework)))))))))
     (spec "macos-arm64" "AVFoundation")
+    (spec "macos-x64" "Security")
+    (spec "macos-arm64" "Security")
+    (reject! (lambda () (spec "windows-x64" "Security")))
     (reject! (lambda () (spec "macos-x64" "../Other")))
     (reject! (lambda () (spec "linux-x64" "AVFoundation")))))
 (test "Android repository and manifest trust boundaries"
