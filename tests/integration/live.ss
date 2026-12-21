@@ -430,7 +430,9 @@
       (save main-file source)
       (paint (cat label " 0 ") "")
       (- (real-time) start))) '(1 2 3 4 5)))
-  (printf "Save to paint (ms) ~a, median ~a\n" samples (caddr (list-sort < samples))))
+  (ensure (and (= 5 (length samples)) (for-all positive? samples)) "Incomplete save-to-paint sample")
+  (printf "Save to paint (ms) ~a, median ~a, worst ~a\n"
+          samples (caddr (list-sort < samples)) (apply max samples)))
 (define (watch-test)
   (define out (tmp "watch.log"))
   (define (log) (if (file? out) (text out) ""))

@@ -103,6 +103,21 @@
              (exists (lambda (k) (starts? msg k)) '("eval\n" "speed\n" "preview\n"))) msg]
         [else (fail "Unknown command")]))
 (define (watch initial)
+  ;; A notification only shortens the usual polling interval. The revision
+  ;; check still decides what changed, including on unsupported file systems.
+  (define change #f)
+  (define (release-change!)
+    (when change
+      ((foreign-procedure "FindCloseChangeNotification" (iptr) boolean) change)
+      (set! change #f)))
+  (define (wait-for-edit)
+    (if change
+        (case ((foreign-procedure "WaitForSingleObject" (iptr unsigned) unsigned) change 125)
+          [(0) (unless ((foreign-procedure "FindNextChangeNotification" (iptr) boolean) change)
+                 (release-change!))]
+          [(258) (void)]
+          [else (release-change!)])
+        (pause 125)))
   (define ready (path mailbox "ready"))
   (define id (fresh))
   ;; Code-action queries read only the mode and selected number. Never
@@ -204,11 +219,16 @@
     (lambda () (remove-file marker) (remove-file motion-marker)
       (publish-message (path mailbox "project") (parent source)) (publish-message ready id))
     (lambda ()
+      (when windows?
+        (load-shared-object "kernel32.dll")
+        (let ([h ((foreign-procedure "FindFirstChangeNotificationW" (wstring boolean unsigned) iptr)
+                   (parent source) #t #x1b)])
+          (unless (= h -1) (set! change h))))
       (printf "Ready. Watching ~a on ~a. Use moi restart --target ~a or moi stop --target ~a.\n" (parent source) target target target)
       (flush-output-port)
       (call/cc (lambda (stop)
         (let loop ()
-          (pause 125)
+          (wait-for-edit)
           (when (exited?) (stop #t))
           (when (and (not desktop?) (> (- (real-time) last-check) 3000))
             (set! last-check (real-time))
@@ -217,7 +237,7 @@
           (let ([next (revision)])
             (cond [(equal? previous next) (loop)]
                   [else
-                   (pause 40)
+                   (pause 16)
                    (if (equal? next (revision))
                        (begin
                          (guard (e [else (display "Reload failed. ")
@@ -234,7 +254,7 @@
                          (set! previous next)
                          (loop))
                        (loop))]))))))
-    (lambda () (remove-file ready) (remove-file marker) (remove-file motion-marker))))
+    (lambda () (release-change!) (remove-file ready) (remove-file marker) (remove-file motion-marker))))
 (define (launch-live)
   (define initial (revision))
   (scratch work compile-project)
