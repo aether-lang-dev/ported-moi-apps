@@ -1,20 +1,19 @@
 # moi roadmap
 
-[SDK 0.84.0](https://github.com/moi-meta/moi/releases/tag/v0.84.0) adds [CSV, dates and printable reports](docs/reports.md) as independent packages. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.85.0](https://github.com/moi-meta/moi/releases/tag/v0.85.0) freezes the planned 1.0 feature set. See the [API inventory](docs/api-stability.md), [package upgrade guide](docs/sdk-upgrades.md) and [release notes](CHANGELOG.md). Unchecked items are planned work.
 
 ## Next milestones
 
 The goal for **1.0.0** is a framework that a new developer can learn, use to ship an application and upgrade with confidence. Windows and Android are the planned stable targets. [Linux](docs/linux.md) and [macOS](docs/macos.md) can graduate from preview independently after validation on native hardware.
 
-The language, reactive model, renderer, animation system and live tools already work together. The biggest risks are the 1.0 package migration, the gap between small declarative examples and large applications, and the behavior of controls under real input, accessibility and lifecycle conditions.
+The remaining work focuses on clean installations and upgrades, physical devices, keyboard and accessibility behavior, and application recovery under real use.
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.85.0](#0850--api-stabilization-and-ecosystem-migration) | API stabilization and ecosystem migration | Freeze the feature set and rehearse the full ecosystem upgrade. |
 | [Release candidates](#phase-3--release-candidates) | Production validation | Exercise clean installs, upgrades and real devices with the frozen API. |
 | [1.0.0](#100--stable-release) | Stable release | Meet the published acceptance criteria and begin the 1.x compatibility commitment. |
 
-Use the [application validation plan](#application-validation) throughout these milestones. After 0.85.0, move directly to release candidates, allowing extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
+Use the [application validation plan](#application-validation) throughout these milestones. Release candidates follow 0.85.0 directly. Allow extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
 
 ## Original prototype
 
@@ -725,19 +724,19 @@ The [release suite](tests/integration/reports.ss) streams a measurement from CSV
 
 ### 0.85.0 · API stabilization and ecosystem migration
 
-The [public API policy](README.md#versioning) makes an incompatible change a major release after 1.0. Resolve redundant interfaces and ambiguous behavior while changes are still practical.
+The [public API policy](README.md#versioning) now has a [reviewed baseline](api/0.85.0.scm). The planned 1.0 feature set is frozen. Candidate validation can still uncover necessary corrections.
 
-- [ ] Classify the 47 non-private libraries present in 0.71.0 and subsequent additions as stable, experimental or compatibility-only. Explicitly decide the future of `moi/container`, `moi/container/tree` and `moi/ui/tree` alongside `moi/view` and `moi/view/tree`. Keep private libraries internal.
-- [ ] Document deprecation windows, replacements and migration steps. Review [native plugin ABI](platforms/shared/include/moi_plugin.h) version 2, provider revisions, callback lifetimes and advertised target ranges. Retire only approved redundancies after proving a migration path.
-- [ ] Generate a versioned API manifest covering exports, arities, macros and grammar, records and constructors, events and effects, CLI commands and flags, `moi.json` settings, package schemas, native contracts and platform guarantees. Compare it in CI and pair signature checks with behavioral regressions.
-- [ ] Rehearse migration of [every active package](docs/sdk-upgrades.md), including previews and transitive dependencies, against candidate and stable SDK versions. Verify all advertised targets, scope and flavor rules, legacy pins, rollback and offline builds. Prepare new immutable releases and registry entries for the candidate.
-- [ ] Migrate the SDK examples, starter, Electronics Toolbox, documentation and both editors. Publish an upgrade guide from supported 0.x releases. Freeze the 1.0 feature set once the migration and API review pass.
+- [x] Classify all 47 SDK libraries. Keep 40 stable interfaces, three experimental libraries and four compatibility imports. Retain the three old UI aliases with replacements in `moi/view` and `moi/view/tree`. Prefer explicit playback and metadata packages.
+- [x] Document [deprecation windows and migration](docs/api-stability.md). Retain plugin ABI 2 and revision 1 of the playback, host and metadata services. Review callback ownership, worker shutdown, target availability and fallback behavior.
+- [x] Generate the SDK contract with `moi tools api-manifest`. Check export sets against Chez. Compare procedures, macro signatures, records, grammar, events, effects, CLI settings, package schemas, native headers and platform capabilities in CI alongside behavioral tests.
+- [x] Publish [23 package releases](docs/sdk-upgrades.md) in registry schema 2. Preserve 57 prior releases and the frozen v1 index. Check 112 package and target combinations, preview selection, provider dependencies, Android flavors, offline upgrades and rollback with simulated candidate and stable identities.
+- [x] Migrate example pins, the starter guide, Electronics Toolbox and both editors. Check all 18 examples on Windows and Android. Exercise release fixtures on Windows, Linux, both Macs and the Android emulator. Android ARM64 was build-only. Repeat on actual candidates and native devices below.
 
 ## Phase 3 · Release candidates
 
 ### 1.0.0-rc.1 · Feature freeze
 
-- [ ] Publish an opt-in SDK candidate, compatible package releases and a matching registry. Keep stable installations on the stable channel. Freeze public syntax, API and ABI contracts and accept only fixes and necessary compatibility corrections.
+- [ ] Publish an opt-in SDK candidate. Verify the migrated packages and registry against that build. Keep stable installations on the stable channel. Enforce the frozen syntax, API and ABI contracts and accept only fixes and necessary compatibility corrections.
 - [ ] Exercise clean SDK installation on Windows, Linux and both Mac architectures. Set up Android development from a clean host and install the resulting app on a device. Check both editors and follow the onboarding and upgrade guides from start to finish.
 - [ ] Run the migration matrix against real published archives. Build representative applications from clean checkouts, verify release isolation and cold-start them without development tools. Use disposable fixtures by default and run example builds only on explicit request.
 
