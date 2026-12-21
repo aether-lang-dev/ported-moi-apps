@@ -1008,7 +1008,10 @@
     (map (lambda (spec)
            (let* ([name (car spec)] [goal (cadr spec)]
                   [prior (cond [(and same (assq name (node-channels same))) => cdr]
-                               [(and (eq? name 'dimming) (eq? 'backdrop (element-kind el))) (m:at 0)]
+                               [(and (eq? name 'dimming)
+                                     (or (eq? 'backdrop (element-kind el))
+                                         (eq? 'dialog (option el 'finish #f))))
+                                (m:at 0)]
                                [else #f])])
              (cons name (if (and prior (not reduced?))
                             (m:retarget prior goal (resolve-curve theme (caddr spec)))
@@ -1198,10 +1201,16 @@
     (define old (and same (option (node-el same) 'modal #f)
                      (pair? (cdr (node-children same))) (node-children same)))
     (define origin (if old (option (node-el (car old)) 'focus-origin #f) focus))
+    (define dialog? (eq? style 'dialog))
+    (define timing (if dialog? 'quick 'move))
     (define leaving?
       (and (not open?) old (not reduced?)
-           (or (positive? (m:value (cdr (assq 'dimming (node-channels (cadr old))))))
-               (and (option (node-el (caddr old)) 'modal-exit #f) (in-flight? (caddr old))))))
+           ;; A disabled or zero-duration theme has no final frame to
+           ;; retire an inert layer. Restore the page immediately.
+           (let ([fade (cdr (assq 'dimming (node-channels (cadr old))))])
+             (or (m:moving? (m:retarget fade 0 (t:motion theme timing)))
+                 (and (not dialog?) (option (node-el (caddr old)) 'modal-exit #f)
+                      (in-flight? (caddr old)))))))
     (if (not (or open? leaving?))
         (begin (when (and old origin) (restore! origin)) el)
         (let* ([source (if open? (caddr children) (option (node-el (caddr old)) 'modal-source #f))]
@@ -1215,11 +1224,20 @@
                [layout (l:stack box 'center 'center (constraint source theme (l:width box)))]
                [size (l:bounds-of layout 'panel)]
                [dx (case style [(left) (- (l:width size))] [(right) (l:width size)] [else 0])]
-               [dy (case style [(sheet) (l:height size)] [(dialog) 24] [else 0])]
+               [dy (if (eq? style 'sheet) (l:height size) 0)]
+               [level (if open? 1 0)]
                [page (inert #t (with (car children) 'focus-origin origin))]
-               [scrim (animate 'dimming (if open? 1 0) 'move
+               [scrim (animate 'dimming level timing
                         (if open? (cadr children) (inert #t (backdrop 'scrim #t))))]
-               [panel (slide open? [0 0 'move] [dx dy 'move] (with source 'modal-source source))])
+               [frame (with source 'modal-source source)]
+               ;; Keep local coordinates, but never tween the placement of a
+               ;; centered or anchored popup. Its entire subtree fades in place.
+               [panel (if dialog?
+                          (animate 'dimming level timing
+                            (with (with (transition #f (inert (not open?) frame))
+                                        'slide (if open? 'open 'closed))
+                                  'finish 'dialog))
+                          (slide open? [0 0 'move] [dx dy 'move] frame))])
           (define (layer part)
             (if open? part (with (with part 'departing #t) 'modal-exit #t)))
           (make-element (element-key el) 'stack (element-options el)

@@ -21,6 +21,8 @@ struct MoiEffects {
     SDL_Texture *frost;
     SDL_Texture *overlay;
     bool overlay_valid;
+    SDL_Texture *dialog;
+    bool dialog_used;
     float frost_x, frost_y;
     bool reused;
     float captured_sx, captured_sy;
@@ -60,7 +62,14 @@ void moi_program_clear(MoiProgram *program) {
     SDL_zerop(program);
 }
 
+static void discard_dialog(void) {
+    if (fx->dialog) SDL_DestroyTexture(fx->dialog);
+    fx->dialog = NULL;
+    fx->dialog_used = false;
+}
+
 void moi_effects_clear(void) {
+    discard_dialog();
     discard_backdrop();
     for (int i = 0; i < SDL_arraysize(fx->extra_panels); ++i) {
         if (fx->extra_panels[i]) SDL_DestroyGPURenderState(fx->extra_panels[i]);
@@ -249,8 +258,44 @@ int moi_backdrop_reuse(void) {
 
 void moi_effects_end_frame(bool presented) {
     if (presented) fx->panel_count = 0;
+    if (!fx->dialog_used && fx->dialog) discard_dialog();
+    fx->dialog_used = false;
     if (!fx->ready && fx->backdrop && !fx->capturing) discard_backdrop();
     fx->ready = false;
+}
+
+// Composite the whole popup once so overlapping labels, fills and borders
+// don't darken one another during a fade. Keep a single 1:1 scratch target
+// only across consecutive transition frames. Fall back to canvas alpha for
+// nested layers, unsupported blend modes or a target larger than 32 MiB.
+int moi_dialog_begin(double opacity) {
+    SDL_Renderer *r = fx->renderer;
+    SDL_RendererLogicalPresentation mode;
+    int w, h;
+    float sx, sy;
+    if (SDL_GetRenderTarget(r) || !SDL_GetRenderLogicalPresentation(r, NULL, NULL, &mode) ||
+        mode != SDL_LOGICAL_PRESENTATION_DISABLED ||
+        !SDL_GetRenderOutputSize(r, &w, &h) || w <= 0 || h <= 0 || w > (8 * 1024 * 1024) / h ||
+        !SDL_GetRenderScale(r, &sx, &sy)) return 1;
+
+    if (fx->dialog && (fx->dialog->w != w || fx->dialog->h != h)) discard_dialog();
+    if (!fx->dialog) {
+        fx->dialog = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h);
+        if (!fx->dialog) return 1;
+    }
+    fx->dialog_used = true;
+    // Both color and coverage are premultiplied by the transition opacity.
+    Uint8 a = (Uint8)(opacity * 255.0 + 0.5);
+    if (!SDL_SetTextureBlendMode(fx->dialog, SDL_BLENDMODE_BLEND_PREMULTIPLIED) ||
+        !SDL_SetTextureColorMod(fx->dialog, a, a, a) || !SDL_SetTextureAlphaMod(fx->dialog, a) ||
+        !SDL_SetRenderTarget(r, fx->dialog)) return 1;
+    if (SDL_SetRenderScale(r, sx, sy) && SDL_SetRenderDrawColor(r, 0, 0, 0, 0) &&
+        SDL_RenderClear(r)) return 2;
+    return SDL_SetRenderTarget(r, NULL) ? 1 : 0;
+}
+
+int moi_dialog_end(void) {
+    return SDL_SetRenderTarget(fx->renderer, NULL) && SDL_RenderTexture(fx->renderer, fx->dialog, NULL, NULL);
 }
 
 // An overlay contains the source-over result on transparent black. Its

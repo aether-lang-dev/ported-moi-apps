@@ -166,7 +166,7 @@
     "A multiline field element."
     "(@ \"Notes\" (value notes) (on-change (fn [s] (list 'edit s))))")
    (dialog (("base" "(content element-or-false)" "(on-dismiss message)" "properties ..."))
-    "Show a centered dialog above the base. Pass #f as content when closed. Back and outside taps request dismissal. Keep the host mounted to restore focus."
+    "Show a centered dialog above the base. The panel and backdrop fade in place with the quick motion token. Pass #f as content when closed. Back and outside taps request dismissal. Keep the host mounted to restore focus."
     "A modal host element."
     "(@ page (content (and open? panel)) (on-dismiss '(close)))")
    (bottom-sheet (("base" "(content element-or-false)" "(on-dismiss message)" "properties ..."))

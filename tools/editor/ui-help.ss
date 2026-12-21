@@ -374,7 +374,7 @@
     "A loading or content element." "(@ :results (and busy? \"Loading\") (fn [] (results items)))")))
 
 (document! "navigation/ui"
- '((dialog "Overlay a centered panel on a mounted page. Pass `#f` for content when closed. Tapping outside sends the dismissal message by default. Pass `#f` as the fifth argument to disable outside dismissal while keeping Back and Escape."
+ '((dialog "Overlay a centered panel on a mounted page. The panel fades in place with the quick motion token and respects reduced motion. Pass `#f` for content when closed. Tapping outside sends the dismissal message by default. Pass `#f` as the fifth argument to disable outside dismissal while keeping Back and Escape."
     "A modal root element." "(@ :confirm page (and open? prompt) '(dismiss))")
    (bottom-sheet "Anchor content to the bottom above a dimmed page. Pass `#f` to close. Back or a tap outside sends the dismissal message. A final #f disables outside dismissal."
     "A modal root element that keeps the page mounted." "(@ :editor page (and editing? form) '(close))")

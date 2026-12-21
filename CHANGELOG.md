@@ -5,6 +5,7 @@
 - Build native apps for Windows x64, Android ARM64 and x86-64, and Linux x64 on X11 or Wayland. macOS remains in preview on Apple silicon and Intel.
 - The 1.x compatibility commitment covers the application language, 40 stable libraries, CLI, project settings and plugin ABI 2. Three libraries remain experimental and four compatibility imports stay available. The reviewed public contract is unchanged from 0.85.0.
 - Projects on RC1 or RC2 can pin 1.0.0 and keep their dependency graphs and Android locks. Older projects should review the 23 package versions in the upgrade guide before switching SDKs. Stable installation updates the default for unpinned projects.
+- Dialogs, popovers and menus now fade in place as a unit. Reversing a dismissal keeps the controls in position. Disabling motion restores the page immediately.
 - VS Code and Zed 0.48.3 include stable installation and rollback instructions. Restart the language server after switching a project pin.
 - See [upgrade instructions](https://github.com/moi-meta/moi/blob/v1.0.0/docs/sdk-upgrades.md), [platform coverage and limits](https://github.com/moi-meta/moi/blob/v1.0.0/docs/testing.md#stable-release-coverage) and the [1.x policy](https://github.com/moi-meta/moi/blob/v1.0.0/docs/api-stability.md).
 

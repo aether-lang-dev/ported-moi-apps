@@ -376,6 +376,20 @@
       (c:clip (l:inset box 8)
         (lambda () (c:label (+ x 12) (+ y 8) size (t:color theme 'surface) hint font)))))
 
+  (define begin-dialog (foreign-procedure "moi_dialog_begin" (double) int))
+  (define end-dialog (foreign-procedure "moi_dialog_end" () int))
+  (define (fade-dialog level render)
+    (unless (zero? level)
+      (let ([mode #f])
+        (dynamic-wind
+          (lambda ()
+            (set! mode (begin-dialog (inexact level)))
+            (when (zero? mode) (error 'dialog "could not restore render target")))
+          (lambda () (if (= mode 2) (render) (c:opacity level render)))
+          (lambda ()
+            (when (and (= mode 2) (zero? (end-dialog)))
+              (error 'dialog "could not composite popup")))))))
+
   (define (draw tree screen)
     (define items (nodes tree))
     (define background (t:color (node-theme (car items)) 'background))
@@ -401,24 +415,41 @@
             (define (render) (with-paint-node n ((or painter default-paint) tree n)))
             (if (or (node-enabled? n) (eq? (node-role n) 'surface))
                 (render) (c:opacity .5 render)))))))
-    ;; Capture only the scene behind the first glass panel. Every glass
-    ;; surface samples that same scene so overlays cannot feed back.
+    (define (fading? n)
+      (and (eq? (node-role n) 'stack) (eq? (node-finish n) 'dialog)
+           (< (backdrop-level n) 1)))
+    ;; Nodes are in preorder. Only a transitioning popup needs a group.
+    ;; Keep later siblings outside it, including their scroll indicators.
+    (define (after-panel xs)
+      (let last ([n (car xs)])
+        (if (null? (node-children n)) (cdr (memq n xs))
+            (last (car (last-pair (node-children n)))))))
+    (define (render xs stop)
+      (unless (eq? xs stop)
+        (let ([n (car xs)])
+          (paint n)
+          (if (fading? n)
+              (let ([after (after-panel xs)])
+                (fade-dialog (backdrop-level n)
+                  (lambda () (render (cdr xs) after) (indicators n)))
+                (render after stop))
+              (render (cdr xs) stop)))))
+    ;; Never split a popup between backdrop capture and foreground paint.
     (define front
       (and (transparency?) (string=? (c:backend) "gpu")
-           (memp (lambda (n)
-                   (and (eq? (node-role n) 'surface) (not (node-painter n))
-                        (< (glass-alpha n) 1) (not (hidden-source? tree n))
-                        (let ([b (node-visible-bounds n)])
-                          (and (positive? (l:width b)) (positive? (l:height b))))))
-                 items)))
+           (let find ([xs items] [panel #f])
+             (and (pair? xs)
+                  (let ([n (car xs)])
+                    (if (and (eq? (node-role n) 'surface) (not (node-painter n))
+                             (< (glass-alpha n) 1) (not (hidden-source? tree n))
+                             (let ([b (node-visible-bounds n)])
+                               (and (positive? (l:width b)) (positive? (l:height b)))))
+                        (or panel xs)
+                        (find (cdr xs) (or panel (and (fading? n) xs)))))))))
     (if front
-        (begin
-          (c:backdrop background
-            (lambda ()
-              (let loop ([xs items])
-                (unless (eq? xs front) (paint (car xs)) (loop (cdr xs))))))
-          (for-each paint front))
-        (begin (clear background) (for-each paint items)))
+        (begin (c:backdrop background (lambda () (render items front)))
+               (render front '()))
+        (begin (clear background) (render items '())))
     (indicators #f)
     (cond [(active-tooltip tree) => draw-tooltip]))
 
