@@ -748,7 +748,7 @@ The [1.x versioning rules](README.md#versioning) apply. The 1.0 release uses the
 - [x] **Platforms.** Support Windows x64, Android ARM64 and x86-64, and Linux x64 with Ubuntu 24.04 as the reference desktop. Keep macOS on Intel and Apple silicon in preview. Document hardware limitations by target.
 - [x] **Usability.** Check Windows keyboard navigation, accessibility actions, physical TalkBack speech and mixed-script editing. Align the upgrade guide, examples and both editors. Track the remaining manual cases below.
 - [x] **Reliability and performance.** Check signed updates, 432 persisted records, 24 Android resumes, 180 Windows window lifetimes and release scaling against the [regression budgets](docs/performance.md).
-- [ ] **Distribution.** Verify clean installations, signed tag, archives, notices, checksums and published downloads using the [release checklist](docs/testing.md#release-packages).
+- [x] **Distribution.** Verified [moi 1.0.0](https://github.com/moi-meta/moi/releases/tag/v1.0.0), its signed tag and checksum list, the archives and notices, and all eight published downloads. See the [release evidence](docs/testing.md#stable-release-coverage).
 
 ## Application validation
 
