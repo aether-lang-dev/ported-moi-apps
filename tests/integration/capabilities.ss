@@ -30,8 +30,8 @@
   os modules rows
   (if optional?
     "(expect (list? (gamepad/devices)))
-(let ([root (files/open-root \"moi-contract-test\")]
-      [file (format \"probe-~x-~x.db\" (get-process-id) (random 999999))])
+(let [root (files/open-root \"moi-contract-test\")
+      file (format \"probe-~x-~x.db\" (get-process-id) (random 999999))]
   (database/with-database root file '()
     (fn [db] (expect (database/query db \"SELECT ?\" 42) => (list (vector 42)))))
   (files/remove-file! root file))" "")
