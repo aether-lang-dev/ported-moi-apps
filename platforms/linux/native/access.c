@@ -79,7 +79,7 @@ static gint actions(AtkAction *obj) {
     Node *n = (Node *)obj;
     if (n->index < 0 || !n->id) return 0;
     switch (n->base.role) {
-    case ATK_ROLE_LABEL: case ATK_ROLE_PROGRESS_BAR: case ATK_ROLE_SCROLL_PANE: return 0;
+    case ATK_ROLE_LABEL: case ATK_ROLE_PROGRESS_BAR: case ATK_ROLE_SCROLL_PANE: case ATK_ROLE_PANEL: return 0;
     case ATK_ROLE_SLIDER: return 2;
     default: return 1;
     }
@@ -142,7 +142,8 @@ static void remove_at(int i) {
 void moi_access_publish(SDL_Window *win, const MoiItem *items, int size) {
     static const AtkRole roles[] = {
         ATK_ROLE_LABEL, ATK_ROLE_PUSH_BUTTON, ATK_ROLE_CHECK_BOX, ATK_ROLE_ENTRY, ATK_ROLE_SCROLL_PANE,
-        ATK_ROLE_TOGGLE_BUTTON, ATK_ROLE_RADIO_BUTTON, ATK_ROLE_SLIDER, ATK_ROLE_PROGRESS_BAR, ATK_ROLE_COMBO_BOX
+        ATK_ROLE_TOGGLE_BUTTON, ATK_ROLE_RADIO_BUTTON, ATK_ROLE_SLIDER, ATK_ROLE_PROGRESS_BAR, ATK_ROLE_COMBO_BOX,
+        ATK_ROLE_PANEL
     };
     if (!tried) start(win);
     if (!active) return;
@@ -171,7 +172,9 @@ void moi_access_publish(SDL_Window *win, const MoiItem *items, int size) {
         n->current = item->current;
         if (g_strcmp0(obj->name, item->name)) atk_object_set_name(obj, item->name);
         const char *value = item->flags & MOI_SECRET ? "" : item->value;
-        if (g_strcmp0(obj->description, value)) atk_object_set_description(obj, value);
+        const char *description = item->error && *item->error ? item->error :
+                                  item->description && *item->description ? item->description : value;
+        if (g_strcmp0(obj->description, description)) atk_object_set_description(obj, description);
         if (added) g_signal_emit_by_name(frame, "children-changed::add", i, obj, NULL);
         if (changes & MOI_ENABLED) atk_object_notify_state_change(obj, ATK_STATE_ENABLED, !!(n->flags & MOI_ENABLED));
         if (changes & MOI_CHECKED) atk_object_notify_state_change(obj, ATK_STATE_CHECKED, !!(n->flags & MOI_CHECKED));

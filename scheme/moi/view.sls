@@ -3,6 +3,7 @@
           scroll-view lazy-column estimated-height content-padding scroll-indicators scroll-to scroll-by scroll-position scroll-limit
           scroll-to! scroll-by! node-visible-bounds
           with for define-component memo
+          semantic-group accessible-description decorative live-region node-group node-description node-live?
           switch radio slider slider-preview progress-bar choice node-range slider-track accessible-name node-accessible-name
           row column stack inset size label button text-button node-text-button? checkbox field canvas spacer
           field-content field-text-bounds focus-within?
@@ -77,16 +78,20 @@
   (define (number-label value)
     (if (integer? value) (number->string (exact value)) (number->string (inexact value))))
   (define item! (foreign-procedure "moi_ui_item"
-                  (int int int string string double double double double double double double) void))
+                  (int int int string string double double double double double double double
+                       int string string int int double) void))
   (define publish! (foreign-procedure "moi_ui_publish" () void))
   (define (snapshot tree focus)
-    (map (lambda (n)
-           (let* ([b (node-visible-bounds n)] [value (node-value n)]
+    (map (lambda (entry)
+           (let* ([n (car entry)] [b (node-visible-bounds n)] [value (node-value n)]
                   [range (node-range n)]
+                  [sel (and (eq? n focus) (eq? (node-role n) 'field)
+                            (not (eq? (node-input-mode n) 'password)) (selection tree))]
                   [role (case (node-role n)
                           [(label) 0] [(button) 1] [(checkbox) 2] [(field) 3]
                           [(switch) 5] [(radio) 6] [(slider) 7] [(progress) 8]
-                          [(choice) 9] [else 4])])
+                          [(choice) 9] [else (if (node-group n) 10 4)])]
+                  [scroll? (= role 4)])
              (list (node-id n) role
                    (+ (if (node-enabled? n) 1 0) (if (eq? n focus) 2 0)
                       (if (node-selected? n) 4 0) (if (eq? value #t) 8 0)
@@ -95,16 +100,22 @@
                       (if (and (= role 7) (> value (car range))) 16 0)
                       (if (and (= role 7) (< value (cadr range))) 32 0)
                       (if (eq? (node-input-mode n) 'password) 64 0)
-                      (if (node-multiline? n) 128 0) (if (node-error n) 256 0))
-                   (cond [(= role 4) "Scroll"]
-                         [(node-error n) (string-append (node-accessible-name n) ". " (node-error n))]
-                         [else (node-accessible-name n)])
+                      (if (node-multiline? n) 128 0) (if (node-error n) 256 0)
+                      (if (node-live? n) 512 0) (if (and scroll? (horizontal? n)) 1024 0))
+                   (let ([name (node-accessible-name n)])
+                     (if (and scroll? (string=? name "")) "Scroll" name))
                    (cond [(string? value) value] [range (number-label value)] [else ""])
                    (inexact (l:x b)) (inexact (l:y b))
                    (inexact (l:width b)) (inexact (l:height b))
-                   (if range (inexact (car range)) 0.0) (if range (inexact (cadr range)) 0.0)
-                   (if range (inexact value) 0.0))))
-         (semantics tree)))
+                   (if range (inexact (car range)) 0.0)
+                   (cond [range (inexact (cadr range))] [scroll? (inexact (scroll-limit n))] [else 0.0])
+                   (cond [range (inexact value)] [scroll? (inexact (scroll-position n))] [else 0.0])
+                   (cdr entry) (or (node-description n) "") (or (node-error n) "")
+                   (if sel (car sel) -1) (if sel (cdr sel) -1)
+                   (cond [range (inexact (caddr range))]
+                         [scroll? (inexact ((if (horizontal? n) l:width l:height) (node-bounds n)))]
+                         [else 0.0]))))
+         (semantic-items tree)))
   (define (read-event tracking?)
     (let ([tag (string->symbol (kind))])
       (case tag
@@ -115,7 +126,9 @@
          ;; Dispatch may trail the finger by several presented frames.
          (when (and tracking? (eq? tag 'move)) (latest-drag!))
          (list tag (px) (py) (input-seconds))]
-        [(set-progress) (list tag (target-id) (progress-value))]
+        [(set-progress scroll-percent) (list tag (target-id) (progress-value))]
+        [(set-text) (list tag (target-id) (input-text))]
+        [(set-selection) (list tag (target-id) (edit-start) (+ (edit-start) (edit-length)) (input-text))]
         [(focus activate page-backward page-forward) (list tag (target-id))]
         [(hover) (list tag (px) (py))]
         [(wheel) (list tag (wheel-y) (wheel-x) (px) (py))]
@@ -419,6 +432,7 @@
     (define published-nodes #f)
     (define published-revision -1)
     (define published-focus #f)
+    (define published-selection #f)
     (define last-frame #f)
     (define paint-frame (make-frame-painter))
     (define menu-owner #f)
@@ -476,11 +490,12 @@
         (session:sync-capture! handle-back! close-menu!)
         (trace:measure 'semantics
           ;; Reconciliation replaces the node list. In between, only
-          ;; scrolling, animated bounds, focus and scale affect semantics.
-          (let ([scale (c:display-scale)] [focus (focused tree)])
+          ;; scrolling, animated bounds, focus, selection and scale affect semantics.
+          (let* ([scale (c:display-scale)] [focus (focused tree)]
+                 [sel (and focus (eq? (node-role focus) 'field) (selection tree))])
             (unless (and (eq? published-nodes (nodes tree))
                          (= published-revision (tree-revision tree))
-                         (eq? published-focus focus) (= scale (car previous)))
+                         (eq? published-focus focus) (equal? sel published-selection) (= scale (car previous)))
               (let ([next (cons scale (snapshot tree focus))])
                 (when platform (embedded:sync! platform tree scale))
                 (unless (equal? previous next)
@@ -489,7 +504,8 @@
                   (set! previous next)))
               (set! published-nodes (nodes tree))
               (set! published-revision (tree-revision tree))
-              (set! published-focus focus)))
+              (set! published-focus focus)
+              (set! published-selection sel)))
           (sync-keyboard tree))
         (let ([continuous?
                 (trace:measure 'draw

@@ -5,14 +5,10 @@
 #include <commctrl.h>
 #include <string>
 #include <vector>
-#include "accessibility/access.h"
+#include "automation.h"
 
 namespace {
-struct Control {
-    int id, role, flags;
-    SDL_Rect bounds;
-    std::wstring name, value;
-};
+using automation::Control;
 
 std::wstring wide(const char *text) {
     int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0);
@@ -95,7 +91,7 @@ public:
         static const long roles[] = {ROLE_SYSTEM_STATICTEXT, ROLE_SYSTEM_PUSHBUTTON,
                                      ROLE_SYSTEM_CHECKBUTTON, ROLE_SYSTEM_TEXT, ROLE_SYSTEM_PANE,
                                      ROLE_SYSTEM_CHECKBUTTON, ROLE_SYSTEM_RADIOBUTTON, ROLE_SYSTEM_SLIDER,
-                                     ROLE_SYSTEM_PROGRESSBAR, ROLE_SYSTEM_COMBOBOX};
+                                     ROLE_SYSTEM_PROGRESSBAR, ROLE_SYSTEM_COMBOBOX, ROLE_SYSTEM_GROUPING};
         Control *c = child(id);
         if (!c && !self(id)) return E_INVALIDARG;
         number(out, c ? roles[c->role] : ROLE_SYSTEM_CLIENT);
@@ -107,7 +103,7 @@ public:
         long state = 0;
         if (c) {
             if (!(c->flags & MOI_ENABLED)) state |= STATE_SYSTEM_UNAVAILABLE;
-            else if (c->role != MOI_LABEL && c->role != MOI_PROGRESS) state |= STATE_SYSTEM_FOCUSABLE;
+            else if (c->role != MOI_LABEL && c->role != MOI_PROGRESS && c->role != MOI_GROUP) state |= STATE_SYSTEM_FOCUSABLE;
             if (c->flags & MOI_FOCUSED) state |= STATE_SYSTEM_FOCUSED;
             if (c->flags & MOI_CHECKED) state |= STATE_SYSTEM_CHECKED;
             if (c->role == MOI_CHOICE)
@@ -127,7 +123,7 @@ public:
     HRESULT STDMETHODCALLTYPE get_accSelection(VARIANT *out) override { VariantInit(out); return S_FALSE; }
     HRESULT STDMETHODCALLTYPE get_accDefaultAction(VARIANT id,BSTR *out) override {
         Control *c = child(id);
-        return result(out, !c || c->role == MOI_LABEL || c->role == MOI_PROGRESS ? nullptr :
+        return result(out, !c || c->role == MOI_LABEL || c->role == MOI_PROGRESS || c->role == MOI_GROUP ? nullptr :
                       c->role == MOI_SCROLL ? (c->flags & MOI_FORWARD ? L"Scroll forward" : L"Scroll back") :
                       c->role == MOI_FIELD ? L"Focus" : c->role == MOI_SLIDER ? L"Adjust" :
                       c->role == MOI_CHECKBOX || c->role == MOI_SWITCH ? L"Toggle" : L"Press");
@@ -135,7 +131,7 @@ public:
     HRESULT action(VARIANT id, bool activate) {
         Control *c = child(id);
         if (!window || !c || !(c->flags & MOI_ENABLED) || c->role == MOI_LABEL ||
-            c->role == MOI_PROGRESS) return E_INVALIDARG;
+            c->role == MOI_PROGRESS || c->role == MOI_GROUP) return E_INVALIDARG;
         return moi_access_action(c->id, activate) ? S_OK : E_FAIL;
     }
     HRESULT STDMETHODCALLTYPE accDoDefaultAction(VARIANT id) override { return action(id, true); }
@@ -178,13 +174,20 @@ public:
         number(out, i);
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE get_accDescription(VARIANT,BSTR *out) override { return result(out,nullptr); }
+    HRESULT STDMETHODCALLTYPE get_accDescription(VARIANT id,BSTR *out) override {
+        Control *c = child(id);
+        if (!c) return result(out,nullptr);
+        auto &info = c->error.empty() ? c->description : c->error;
+        return result(out, info.empty() ? nullptr : info.c_str());
+    }
     HRESULT STDMETHODCALLTYPE get_accHelp(VARIANT,BSTR *out) override { return result(out,nullptr); }
     HRESULT STDMETHODCALLTYPE get_accKeyboardShortcut(VARIANT,BSTR *out) override { return result(out,nullptr); }
     HRESULT STDMETHODCALLTYPE get_accHelpTopic(BSTR *,VARIANT,long *) override { return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE put_accName(VARIANT,BSTR) override { return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE put_accValue(VARIANT id, BSTR text) override {
         Control *c = child(id);
+        if (window && c && c->role == MOI_FIELD && (c->flags & MOI_ENABLED) && !(c->flags & MOI_SECRET))
+            return text && automation::edit(c->id,text,SysStringLen(text)) ? S_OK : E_INVALIDARG;
         if (!c || c->role != MOI_SLIDER) return E_NOTIMPL;
         if (!window || !(c->flags & MOI_ENABLED) || !text || !*text) return E_INVALIDARG;
         wchar_t *end = nullptr;
@@ -213,6 +216,8 @@ LRESULT CALLBACK accessible(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR 
         return SDL_PushEvent(&event);
     }
 #endif
+    if (msg == WM_GETOBJECT && (LONG)lp == -25) // UiaRootObjectId
+        return automation::provider(hwnd, wp, lp);
     if (msg == WM_GETOBJECT && (LONG)lp == OBJID_CLIENT)
         return LresultFromObject(__uuidof(IAccessible), wp, reinterpret_cast<Client *>(data));
     return DefSubclassProc(hwnd, msg, wp, lp);
@@ -232,9 +237,12 @@ void moi_access_publish(SDL_Window *window, const MoiItem *items, int count) {
     std::vector<Control> next;
     for (int i = 0; i < count; ++i) {
         auto &c = items[i];
-        next.push_back({c.id, c.role, c.flags, c.bounds, wide(c.name), wide(c.value)});
+        next.push_back({c.id, c.role, c.flags, c.bounds, wide(c.name), wide(c.value),
+                        wide(c.description), wide(c.error), c.parent, c.start, c.end,
+                        c.minimum, c.maximum, c.current, c.step});
     }
     client->children.swap(next);
+    automation::publish(hwnd, client->children);
     bool reorder = next.size() != (size_t)count;
     for (int i = 0; !reorder && i < count; ++i) reorder = next[i].id != items[i].id;
     if (reorder) NotifyWinEvent(EVENT_OBJECT_REORDER, hwnd, OBJID_CLIENT, CHILDID_SELF);
@@ -252,6 +260,7 @@ void moi_access_publish(SDL_Window *window, const MoiItem *items, int count) {
 void moi_access_close(void) {
     if (!client) return;
     RemoveWindowSubclass(client->window, accessible, 1);
+    automation::close();
     client->window = nullptr;
     client->Release();
     client = nullptr;

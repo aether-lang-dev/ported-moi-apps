@@ -251,6 +251,7 @@ public final class MoiActivity extends SDLActivity {
     static native boolean progressAction(int id, float value);
     static native boolean scrollAction(int id, boolean forward);
     static native boolean controlAction(int id, boolean activate);
+    static native boolean editAction(int id, byte[] utf8, int start, int end);
 
     private static native boolean windowInsets(int[] edges);
     private int[] previousInsets;

@@ -102,6 +102,7 @@ static double moi_ui_interval(void) {
 static int moi_ui_target(void) { return target; }
 
 bool moi_access_action(int id, bool activate) {
+    if (id <= 0) return false;
     SDL_Event e;
     SDL_zero(e);
     e.type = action_event;
@@ -109,13 +110,80 @@ bool moi_access_action(int id, bool activate) {
     return action_event && SDL_PushEvent(&e);
 }
 
-bool moi_access_progress(int id, float value) {
+static bool queue_number(int id, float value, int offset) {
     if (!action_event || id <= 0 || SDL_isnan(value) || SDL_isinf(value)) return false;
     SDL_Event e;
     SDL_zero(e);
-    e.type = action_event + 3;
+    e.type = action_event + offset;
     e.user.code = id;
     SDL_memcpy(&e.user.data1, &value, sizeof(value));
+    return SDL_PushEvent(&e);
+}
+
+bool moi_access_progress(int id, float value) { return queue_number(id, value, 3); }
+bool moi_access_percent(int id, float value) { return queue_number(id, value, 4); }
+
+// Keep untrusted requests bounded. SDL only carries a ticket, so a dropped
+// event never owns a string and cannot dereference a retired snapshot.
+typedef struct { int id, start, end; char *value; Uint32 ticket; } AccessEdit;
+static AccessEdit edits[32];
+static SDL_SpinLock edits_lock;
+static Uint32 edit_serial;
+
+static void clear_edits(void) {
+    SDL_LockSpinlock(&edits_lock);
+    for (size_t i = 0; i < SDL_arraysize(edits); ++i) {
+        SDL_free(edits[i].value);
+        edits[i].value = NULL;
+    }
+    SDL_UnlockSpinlock(&edits_lock);
+}
+
+// Chez indexes Unicode scalar values. Both platform APIs index UTF-16.
+static int convert_offset(const char *s, int offset, bool to_utf16) {
+    int scalar = 0, units = 0;
+    if (offset < 0) return -1;
+    while ((to_utf16 ? scalar : units) < offset && *s) {
+        units += SDL_StepUTF8(&s, NULL) > 0xffff ? 2 : 1;
+        ++scalar;
+    }
+    return (to_utf16 ? scalar : units) == offset ? (to_utf16 ? units : scalar) : -1;
+}
+
+bool moi_access_edit(int id, const char *value, int start, int end) {
+    if (!action_event || id <= 0 || !value || SDL_strlen(value) > 1048576) return false;
+    if (start != -1 || end != -1) {
+        start = convert_offset(value, start, false);
+        end = convert_offset(value, end, false);
+        if (start < 0 || end < start) return false;
+    }
+    char *copy = SDL_strdup(value);
+    if (!copy) return false;
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = action_event + 5;
+    SDL_LockSpinlock(&edits_lock);
+    AccessEdit *slot = NULL;
+    for (size_t i = 0; i < SDL_arraysize(edits); ++i)
+        if (!edits[i].value) { slot = &edits[i]; break; }
+    Uint32 ticket = ++edit_serial;
+    if (slot) *slot = (AccessEdit){id, start, end, copy, ticket};
+    SDL_UnlockSpinlock(&edits_lock);
+    if (!slot) { SDL_free(copy); return false; }
+    e.user.code = (Sint32)ticket;
+    if (SDL_PushEvent(&e)) return true;
+    SDL_LockSpinlock(&edits_lock);
+    if (slot->ticket == ticket) { SDL_free(slot->value); slot->value = NULL; }
+    SDL_UnlockSpinlock(&edits_lock);
+    return false;
+}
+
+bool moi_access_scroll(int id, bool forward) {
+    if (!action_event || id <= 0) return false;
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = action_event + 2;
+    e.user.code = forward ? id : -id;
     return SDL_PushEvent(&e);
 }
 
@@ -131,17 +199,14 @@ JNIEXPORT jboolean JNICALL Java_org_moi_scheme_MoiActivity_scrollAction(
     JNIEnv *env, jclass cls, jint id, jboolean forward) {
     (void)env;
     (void)cls;
-    SDL_Event e;
-    SDL_zero(e);
-    e.type = action_event + 2;
-    e.user.code = forward ? id : -id;
-    return action_event && id > 0 && SDL_PushEvent(&e);
+    return moi_access_scroll(id, forward);
 }
 #endif
 
 static void moi_ui_item(int id, int role, int flags, const char *name, const char *value,
                         double x, double y, double w, double h,
-                        double minimum, double maximum, double current) {
+                        double minimum, double maximum, double current, int parent,
+                        const char *description, const char *error, int start, int end, double step) {
     if (failed) return;
     if (count == capacity) {
         int next = capacity ? capacity*2 : 16;
@@ -155,6 +220,10 @@ static void moi_ui_item(int id, int role, int flags, const char *name, const cha
         !SDL_RenderCoordinatesToWindow(renderer, (float)(x+w), (float)(y+h), &right, &bottom)) return;
     MoiItem *item = &items[count++];
     item->id = id;
+    item->parent = parent;
+    item->start = convert_offset(value, start, true);
+    item->end = convert_offset(value, end, true);
+    item->step = (float)step;
     item->role = role;
     item->minimum = (float)minimum;
     item->maximum = (float)maximum;
@@ -166,7 +235,9 @@ static void moi_ui_item(int id, int role, int flags, const char *name, const cha
     item->bounds.h = (int)SDL_ceilf(bottom) - item->bounds.y;
     item->name = SDL_strdup(name);
     item->value = SDL_strdup(value);
-    if (!item->name || !item->value) failed = true;
+    item->description = SDL_strdup(description);
+    item->error = SDL_strdup(error);
+    if (!item->name || !item->value || !item->description || !item->error) failed = true;
 }
 
 static void discard(void) {
@@ -174,6 +245,8 @@ static void discard(void) {
         --count;
         SDL_free(items[count].name);
         SDL_free(items[count].value);
+        SDL_free(items[count].description);
+        SDL_free(items[count].error);
     }
     failed = false;
 }
@@ -199,6 +272,7 @@ void moi_ui_init(SDL_Window *win, SDL_Renderer *ren) {
 }
 
 void moi_ui_suspend(void) {
+    clear_edits();
     capture = NONE;
     keyboard_requested = false;
     if (enabled && SDL_TextInputActive(window)) SDL_StopTextInput(window);
@@ -219,7 +293,7 @@ void moi_ui_destroy(void) {
 }
 
 static void moi_ui_enable(void) {
-    action_event = SDL_RegisterEvents(4);
+    action_event = SDL_RegisterEvents(6);
 #ifdef __ANDROID__
     moi_preedit_init();
 #endif
@@ -374,12 +448,31 @@ int moi_ui_event(SDL_Event *event) {
 #endif
         return 5;
     }
-    if (action_event && event->type == action_event + 3) {
+    if (action_event && event->type == action_event + 5) {
+        AccessEdit next = {0};
+        SDL_LockSpinlock(&edits_lock);
+        for (size_t i = 0; i < SDL_arraysize(edits); ++i) {
+            if (edits[i].value && edits[i].ticket == (Uint32)event->user.code) {
+                next = edits[i];
+                edits[i].value = NULL;
+                break;
+            }
+        }
+        SDL_UnlockSpinlock(&edits_lock);
+        if (!next.value) return 1;
+        target = next.id;
+        SDL_free(text);
+        text = next.value;
+        edit_start = next.start;
+        edit_length = next.end - next.start;
+        return emit(next.start < 0 ? "set-text" : "set-selection");
+    }
+    if (action_event && (event->type == action_event + 3 || event->type == action_event + 4)) {
         float value;
         SDL_memcpy(&value, &event->user.data1, sizeof(value));
         progress = value;
         target = event->user.code;
-        return emit("set-progress");
+        return emit(event->type == action_event + 3 ? "set-progress" : "scroll-percent");
     }
     if (action_event && event->type == action_event + 2) {
         target = SDL_abs(event->user.code);

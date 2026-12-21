@@ -15,7 +15,9 @@
           node-font-size node-font-weight node-text-color node-radius node-icon
           disabled inert selected paint gestures focus-visible? at interaction root-animation clip-children
           presence slide-in slide-out
-          make-tree reconcile! nodes semantics focused hovered pressed composition cursor
+          make-tree reconcile! nodes semantics semantic-items focused hovered pressed composition cursor
+          semantic-group accessible-description decorative live-region
+          node-group node-description node-live? horizontal?
           node-id node-key node-role node-name node-value node-bounds
           node-enabled? node-selected? node-painter node-children native-view native-dock native-visible?
           transition enter-from slide shared offset animate animated animation-time marquee make-frame-painter advance! animating? reduced-motion? set-reduced-motion!
@@ -313,13 +315,33 @@
     (unless (and (string? name) (positive? (string-length name)))
       (error 'accessible-name "expected a nonempty name"))
     (with el 'accessible-name name))
+  (define (semantic-group name el)
+    (unless (and (string? name) (positive? (string-length name))
+                 (memq (element-kind el) '(row column stack inset surface wrap matrix)))
+      (error 'semantic-group "expected a nonempty name and a layout container" name))
+    (with el 'semantic-group name))
+  (define (accessible-description description el)
+    (unless (and (string? description) (positive? (string-length description)))
+      (error 'accessible-description "expected a nonempty description" description))
+    (with el 'description description))
+  (define (decorative flag el)
+    (unless (and (boolean? flag) (memq (element-kind el) '(label progress)))
+      (error 'decorative "expected a boolean and a label or progress indicator"))
+    (with el 'decorative flag))
+  (define (live-region flag el)
+    (unless (and (boolean? flag) (eq? (element-kind el) 'label))
+      (error 'live-region "expected a boolean and a label"))
+    (with el 'live-region flag))
+  (define (node-group n) (option (node-el n) 'semantic-group #f))
+  (define (node-description n) (option (node-el n) 'description #f))
+  (define (node-live? n) (option (node-el n) 'live-region #f))
   (define (tooltip hint el)
     (unless (and (string? hint) (positive? (string-length hint)))
       (error 'tooltip "expected a nonempty hint"))
     (with el 'tooltip hint))
   (define (node-hint n) (option (node-el n) 'tooltip #f))
   (define (node-accessible-name n)
-    (let ([name (option (node-el n) 'accessible-name (node-name n))])
+    (let ([name (option (node-el n) 'accessible-name (or (node-group n) (node-name n)))])
       (if (node-hint n) (string-append name ". " (node-hint n)) name)))
   (define-control (placeholder key) (leaf key 'skeleton "" #f #f))
   (define (node-range n) (option (node-el n) 'range #f))
@@ -572,10 +594,21 @@
       (if (e:secret? ed) (make-string (txt:grapheme-count s) #\•) s)))
   (define (selection tree) (e:selection (tree-editor tree)))
   (define (selected-text tree) (e:selected-text (tree-editor tree)))
-  (define (semantics tree)
-    (filter (lambda (n) (and (not (node-inert? n))
-                             (or (control? n) (scrollable? n) (memq (node-role n) '(label progress)))
-                             (visible? n))) (nodes tree)))
+  ;; A group or scroll viewport owns the exposed descendants, even through
+  ;; layout-only wrappers. Never drop interactive children of a field.
+  (define (semantic-items tree)
+    (define out '())
+    (define (visit n parent)
+      (unless (node-inert? n)
+        (let* ([container? (or (node-group n) (scrollable? n))]
+               [expose? (and (or container? (control? n) (memq (node-role n) '(label progress)))
+                             (not (option (node-el n) 'decorative #f)) (visible? n))])
+          (when expose? (set! out (cons (cons n parent) out)))
+          (let ([owner (if (and expose? container?) (node-id n) parent)])
+            (for-each (lambda (child) (visit child owner)) (node-children n))))))
+    (when (tree-root tree) (visit (tree-root tree) 0))
+    (reverse out))
+  (define (semantics tree) (map car (semantic-items tree)))
   (define (find-id tree id)
     (and id (find (lambda (n) (= (node-id n) id)) (nodes tree))))
   (define (focused tree) (find-id tree (tree-focus tree)))
@@ -1371,6 +1404,17 @@
         (let ([owner (find-id tree (car (tree-thumb tree)))])
           (unless (and owner (rail owner)) (tree-thumb-set! tree #f))))
       (refresh-hover! tree))
+    ;; Keyboard-opened overlays take focus even when no child requested
+    ;; autofocus. Pointer-opened forms must not summon the soft keyboard.
+    (when (and (tree-keyboard? tree) (not (focused tree)) (not (modal-closing? tree)))
+      (let ([panel (find (lambda (n) (and (not (node-inert? n))
+                                          (option (node-el n) 'modal-source #f)))
+                         (reverse (nodes tree)))])
+        (when panel
+          (let first ([item panel])
+            (if (and (control? item) (available? item))
+                (begin (focus! tree item) (reveal! tree item) #t)
+                (exists first (node-children item)))))))
     (when failed
       (focus! tree failed)
       (reveal! tree failed))
@@ -1519,7 +1563,19 @@
           [(end) (scroll-to! tree viewport (scroll-limit viewport))]
           [(page-up page-down) (page! tree viewport (if (eq? key 'page-up) -1 1))]
           [(left up) (scroll-by! tree viewport -44)]
-          [(right down) (scroll-by! tree viewport 44)]))
+          [(right down) (scroll-by! tree viewport 44)])
+        ;; A jump can retire the focused row before the next key arrives.
+        ;; Keep keyboard navigation in this viewport, away from page actions.
+        (when (and n (control? n) (memq viewport (node-parents n))
+                   (or (memq key '(home end)) (not (focused tree))
+                       (not (visible? (focused tree)))))
+          (let* ([owner (node-id viewport)]
+                 [back? (memq key '(end page-down down right))]
+                 [target (find (lambda (item)
+                                 (and (control? item) (available? item) (visible? item)
+                                      (exists (lambda (p) (= owner (node-id p))) (node-parents item))))
+                               (if back? (reverse (nodes tree)) (nodes tree)))])
+            (when target (focus! tree target)))))
       #f))
   (define (reveal! tree n)
     ;; Resolve each ancestor by ID again after a virtual window changes.
@@ -1774,7 +1830,7 @@
        (refresh-hover! tree)
        (tree-keyboard?-set! tree #f)]
       [(down blur) (tree-keyboard?-set! tree #f)]
-      [(key focus) (tree-keyboard?-set! tree #t)])
+      [(key) (tree-keyboard?-set! tree #t)])
     (case kind
       [(touch-down) (apply pointer! tree 'down (cdr event))]
       [(down move up) (apply pointer! tree kind (cdr event))]
@@ -1799,10 +1855,29 @@
             (let* ([item (find-id tree (car p))]
                    [preview (and item (cadddr p) (option (node-el item) 'preview #f))])
               (if preview (preview #f) (gesture item '(cancel)))))]
-      [(activate focus page-forward page-backward set-progress)
+      [(set-text set-selection)
+       (let ([item (find-id tree (cadr event))])
+         (and (available? item) (visible? item) (eq? (node-role item) 'field)
+              (not (eq? (node-input-mode item) 'password))
+              (case kind
+                [(set-text)
+                 (and (string? (caddr event))
+                      (begin (tree-keyboard?-set! tree #t)
+                             (focus! tree item) (edit! tree item 'replace-all (caddr event) #f)))]
+                [else
+                 (let ([a (caddr event)] [b (cadddr event)] [s (raw-value item)])
+                   (and (fixnum? a) (fixnum? b) (<= 0 a b (string-length s))
+                        (or (null? (cddddr event)) (equal? s (list-ref event 4)))
+                        (begin (tree-keyboard?-set! tree #t)
+                               (focus! tree item) (edit! tree item 'select (list a b) #f))))])))]
+      [(activate focus page-forward page-backward set-progress scroll-percent)
        (let ([item (find-id tree (cadr event))])
          (and (available? item) (visible? item)
            (cond
+             [(eq? kind 'scroll-percent)
+              (when (and (scrollable? item) (finite-real? (caddr event)) (<= 0 (caddr event) 100))
+                (scroll-to! tree item (* (scroll-limit item) (/ (caddr event) 100))))
+              #f]
              [(and (eq? (node-role item) 'slider) (not (eq? kind 'focus)))
               (focus! tree item)
               (if (eq? kind 'set-progress)
@@ -1817,6 +1892,7 @@
                 [else (focus! tree item)])
               #f]
              [(and (control? item) (memq kind '(activate focus)))
+              (tree-keyboard?-set! tree #t)
               (focus! tree item)
               (and (eq? kind 'activate) (activate item))]
              [else #f])))]

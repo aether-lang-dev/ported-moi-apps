@@ -177,6 +177,14 @@
     "An element with a direction override." "(@ :rtl page)")
    (accessible-name "Override the spoken label with a nonempty string, for example to distinguish repeated actions."
     "The element with an accessible name." "(@ \"Delete draft\" remove-button)")
+   (accessible-description "Give a control additional help without changing its name or drawing a tooltip. Use a nonempty string."
+    "An element with assistive help." "(@ \"For receipts\" email-field)")
+   (semantic-group "Name a layout container for screen reader navigation. Its children keep their own names and actions."
+    "A named group with unchanged layout." "(@ \"Contact\" (%column :contact 8 :start email phone))")
+   (decorative "Pass a boolean to omit a redundant label or progress indicator from the reading order. Interactive elements cannot be decorative."
+    "An element that still draws normally." "(@ #t (%label :repeat \"Contact\"))")
+   (live-region "Pass a boolean to announce a label's changed text politely on Windows and Android. Keep the same key between updates."
+    "A label that reports changes without taking focus." "(@ #t (%label :status message))")
    (tooltip "Supply a nonempty hint for hover, keyboard focus and press. It also contributes to the accessible label."
     "The element with a tooltip." "(@ \"Save this draft\" save-button)")))
 
@@ -240,7 +248,9 @@
    (reconcile! "Mount or update an element tree within a layout rectangle. Reuse the same tree to preserve keyed identity."
     "The updated tree." "(@ tree (view model) (layout/bounds 0 0 360 640))")
    (nodes (("tree")) "Read mounted nodes in layout order, including containers." "A list of nodes." "(@ tree)")
-   (semantics "Select visible, non-inert labels, controls, scrollable views and progress indicators."
+   (semantic-items "Read visible semantics with the nearest group or scroll viewport as parent."
+    "Pairs of node and parent ID in reading order. Zero means the root." "(@ tree)")
+   (semantics "Select visible groups, controls, scrollable views and non-decorative labels and progress indicators. Inert subtrees are omitted."
     "A list of nodes exposed to accessibility services." "(@ tree)")
    (input! "Route a UI event through a mounted tree. Send down and up with coordinates and timestamps in seconds. Use (compose text start length) for temporary IME input, then (text value) to commit. Offsets count characters."
     "An application message or `#f`." "(@ tree '(down 24 32 0.0))\n(@ tree '(up 24 32 0.1))")
@@ -267,6 +277,10 @@
       (node-selected? "Check whether selection styling is enabled." "The selection flag.")
       (node-painter "Read the custom painter, if installed." "A procedure accepting a tree and node, or `#f`.")
       (node-accessible-name "Read the spoken label including any tooltip." "A string.")
+      (node-description "Read additional assistive help independently of the name and validation error." "A string or #f.")
+      (node-group "Read the explicit semantic group name of a container." "A string or #f.")
+      (node-live? "Check whether a mounted label announces changes without taking focus." "A boolean.")
+      (horizontal? "Check whether a mounted scroll viewport moves horizontally." "A boolean.")
       (node-text-button? "Check for the text-only button style." "A boolean.")
       (node-range "Read a slider or progress indicator's numeric constraints." "A list of minimum, maximum and step, or `#f`.")
       (slider-track "Get the drawable track of a mounted slider." "A layout rectangle.")

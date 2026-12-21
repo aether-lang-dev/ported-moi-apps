@@ -168,6 +168,7 @@
     (define (move! at) (select! e (if extend? (anchor e) (index-of at)) at))
     (case key
       [(select-all) (select! e 0 (string-length s))]
+      [(replace-all) (replace! e 0 (string-length s) (normalize payload (multiline? e)))]
       [(document-start) (move! 0)]
       [(document-end) (move! (string-length s))]
       [(place) (move! payload)]

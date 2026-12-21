@@ -25,7 +25,7 @@
     return [view.window convertRectToScreen:rect];
 }
 - (BOOL)accessibilityPerformPress {
-    if (!self.isAccessibilityEnabled || self.kind == MOI_LABEL || self.kind == MOI_PROGRESS) return NO;
+    if (!self.isAccessibilityEnabled || self.kind == MOI_LABEL || self.kind == MOI_PROGRESS || self.kind == MOI_GROUP) return NO;
     return moi_access_action(self.itemID, self.kind != MOI_FIELD);
 }
 - (BOOL)adjust:(int)direction {
@@ -50,6 +50,7 @@ static NSString *role_for(const MoiItem *item) {
         case MOI_SLIDER: return NSAccessibilitySliderRole;
         case MOI_PROGRESS: return NSAccessibilityProgressIndicatorRole;
         case MOI_CHOICE: return NSAccessibilityPopUpButtonRole;
+        case MOI_GROUP: return NSAccessibilityGroupRole;
         default: return NSAccessibilityStaticTextRole;
     }
 }
@@ -90,6 +91,8 @@ void moi_access_publish(SDL_Window *window, const MoiItem *items, int count) {
             node.accessibilityRole = role_for(item);
             node.accessibilitySubrole = (item->flags & MOI_SECRET) ? NSAccessibilitySecureTextFieldSubrole : nil;
             node.accessibilityLabel = [NSString stringWithUTF8String:item->name];
+            const char *info = item->error && *item->error ? item->error : item->description;
+            node.accessibilityHelp = info && *info ? [NSString stringWithUTF8String:info] : nil;
             id value = nil;
             if (!(item->flags & MOI_SECRET)) {
                 if (item->role == MOI_CHECKBOX || item->role == MOI_RADIO || item->role == MOI_SWITCH)

@@ -128,7 +128,7 @@ Change the revision to issue a fresh request.
 - **Layout** uses `(size width height)` and `(offset x y)`, or `(at x y width height)` by itself. `(clip-children #t)` limits descendants to their parent.
 - **Appearance** inherits `theme` and `direction`. Use theme tokens or numbers for sizes and spacing. `:primary` follows the theme accent. Font weights are `:normal`, `:medium`, `:semibold` and `:bold`. See [themes](themes.md).
 - **Input** includes `disabled`, `inert`, `gestures` and `on-wheel`. A root can handle `on-back`. Modal hosts use `on-dismiss`. Request `autofocus` on an enabled control when it mounts. See [interaction and gestures](ui.md).
-- **Accessibility** uses `accessible-name` to override a spoken label and `tooltip` for a short hint. Preserve visible labels where possible.
+- **Accessibility** uses `accessible-name` for a label and `accessible-description` for supplementary help. Name a layout with `semantic-group`, mark duplicate labels as `decorative` and use `live-region` for status changes. See [accessibility](ui.md#accessibility) for the reading order and platform limits.
 - **Motion** uses `animate` and `shared`. Keep item keys stable so changes affect the intended element.
 
 See [settings](../examples/themes.moi), [Folio’s search and dialogs](../examples/folio/folio/view.moi)

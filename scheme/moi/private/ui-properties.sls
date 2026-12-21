@@ -6,10 +6,10 @@
   ;; A group has leading (options ...), a single takes one positional argument.
   ;; The names below are contextual, never new bindings in an application.
   (define shapes
-    '((row group () (gap align))
-      (column group () (gap align))
-      (stack group () (horizontal vertical))
-      (wrap group () (gap item-width))
+    '((row group () (gap align semantic-group))
+      (column group () (gap align semantic-group))
+      (stack group () (horizontal vertical semantic-group))
+      (wrap group () (gap item-width semantic-group))
       (segmented single (value on-change) (corner-radius))
       (chip single (on-click) (selected corner-radius type-style))
       (list-tile single (on-click) (detail selected corner-radius type-style))
@@ -28,11 +28,11 @@
       (status single (kind) (action))
       (form single () (errors attempt pending on-submit content-padding scroll-indicators scroll-to scroll-by))
       (each splice (key) ())
-      (inset single (padding) ())
-      (card single () (padding corner-radius finish))
+      (inset single (padding) (semantic-group))
+      (card single () (padding corner-radius finish semantic-group))
       (scroll-view single () (axis content-padding scroll-indicators scroll-to scroll-by))
       (lazy-column single (item-key render) (row-height content-padding scroll-indicators scroll-to scroll-by))
-      (text single () (font-size font-weight color type-style))
+      (text single () (font-size font-weight color type-style decorative live-region))
       (spacer empty () ())
       (canvas single () ())
       (checkbox empty (checked on-change) (name label corner-radius))
@@ -42,7 +42,7 @@
       (switch single (checked on-change) (corner-radius type-style))
       (radio single (checked on-change) (group type-style))
       (slider single (value min max step on-change) (on-preview))
-      (progress-bar single (value) ())
+      (progress-bar single (value) (decorative))
       (choice single (value expanded on-click) (corner-radius type-style))
       (search-field single (value on-change) (validation-error on-submit corner-radius type-style))
       (dropdown single (items value expanded on-toggle on-change) ())
@@ -55,7 +55,7 @@
       (drawer single (content on-dismiss side) (dismiss-on-outside))
       (component single () (selected corner-radius type-style))))
   (define common
-    '(key size offset at theme direction accessible-name tooltip disabled inert clip-children
+    '(key size offset at theme direction accessible-name accessible-description tooltip disabled inert clip-children
       gestures on-wheel shared animate))
   (define (ui-shape tag)
     (cond [(assq tag shapes) => cadr] [else #f]))

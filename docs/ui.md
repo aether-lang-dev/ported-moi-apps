@@ -236,11 +236,27 @@ or radius token. Tokens follow the closest theme at layout and paint time.
 
 ## Accessibility
 
-On Windows the SDL window exposes simple [Microsoft Active Accessibility children](https://learn.microsoft.com/en-us/windows/win32/winauto/how-to-handle-wm-getobject). On Android the surface exposes virtual children through [AccessibilityNodeProvider](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeProvider). Labels, buttons, checkboxes and fields supply names, roles, positions and states. The OS can request focus or activation. Both operations resolve a stable node ID on the SDL thread. Disabled or removed nodes ignore queued actions. The bridges expose a flat reading order. Group navigation, accessibility text ranges, dictation and direct replacement of field contents by assistive services are outside this version.
+Use a group when a short heading explains several controls. Keep the heading visible and mark only the duplicate label as decorative. Describe a field’s purpose separately from its current value or validation error.
 
-Use `moi test --suite access` on Windows to exercise accessible names, roles, focus, checked state, text input and activation against a separate build of the form. It runs only the test executable it builds. The checks exercise platform APIs. Manual testing with screen readers remains important.
+```scheme
+(ui/column (options (gap 8) (semantic-group "Contact"))
+  (ui/text "Contact" (decorative #t))
+  (ui/field "Email" (value model.email)
+    (accessible-description "For receipts")
+    (validation-error error)
+    (on-change (state/event-fn :edit)))
+  (ui/text status (live-region #t)))
+```
 
-On Android, the responsive UI uses the space above the software keyboard when the OS reports an overlay. Dismissing it restores the full safe area. You can run `moi test --suite ui-android --serial emulator-5582 --expect-keyboard` on the dedicated Android 11 emulator. This builds a temporary project and tests the virtual nodes, typing, keyboard layout, Tab navigation, checkbox, dragged release and Reset. The test removes its own package and leaves the x86-64 build output pointing to the fixture. Run `.\moi.cmd build --target x86_64` to build the demo again. Omit `--expect-keyboard` on emulators configured with a hardware keyboard.
+The [editor](../examples/editor.moi) shows the equivalent `view/semantic-group`, `view/decorative` and `view/accessible-description` wrappers. Groups take a nonempty name on a row, column, stack, inset, surface, wrap or matrix. Controls keep their own actions. Use `accessible-name` for the label itself and `accessible-description` for supplementary help. Only labels and progress indicators can be decorative. A live region requests a polite announcement when an existing label changes. Keep its identity stable as in the [list](../examples/list.moi) and avoid announcing every animation frame.
+
+`view/semantics` returns the visible reading order. `view/node-group`, `view/node-description` and `view/node-live?` inspect the metadata. For parent relationships, import `moi/view/tree` and use `tree/semantic-items`. Each pair contains the node and the ID of its nearest exposed group or scroll viewport, or zero at the root. Inert subtrees and fully clipped nodes are absent. Give lazy rows stable item keys.
+
+Windows exposes [UI Automation](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-serversideprovider) alongside the flat MSAA interface. Android uses [virtual accessibility nodes](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeProvider). Services can activate controls, toggle switches, set slider values, scroll, replace plain field text and select a range. Replacements follow the field’s ordinary change and undo path. The app must apply the change to its model. Passwords offer neither direct replacement nor readable ranges. Native offsets use UTF-16. The bridge rejects split surrogate pairs and discards stale selections if the text changed. The UI thread checks identity, visibility and enabled state again before dispatch.
+
+Windows text ranges cover logical text and one selection. They do not provide glyph rectangles, point-to-character mapping or precise viewport ranges. Linux and macOS have experimental flat accessibility bridges. See the [platform tests and manual checks](testing.md#assistive-technology) for scope.
+
+Use Tab and Shift+Tab to traverse enabled controls. Use Enter or Space to activate a focused button. Inside a scrolling list, Page Up, Page Down, Home and End move the viewport and retain keyboard navigation when a row leaves it. A focused editor handles text movement first. Keep background content inert while a dialog, menu or sheet is open. Give it a reachable close action, wire dismissal to Escape or Back and keep the opener’s key stable for focus return. Preserve visible focus, scale text with the system preference and honor high contrast and reduced motion. On Android, allow long forms to scroll above the software keyboard.
 
 ## Responsive views and editor actions
 
