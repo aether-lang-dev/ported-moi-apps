@@ -194,7 +194,7 @@ Windows targets can specify `"exports": {"example.dll": ["example_init"]}` to li
 
 ## Android purchases and banners
 
-The [live catalog](https://moi-meta.github.io/moi-registry/) offers five optional Android packages for arm64-v8a and x86_64. Each sample has a complete `moi.json` and `main.moi`. Use the matching store flavor from that sample. The commands below use the versions with packaged editor help and support SDK 0.85.0 and 1.0.0-rc.1.
+The [live catalog](https://moi-meta.github.io/moi-registry/) offers five optional Android packages for arm64-v8a and x86_64. Each sample has a complete `moi.json` and `main.moi`. Use the matching store flavor from that sample. The commands below use the versions with packaged editor help and support SDK 0.85.0 and both 1.0.0 candidates.
 
 | Package and sample | Install in the sample | Import | Purpose |
 | --- | --- | --- | --- |

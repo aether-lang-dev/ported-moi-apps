@@ -6,7 +6,7 @@ The SDK includes these guides. Run `moi docs` for a topic list or `moi docs inde
 
 To find an API without an editor, try `moi api search --filter ui/button`. [Export an offline reference or compare signatures across SDKs](projects.md#search-and-compare-apis).
 
-See the [library stability policy](api-stability.md) and [checked API manifest](../api/0.85.0.scm) for the frozen feature set. [Try 1.0.0-rc.1](sdk-upgrades.md#try-rc1) alongside 0.85.0 or review the [package migration table](sdk-upgrades.md#package-migration-table).
+See the [library stability policy](api-stability.md) and [checked API manifest](../api/0.85.0.scm) for the frozen feature set. [Try 1.0.0-rc.2](sdk-upgrades.md#try-rc2) alongside 0.85.0 or review the [package migration table](sdk-upgrades.md#package-migration-table).
 
 ## From a counter to an application
 

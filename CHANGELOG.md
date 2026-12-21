@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.0.0-rc.2 · Production validation
+
+- [Try RC2 in one project](docs/sdk-upgrades.md#try-rc2). The default download remains 0.85.0. RC1 users can keep their package versions and Android locks. The frozen API, language and plugin ABI are unchanged.
+- The [production suite](docs/testing.md#production-validation) checks Windows release archives and in-place Android updates from RC1, including private data, signing continuity, release identity and idle redraw after resume.
+- Physical ARM64 checks now cover accessibility actions, performance and the combined release of all 16 cross-platform packages. Tests use disposable apps and require an explicit device serial and `--physical`.
+- VS Code and Zed 0.48.2 include the candidate setup and download links. The launcher regression test checks project pins and rollback through both CLI and language server startup.
+
 ## 1.0.0-rc.1 · First release candidate
 
 - [Try RC1 in one project](docs/sdk-upgrades.md#try-rc1). Explicit prerelease installs preserve the existing launcher on Windows, Linux and macOS. A fresh installation uses the first SDK you select. The default download remains 0.85.0.

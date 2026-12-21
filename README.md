@@ -8,7 +8,7 @@
 
 [Install](#installation) · [First project](#create-a-project) · [Documentation](docs/README.md) · [Packages](https://moi-meta.github.io/moi-registry/) · [Stable downloads](https://github.com/moi-meta/moi/releases/latest) · [Release notes](CHANGELOG.md)
 
-**[Try moi 1.0.0-rc.1](docs/sdk-upgrades.md#try-rc1)** in one project. The default installer stays on 0.85.0. RC1 uses the [frozen API and plugin ABI](docs/api-stability.md).
+**[Try moi 1.0.0-rc.2](docs/sdk-upgrades.md#try-rc2)** in one project. The default installer stays on 0.85.0. RC2 uses the [frozen API and plugin ABI](docs/api-stability.md).
 
 <p align="center">
   <img src="docs/daybreak.png" width="240" alt="Daybreak task list at sunrise with a hot air balloon above the mountains">

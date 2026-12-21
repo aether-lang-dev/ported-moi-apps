@@ -1,16 +1,15 @@
 # moi roadmap
 
-[SDK 1.0.0-rc.1](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.1) is available for [opt-in testing](docs/sdk-upgrades.md#try-rc1). [0.85.0](https://github.com/moi-meta/moi/releases/tag/v0.85.0) remains the default. See the [API inventory](docs/api-stability.md), [package upgrade guide](docs/sdk-upgrades.md) and [release notes](CHANGELOG.md). Unchecked items are planned work.
+[SDK 1.0.0-rc.2](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.2) is available for [opt-in testing](docs/sdk-upgrades.md#try-rc2). [0.85.0](https://github.com/moi-meta/moi/releases/tag/v0.85.0) remains the default. See the [API inventory](docs/api-stability.md), [package upgrade guide](docs/sdk-upgrades.md) and [release notes](CHANGELOG.md). Unchecked items are planned work.
 
 ## Next milestones
 
 The goal for **1.0.0** is a framework that a new developer can learn, use to ship an application and upgrade with confidence. Windows and Android are the planned stable targets. [Linux](docs/linux.md) and [macOS](docs/macos.md) can graduate from preview independently after validation on native hardware.
 
-RC2 focuses on sustained use, physical devices, keyboard and accessibility behavior, distribution and recovery.
+Review [RC2 evidence and limitations](#100-rc2--production-validation) before promoting the candidate. Keep the 0.85.0 API and plugin ABI 2 frozen.
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [1.0.0-rc.2](#100-rc2--production-validation) | Production validation | Exercise the frozen SDK on Windows and physical Android hardware, including updates from previous installs. |
 | [1.0.0](#100--stable-release) | Stable release | Meet the published acceptance criteria and begin the 1.x compatibility commitment. |
 
 Use the [application validation plan](#application-validation) throughout these milestones. Allow extra fixes and candidates as needed. [Deferred work](#work-deferred-beyond-10) stays off the critical path to 1.0.
@@ -743,9 +742,10 @@ The [public API policy](README.md#versioning) now has a [reviewed baseline](api/
 
 ### 1.0.0-rc.2 · Production validation
 
-- [ ] Complete sustained use, accessibility, input, performance and lifecycle sessions on Windows and physical ARM64 Android hardware. Retest reported failures with representative application data.
-- [ ] Verify signing, distribution, updates over earlier installs, preservation of app data and diagnostics from the shipped artifacts. Repeat the compatibility and regression suites after each release-blocking fix.
-- [ ] Record known limitations, target-specific evidence and unresolved issues. Issue additional candidates when a fix needs another validation cycle.
+- [x] [Exercise release builds](docs/testing.md#production-validation) on Windows 11 x64 and a Galaxy A34 running Android 16. Verify UI Automation, Android accessibility actions, keyboard navigation, validation, emoji selection, password privacy, modal focus and a 10,000-row list. Stress 180 window lifetimes and 24 idle Android resumes with pixel checks.
+- [x] Build independent RC1 and RC2 releases of a [disposable library app](tests/production.moi). Check the signed Android update, 432 multilingual records, release identity, restart and Windows archive replacement. Exercise diagnostic recovery, file failure handling and GPU recovery on Windows.
+- [x] Repeat the [package and rollback checks](docs/sdk-upgrades.md#validation), run the combined 16-package app on both platforms and verify that the CLI and editor server follow candidate changes and rollback. Check all 18 example sources for Windows and ARM64 without publishing applications.
+- [x] Record [measurements and limitations](docs/testing.md#production-validation). Keep real screen reader listening, unplugged energy and extended application performance work on the [application validation list](#application-validation). Repeat affected compatibility and regression suites after a blocking fix and publish another candidate if necessary.
 
 ### 1.0.0 · Stable release
 
