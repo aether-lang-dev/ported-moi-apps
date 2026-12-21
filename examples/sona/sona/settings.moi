@@ -2,7 +2,8 @@
   (export decode-settings settings settings-changed?)
   (import (open sona/model))
 
-  ;; Older installations stored favorites and volume alone.
+  ;;; Validate saved text and return five preferences. Older files contain only favorites and volume.
+  ;;; **Example**  `(decode-settings "(() 0.8)")`
   (defn decode-settings [text]
     (let* ([port (open-input-string text)] [prefs (read port)])
       (unless (and (list? prefs) (memv (length prefs) '(2 5))
@@ -14,10 +15,13 @@
         (error 'settings "Invalid Sona settings"))
       (if (= (length prefs) 2) (append prefs '(#f #f #f)) prefs)))
 
+  ;;; Extract the five preferences from a deck without persisting playback or pending actions.
+  ;;; **Example**  `(settings (deck-new))`
   (defn settings [{deck likes gain day pinned folder}]
     (list likes gain day pinned folder))
 
-  ;; Volume drags settle separately. Ignore transient playback and panel state.
-  (defn settings-changed? [a b]
-    (or (not (eq? a.likes b.likes)) (not (eq? a.day b.day))
-      (not (eq? a.pinned b.pinned)) (not (equal? a.folder b.folder)))))
+  ;;; Return true when a change needs an immediate save. Volume drags settle separately.
+  ;;; **Example**  `(settings-changed? before after)`
+  (defn settings-changed? [before after]
+    (or (not (eq? before.likes after.likes)) (not (eq? before.day after.day))
+      (not (eq? before.pinned after.pinned)) (not (equal? before.folder after.folder)))))
