@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.76.0 · Text and internationalization
+
+- Keep the caret on the clicked side of a soft wrap and preserve paragraph direction as mixed Persian, Arabic and English text wraps. Use Ctrl+Home and Ctrl+End for the whole document, with Shift to extend a selection.
+- Underline temporary input, follow the input method’s caret and keep unfinished words out of undo history. Android keeps the keyboard open when switching between single-line and multiline fields. Try the [bilingual writing probe](https://github.com/moi-meta/moi/blob/v0.76.0/docs/testing.md#mixed-script-editing).
+- Apply the user’s preferred text size with `(theme/scale-text theme/day (system/text-scale))`. The editor example uses this option. Folio keeps joined emoji and accents intact at the end of long note previews.
+- Add [moi-i18n 0.3.0](https://github.com/moi-meta/moi-i18n/releases/tag/v0.3.0) for per-message locale fallback, integer plural categories, number formatting and numeric Gregorian dates. The package documents the supported languages and fallback rules.
+
 ## 0.75.1 · Default control layout and focus
 
 - Keep badges, steppers and compound controls compact in a plain column. Segments and chips adapt to their labels. Validation messages wrap, long single-line labels use an ellipsis and the stepper keeps its value visible.

@@ -1,6 +1,6 @@
 # moi roadmap
 
-[SDK 0.75.1](https://github.com/moi-meta/moi/releases/tag/v0.75.1) improves [default control sizing and focus](docs/testing.md#application-controls). See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
+[SDK 0.76.0](https://github.com/moi-meta/moi/releases/tag/v0.76.0) improves [mixed-script editing](docs/testing.md#mixed-script-editing) and Android text composition. See the [changelog](CHANGELOG.md) for shipped behavior and the [guides](docs/) for current commands. Unchecked items are planned work.
 
 ## Next milestones
 
@@ -10,7 +10,6 @@ The language, reactive model, renderer, animation system and live tools already 
 
 | Version | Focus | Evidence of completion |
 | --- | --- | --- |
-| [0.76.0](#0760--text-and-internationalization) | Text and internationalization | Edit mixed scripts and compose text with real input methods. |
 | [0.77.0](#0770--accessibility-and-interaction) | Accessibility and interaction | Complete core workflows with Narrator and TalkBack. |
 | [0.78.0](#0780--runtime-resilience) | Runtime resilience | Recover from interruption, failed storage and late work. |
 | [0.79.0](#0790--performance-and-build-speed) | Performance and build speed | Establish repeatable release budgets on reference hardware. |
@@ -629,12 +628,10 @@ The [booking screen](tests/control-form.moi) demonstrates one way to enter, vali
 
 ### 0.76.0 · Text and internationalization
 
-Grapheme handling, shaping and composition already exist. The remaining risk is disagreement between what users see, where the caret moves and what the platform input method edits.
-
-- [ ] Exercise Persian and Arabic mixed with English, punctuation and numbers. Verify soft wrapping, bidirectional selection, caret hit testing, deletion, clipboard operations and undo across direction changes.
-- [ ] Test Chinese, Japanese and Korean input methods on real hosts. Cover preedit, candidate placement, commit, cancellation, focus changes and software keyboard insets. Check touch selection handles, desktop shortcuts, emoji sequences, fallback fonts and system font scaling.
-- [ ] Keep shaping, layout direction and editing in the framework. Expand [moi-i18n](https://github.com/moi-meta/moi-i18n) independently for locale fallback, plural rules and number and date formatting. Document supported locales and fallback behavior.
-- [ ] Run reference strings through unit tests and native editing sessions. Verify that Folio and bilingual forms preserve text through editing, saving, reopening, resizing and switching locales.
+- [x] Preserve paragraph direction and the visual caret at soft wraps. Exercise Persian and Arabic mixed with English, punctuation, numbers and emoji in the [native writing probe](docs/testing.md#mixed-script-editing) and host editing tests.
+- [x] Separate composition previews from edits and undo history. Test preview selection, cancellation and candidate geometry on Windows x64 and Android x86_64. Exercise Japanese, Korean and Pinyin input with Gboard on the Android 15 emulator, including focus changes and keyboard insets.
+- [x] Keep shaping and editing in moi. Add opt-in system text scaling to themes. Publish regional fallback, integer plurals and localized number and Gregorian date formatting in [moi-i18n 0.3.0](https://github.com/moi-meta/moi-i18n/tree/v0.3.0).
+- [x] Verify mixed text through Folio model recovery from saved rows and language changes. Exercise save and reopen in the bilingual test form at 145% system text size. Track hardware and persistent storage checks under [application validation](#application-validation).
 
 ### 0.77.0 · Accessibility and interaction
 
@@ -732,6 +729,8 @@ Use real applications to find gaps before freezing an API. Keep application-spec
 | [Sona](examples/sona) | Large libraries, gestures, media playback, custom drawing, sheets and fullscreen transitions |
 | [Folio](examples/folio) | Offline editing, typography, folders, search, SQLite migrations, navigation and recovery |
 | Electronics Toolbox | Bilingual input, responsive forms, native Android views, store flavors, billing, ads and signed updates |
+
+- [ ] Repeat the [writing probe](docs/testing.md#mixed-script-editing) with desktop Chinese, Japanese and Korean input methods and physical ARM64 Android keyboards. Check candidate window placement, touch selection handles, keyboard insets, font fallback and shortcuts. Verify Folio through SQLite save, process restart, reopen, resize and language changes on devices.
 
 ### Proposed inventory and invoicing application
 
