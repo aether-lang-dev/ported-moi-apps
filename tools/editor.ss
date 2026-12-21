@@ -6,6 +6,7 @@
 (include "tools/editor/features.ss")
 (include "tools/live/client.ss")
 (include "tools/editor/live.ss")
+(include "tools/editor/refactor.ss")
 (include "tools/editor/server.ss")
 
 (define (report b issue)

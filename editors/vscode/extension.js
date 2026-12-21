@@ -49,7 +49,7 @@ async function activate(context) {
             { scheme: "file", pattern: "**/*.sls" }
         ],
         synchronize: {
-            fileEvents: vscode.workspace.createFileSystemWatcher("**/*.{moi,sls}")
+            fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.moi,*.sls,moi.json}")
         }
     });
     context.subscriptions.push(client, vscode.commands.registerCommand("moi.expand", async () => {

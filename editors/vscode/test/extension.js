@@ -110,6 +110,12 @@ exports.run = async function () {
     await vscode.window.showTextDocument(signals);
     await checkHover(signals, "defmemo", 3, /memoized view[\s\S]*Example/);
     await checkHover(signals, "@caption", 3, /computed cell/);
+    const edit = await run("vscode.executeDocumentRenameProvider", signals.uri,
+        at(signals, "@clicks", 2), "tapCount");
+    const replacements = edit.get(signals.uri);
+    assert.equal(replacements.length, 3, "signal definition, tracked read and update");
+    assert.ok(replacements.every(e => signals.getText(e.range) === "clicks" &&
+        e.newText === "tapCount"), "preserve signal marker");
     const cells = await run("vscode.executeDefinitionProvider", signals.uri, at(signals, "@clicks", 2));
     assert.ok(cells.some(link => link.uri.fsPath === signals.uri.fsPath &&
         link.range.start.isEqual(at(signals, "defsignal clicks", "defsignal ".length))), "signal read");

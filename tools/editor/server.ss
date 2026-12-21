@@ -3,7 +3,8 @@
        (obj "positionEncoding" "utf-16"
             "textDocumentSync" (obj "openClose" #t "change" 1 "save" #t)
             "completionProvider" (obj "triggerCharacters" '#("." "/"))
-            "codeActionProvider" (obj "codeActionKinds" '#("refactor.rewrite"))
+            "renameProvider" (obj "prepareProvider" #t)
+            "codeActionProvider" (obj "codeActionKinds" '#("refactor.rewrite" "quickfix"))
             "executeCommandProvider" (obj "commands" '#("moi.replaceLive" "moi.undoLive" "moi.history" "moi.motion"))
             "hoverProvider" #t "definitionProvider" #t "referencesProvider" #t
             "signatureHelpProvider" (obj "triggerCharacters" '#(" " "("))
@@ -25,7 +26,7 @@
           (map (lambda (issue)
                  (obj "range" (span b (issue-from issue) (issue-to issue))
                       "severity" 1 "source" "moi" "message" (issue-message issue)))
-               (diagnostics b))))))
+               (append (diagnostics b) (package-issues b)))))))
   (define (refresh)
     (reset-index!)
     (vector-for-each diagnose (hashtable-values opened)))
@@ -47,7 +48,13 @@
     (define path (and uri (uri->path uri)))
     (case name
       [(initialize) capabilities]
-      [(textDocument/codeAction) (live-actions path params)]
+      [(textDocument/codeAction)
+       (list->vector (append (import-actions (hashtable-ref opened path #f) params)
+                             (vector->list (live-actions path params))))]
+      [(textDocument/prepareRename textDocument/rename)
+       (let ([b (get-buffer path)])
+         (rename-at b (offset-of (buffer-text b) (get params "position"))
+                    (and (eq? name 'textDocument/rename) (or (get params "newName") ""))))]
       [(workspace/executeCommand)
        (let ([result (execute-live-action params)])
          (send "method" "window/showMessage" "params" (obj "type" 3 "message" result))

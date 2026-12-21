@@ -2,9 +2,9 @@
   "name": "moi-language",
   "displayName": "moi",
   "icon": "moi.png",
-  "description": "moi syntax, package-defined forms, navigation and diagnostics for applications and Scheme libraries.",
+  "description": "moi language support with hover help, project SDK selection, local rename, import fixes and diagnostics.",
   "publisher": "Borderliner",
-  "version": "0.45.0",
+  "version": "0.46.0",
   "license": "MIT",
   "repository": {
     "type": "git",
