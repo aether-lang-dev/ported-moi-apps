@@ -1,42 +1,29 @@
-# Upgrade to moi 1.0.0-rc.2
+# Upgrade to moi 1.0.0
 
-RC2 is opt-in. The default installer still selects 0.85.0. Both SDKs use the same [frozen interfaces](api-stability.md) and can use the [package versions below](#package-migration-table). For a project on an older SDK, [migrate to 0.85.0](#move-a-working-checkout) first. On 0.85.0, update any packages that still exclude RC2, including explicit preview pins. Commit that working state before changing SDKs.
+The first stable SDK keeps the [API, language and plugin ABI](api-stability.md) reviewed in 0.85.0. Projects on RC1 or RC2 can keep their package versions and Android locks. On 0.85.0, check that each pin allows 1.0.0. Upgrade older pins on 0.85.0 before switching SDKs. For earlier projects, [move to 0.85.0 first](#move-a-working-checkout).
 
-## Try RC2
+## Upgrade a project
 
-Already on RC1? Install RC2 alongside it and change only the project pin. Keep the existing package and Android locks. Test your release build over an earlier install with representative data before distributing it. To switch the development tools back, restore the previous pin and restart the language server. Downgrading an installed app is a separate operation and can lose data.
-
-The [RC2 validation procedure](testing.md#production-validation) covers a signed Android update and Windows archive replacement.
-
-Use the same `MOI_SDK` directory as your stable installation. An explicit candidate install keeps the existing launcher and shell settings. On a fresh machine, the first SDK you install becomes the default. If you want 0.85.0 as the default, [install it first](../README.md#installation).
+1. Save a working revision including `.moi-version`, `moi.json` and `moi-lock/`. Keep the old SDK installed. When upgrading an installed app, back up representative data and keep the signing key.
+2. Run the [stable installer](../README.md#installation) with `MOI_VERSION` unset. A stable install updates the default launcher for **unpinned projects**. Pin any project that needs to keep its old SDK before you install. For an exact install after a newer version ships, set `MOI_VERSION` to `1.0.0` just for the installer.
+3. Preview the change from the installed 1.0.0 SDK, even when the project still selects an older one. Substitute your `MOI_SDK` root if customized.
 
 **Windows PowerShell**
 
 ```powershell
-$previous = $env:MOI_VERSION
-try {
-    $env:MOI_VERSION = '1.0.0-rc.2'
-    irm https://raw.githubusercontent.com/moi-meta/moi/v1.0.0-rc.2/install.ps1 | iex
-} finally {
-    $env:MOI_VERSION = $previous
-}
+& "$HOME/.moi/sdk/moi/1.0.0/moi.cmd" upgrade --dry-run --project . --target windows
 ```
 
-**Linux and macOS with Bash or Zsh**
+**Linux x64 and macOS preview**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/moi-meta/moi/v1.0.0-rc.2/install.sh | MOI_VERSION=1.0.0-rc.2 sh
+"$HOME/.moi/sdk/moi/1.0.0/moi" upgrade --dry-run --project . --target linux
 ```
 
-Open a fresh terminal. From the project root, preview the change with the **candidate executable**. The regular launcher still defaults to the stable SDK. With the default install location on Windows, run
+Use `--target macos` on a Mac. Repeat for each Android ABI and flavor. Review the [package migration table](#package-migration-table). The dry run leaves project files untouched.
 
-```powershell
-& "$HOME/.moi/sdk/moi/1.0.0-rc.2/moi.cmd" upgrade --dry-run --project . --target windows
-```
-
-On Linux or macOS use `"$HOME/.moi/sdk/moi/1.0.0-rc.2/moi" upgrade --dry-run --project . --target linux` or substitute `macos`. Replace `$HOME/.moi/sdk` with your SDK directory if customized. Repeat for your Android ABIs and flavors. For a new project, run the same candidate executable with `new Counter --pin` instead.
-
-Set [`.moi-version`](projects.md#pin-a-project-to-an-sdk) next to `moi.json` to the single line `1.0.0-rc.2` without a leading `v`. Confirm `moi docs` reports RC2, restart the [editor language server](editors.md#use-the-project-sdk) and check a shipping target. For example, on Windows run
+4. Put the single line `1.0.0` in [`.moi-version`](projects.md#pin-a-project-to-an-sdk) next to `moi.json`. Run `moi docs` at the project root and check the version. Restart the [editor language server](editors.md#use-the-project-sdk).
+5. Restore the dependencies and verify each shipping target. For example, on Windows run
 
 ```sh
 moi deps . --target windows
@@ -46,7 +33,13 @@ moi deps . --target windows --offline
 moi build . --target windows --release
 ```
 
-To switch back, restore the original pin (or remove the new one if the project was unpinned), package graph and locks together. Restart the language server, confirm the version with `moi docs` and rerun the previous tests. An unrelated unpinned project should still report the original launcher version.
+Test the new build over a previous installation with real data. The [production suite](testing.md#production-validation) shows how to verify Windows archive replacement and signed Android updates.
+
+To roll back development, restore the original sources, package pins and locks together. Explicitly pin the previous SDK if the project used to rely on the default. Restart the language server, confirm `moi docs` and rerun the previous tests. Changing the SDK pin cannot downgrade an installed app or undo a database migration.
+
+## Try RC2
+
+To reproduce the second candidate, use the [archived RC2 instructions](https://github.com/moi-meta/moi/blob/v1.0.0-rc.2/docs/sdk-upgrades.md#try-rc2). An explicit prerelease install preserves an existing launcher.
 
 ## Try RC1
 
@@ -55,7 +48,7 @@ To reproduce the first candidate, use the [archived RC1 instructions](https://gi
 ## Move a working checkout
 
 1. Save your sources, `.moi-version`, `moi.json`, any local packages and `moi-lock/` in version control. Run your tests on the original SDK. Keep it installed. Use a separate working branch for the upgrade.
-2. Install [0.85.0](../README.md#installation). From the new SDK, run `moi upgrade --dry-run --project PATH --target windows` and repeat for each target. For Android add `--flavor NAME` for each store. Check both `arm64-v8a` and `x86_64`. A preview can fill the download cache. It leaves the project untouched.
+2. Use the [installer](../README.md#installation) with `MOI_VERSION=0.85.0` for this intermediate step. From the new SDK, run `moi upgrade --dry-run --project PATH --target windows` and repeat for each target. For Android add `--flavor NAME` for each store. Check both `arm64-v8a` and `x86_64`. A preview can fill the download cache. It leaves the project untouched.
 3. Apply the source changes below. Set the project pin to `0.85.0`. Run the following in the project directory. Substitute your target and repeat `moi update --flavor NAME --target arm64-v8a` for each applicable flavor after updating the shared pins.
 
 ```sh
@@ -72,7 +65,7 @@ moi deps . --target windows --offline
 
 ## Earlier SDKs
 
-- **0.83 and 0.84** already use the current application grammar. The library classifications add guidance. Existing projects can keep compatible 0.x packages on 0.85.0. Select new package versions before testing a 1.0 candidate.
+- **0.83 and 0.84** already use the current application grammar. The library classifications add guidance. Existing projects can keep compatible 0.x packages on 0.85.0. Select new package versions before switching to 1.0.0.
 - **0.73 through 0.82** use the [language migration](language.md). On a clean copy run `moi migrate MyApp --from-082 --output MyApp83`. Review cases involving lists, destructuring, custom macros and evaluation order. Run the formatter and tests before replacing your sources.
 - **0.61 through 0.72** also require the [ABI 2 upgrade](libraries.md#upgrading-native-plugins). Use explicit package updates for versions absent from the bundled catalog. Keep existing application versions and signing identities separate from SDK changes.
 - For older projects, work through the intervening [release notes](../CHANGELOG.md). Use the matching migration command for each earlier grammar. Replace retired package names and the old testing packages before importing `(open moi/test)` and `moi/test/screen`. Automated direct migration from every historical release is outside the tested path.
@@ -111,7 +104,9 @@ All six means Windows x64, Linux x64, macOS ARM64 and x64, and Android ARM64 and
 
 ## Validation
 
-Run `moi test --suite upgrade` for synthetic conflicts and historical resolver fixtures. Run `moi test --suite package-upgrade` for the published bytes. The latter uses the current CLI with temporary 0.84.0, 0.85.0, 1.0.0-rc.1, 1.0.0-rc.2, 1.0.0 and 1.0.1 identities. It checks all 112 advertised package and target pairs, restores the graph without a registry, rejects rollback with incompatible pins and then restores the old project. It also runs the current SDK directly for read-only shared and store upgrade previews and offline restores on both Android ABIs. The additional SDK identities are resolver simulations.
+Run `moi test --suite upgrade` for synthetic conflicts and historical resolver fixtures. Run `moi test --suite package-upgrade` for the published bytes. The latter uses the current CLI with temporary 0.84.0, 0.85.0, 1.0.0-rc.1, 1.0.0-rc.2, 1.0.0 and 1.0.1 identities. The stable SDK accepts all 23 current releases without modifying any published archive. It checks all 112 advertised package and target pairs, restores the graph without a registry, rejects rollback with incompatible pins and then restores the old project. It also runs the current SDK directly for read-only shared and store upgrade previews and offline restores on both Android ABIs. SDK identities other than the running version are resolver simulations.
+
+On 1.0.0, the combined 16-package release ran on Windows x64 and a physical Galaxy A34. See the [release evidence](testing.md#stable-release-coverage) for upgrade, input and rendering coverage.
 
 In RC1 the [release probe](../tests/integration/compat-release.ss) combined all 16 six-target packages. It ran on Windows x64, Linux x64, both Mac architectures and the Android x86-64 emulator. Android ARM64 was build-only. The [preview fixture](../tests/integration/ecosystem.ss) ran on Windows and built for both Android ABIs. The [store fixture](../tests/integration/store-packages.ss) exercised Play Billing with AdMob and Myket Billing with either Adivery or Tapsell. Each pair built with a fresh lock and rebuilt offline. Launch, pause and resume ran on the emulator. These tests avoid live purchases and ad delivery. See [testing](testing.md) for reproduction.
 
