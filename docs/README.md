@@ -23,6 +23,7 @@ Examples use the installed `moi` command unless they refer to files in the SDK c
 | Draw images, typography, paths or glass | [Canvas](canvas.md) and [renderer choices](renderer.md) | [Daybreak](../examples/daybreak/) |
 | Save preferences or protect data | [Recoverable settings](services.md#recoverable-settings) and [OS credential stores](services.md#credentials-and-encrypted-data) | [Sona](../examples/sona/sona/settings.moi) |
 | Process data, use SQLite or talk to a server | [Async work, channels, JSON, HTTP and WebSockets](async.md) and [native services](services.md) | [Relay](../examples/relay/) and [Folio](../examples/folio/) |
+| Exchange CSV, convert dates and generate a PDF | [Report packages](reports.md) | [Tally exports](../examples/tally/tally/exports.moi) |
 | Open files, save documents or use multiple windows | [Documents](documents.md) and [windows and displays](windows.md) | [Tally](../examples/tally/) |
 | Follow the OS theme, locale or motion preference | [System preferences and links](system.md) | [Theme studio](../examples/themes.moi) |
 | Notify, share, add menus or use the tray | [Desktop and mobile integration](integration.md) | [Capability checks](capabilities.md) |

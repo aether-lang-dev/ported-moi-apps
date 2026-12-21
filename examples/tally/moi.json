@@ -2,6 +2,65 @@
   "name": "Tally",
   "id": "org.moi.tally",
   "executable": "Tally",
-  "version": "0.1.0",
-  "versionCode": 1
+  "version": "0.2.0",
+  "versionCode": 2,
+  "dependencies": {
+    "moi-csv": {
+      "version": "0.1.0",
+      "source": "https://github.com/moi-meta/moi-csv/releases/download/v0.1.0/moi-csv-0.1.0.zip",
+      "sha256": "fa48eea6b320c9c3f10e25b766379481b118fc8b1def96d0f2271ae6dffc837b",
+      "constraints": {
+        "sdk": {
+          "min": "0.84.0",
+          "before": "1.0.0"
+        },
+        "targets": [
+          "windows-x64",
+          "linux-x64",
+          "macos-arm64",
+          "macos-x64",
+          "android-arm64-v8a",
+          "android-x86_64"
+        ]
+      }
+    },
+    "moi-datetime": {
+      "version": "0.1.0",
+      "source": "https://github.com/moi-meta/moi-datetime/releases/download/v0.1.0/moi-datetime-0.1.0.zip",
+      "sha256": "0705d33e578c7cae7b1373aca91c972f25337f99ba7aae5689b390d7b015308c",
+      "constraints": {
+        "sdk": {
+          "min": "0.84.0",
+          "before": "1.0.0"
+        },
+        "targets": [
+          "windows-x64",
+          "linux-x64",
+          "macos-arm64",
+          "macos-x64",
+          "android-arm64-v8a",
+          "android-x86_64"
+        ]
+      }
+    },
+    "moi-pdf": {
+      "version": "0.1.0",
+      "source": "https://github.com/moi-meta/moi-pdf/releases/download/v0.1.0/moi-pdf-0.1.0.zip",
+      "sha256": "6329033efbbc5beb82d169f7b0d7e2408bbf0154cd7017125353e9abb0f7984f",
+      "constraints": {
+        "sdk": {
+          "min": "0.84.0",
+          "before": "1.0.0"
+        },
+        "targets": [
+          "windows-x64",
+          "linux-x64",
+          "macos-arm64",
+          "macos-x64",
+          "android-arm64-v8a",
+          "android-x86_64"
+        ]
+      }
+    }
+  }
 }

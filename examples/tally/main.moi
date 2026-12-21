@@ -1,5 +1,8 @@
 (import
   (open tally/words)
+  tally/exports
+  moi-csv:csv
+  moi-pdf/bundled:fonts
   moi
   moi/async
   moi/canvas
@@ -15,17 +18,17 @@
   .summary #f
   .source #f
   .preview #f
-  .status "Choose a text file or a folder"
+  .status "Choose text, CSV or a folder"
 })
 
 (defn count-items [doc]
   (if (documents/folder? doc)
     (if-let [items (documents/children doc)]
       (let [folders (length (filter documents/folder? items))]
-        (list (format "Files   ~a" (- (length items) folders)) (format "Folders   ~a" folders)))
+        (exports/counts "Files" (- (length items) folders) "Folders" folders))
       #f)
     (if-let [text (documents/read-text doc)]
-      (list (format "Words   ~a" (count-words text)) (format "Characters   ~a" (string-length text)))
+      (exports/counts "Words" (count-words text) "Characters" (string-length text))
       #f)))
 
 (defn refresh [s]
@@ -33,22 +36,40 @@
     (window/paint! s.preview #x142e31
       (fn []
         (canvas/label 22 17 14 #x79e8c1 "TALLY")
-        (canvas/label 22 46 22 #xffffff (car s.summary))
-        (canvas/label 22 83 22 #xffffff (cadr s.summary)))))
+        (canvas/label 22 46 22 #xffffff (exports/row-label (car s.summary)))
+        (canvas/label 22 83 22 #xffffff (exports/row-label (cadr s.summary))))))
   s)
 
+(defn import-csv [doc cancelled?]
+  (guard (c [(csv/csv-error? c)
+        (format "CSV error at row ~a, column ~a" (csv/row-number c) (csv/column-number c))])
+    (and (not (documents/folder? doc))
+      (if-let [bytes (documents/read-bytes doc)]
+        (exports/count-csv (open-bytevector-input-port bytes) cancelled?)
+        #f))))
+
+(defn save-report [s doc cancelled?]
+  (def instant (time-second (current-time)))
+  (case s.mode
+    [(pdf)
+      (let [bytes (exports/pdf-bytes s.summary instant (fonts/load-font) cancelled?)]
+        (and (not (cancelled?)) (documents/write-bytes! doc bytes)))]
+    [(csv) (documents/write-text! doc (exports/csv-text s.summary instant))]
+    [else
+      (documents/write-text! doc
+        (format "~a\n~a\n" (exports/row-label (car s.summary)) (exports/row-label (cadr s.summary))))]))
+
 (defn selected [s doc]
-  (let [saving? (eq? s.mode 'save) path (documents/locator doc)]
+  (let [saving? (memq s.mode '(save pdf csv)) path (documents/locator doc)]
     (moi/with-effects
-      (report-update s {.mode 'working .status (if saving? "Saving…" "Counting…")})
-      (moi/cancel 'picker)
-      (async/perform s.mode
+      (report-update s {.mode :working .status (if saving? "Saving…" "Counting…")})
+      (moi/cancel :picker)
+      (async/perform (if saving? :save s.mode)
         (fn [report-progress cancelled?]
           (if saving?
-            (and (not (equal? s.source path))
-              (documents/write-text! doc (format "~a\n~a\n" (car s.summary) (cadr s.summary))))
-            (let [counts (count-items doc)]
-              (and counts (list path counts)))))
+            (and (not (equal? s.source path)) (save-report s doc cancelled?))
+            (let [result (if (eq? s.mode :table) (import-csv doc cancelled?) (count-items doc))]
+              (if (string? result) result (and result (list path result))))))
         30))))
 
 (defevent update [s event]
@@ -61,6 +82,9 @@
     => (if (case kind
            [(file) (documents/open! '("txt" "md"))]
            [(folder) (documents/folder!)]
+           [(table) (documents/open! '("csv"))]
+           [(csv) (documents/save! "Tally.csv")]
+           [(pdf) (documents/save! "Tally.pdf")]
            [(save) (documents/save! "Tally.txt")])
          (moi/with-effects (report-update s {.mode kind .status "Waiting for selection…"})
            (moi/every 'picker .15))
@@ -78,9 +102,12 @@
     => (report-update s {.mode #f .status "Report saved"}))
   (on :worker [:save _ _]
     => (report-update s {.mode #f .status "Choose a new report file"}))
+  (on :worker [:table :done message]
+    when (string? message)
+    => (report-update s {.mode #f .status message}))
   (on :worker [key :done (list path counts)]
     => (refresh (report-update s {.mode #f .source path .summary counts
-             .status (if (eq? key :folder) "Top level only" "UTF-8 text")})))
+             .status (case key [(folder) "Top level only"] [(table) "Includes the header row"] [else "UTF-8 text"])})))
   (on :worker [_ _ _]
     => (report-update s {.mode #f .status "Couldn’t read selection"}))
   (on :preview []
@@ -107,12 +134,18 @@
           (view/label 'status s.status)
           (view/disabled s.mode
             (view/row 'actions 8 'center
-              (view/button 'open "Open text" '(choose file))
+              (view/button 'open "Text" '(choose file))
+              (view/button 'table "CSV" '(choose table))
               (view/button 'browse "Folder" '(choose folder))))
-          (view/type-style 'title (view/label 'first (if s.summary (car s.summary) "—")))
-          (view/type-style 'title (view/label 'second (if s.summary (cadr s.summary) "—")))
+          (view/type-style 'title (view/label 'first (if s.summary (exports/row-label (car s.summary)) "—")))
+          (view/type-style 'title (view/label 'second (if s.summary (exports/row-label (cadr s.summary)) "—")))
           (view/disabled (or s.mode (not s.summary))
-            (view/selected #t (view/button 'save "Save report" '(choose save))))
+            (view/column :formats 8 :center
+              (view/label :export "Save report")
+              (view/row :save-options 8 :center
+                (view/button :save "TXT" '(choose save))
+                (view/button :csv "CSV" '(choose csv))
+                (view/selected #t (view/button :pdf "PDF" '(choose pdf))))))
           (if (system/supports? 'multiple-windows)
             (view/disabled (not s.summary)
               (view/text-button 'preview (if s.preview "Close preview" "Pop out report") '(preview)))

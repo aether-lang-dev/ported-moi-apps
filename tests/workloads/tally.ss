@@ -12,8 +12,8 @@
         (when (zero? reports) (stage! 'report))
         (set! reports (+ reports 1))
         (let* ([text (string-append "A short document " (make-string reports #\x))]
-               [summary (list (format "Words   ~a" (count-words text))
-                              (format "Characters   ~a" (string-length text)))]
+               [summary (list (list "Words" (number->string (count-words text)))
+                              (list "Characters" (number->string (string-length text))))]
                [next (update state (list 'worker 'file 'done (list "report.txt" summary)))])
           (moi/with-effects next (moi/after (if (< reports 40) 'report 'done) .001)))]
        [(done) (finish!) state]

@@ -1,15 +1,17 @@
 # Tally
 
-Count the words in a UTF-8 text file or the files and folders directly inside a directory. **Save report** writes the two counts to a new text file. On desktop, **Pop out report** opens a second canvas that follows subsequent selections.
+Count the words in a UTF-8 text file, count records in a CSV or inspect the files and folders directly inside a directory. On desktop, **Pop out report** opens a second canvas that follows subsequent selections.
 
 ```console
+moi deps examples/tally
 moi check examples/tally
+moi test examples/tally
 moi run examples/tally --target windows
 moi build examples/tally --target x86_64 --release
 ```
 
-[main.moi](main.moi) uses the [document picker](../../docs/documents.md) on the app thread, does the I/O in a worker and updates the [preview window](../../docs/windows.md) from the same model. It has no package dependencies.
+1. Choose **Text**, **CSV** or **Folder**. Text counts whitespace-separated words and Unicode code points. CSV counts logical rows including headers, plus the widest row. A quoted newline stays inside one row. The 16 MiB picker limit applies to both file formats. Folder counts never open the files inside.
+2. Choose **TXT** for the original summary, **CSV** for a spreadsheet with a UTC date, or **PDF** for a printable table with Gregorian and Jalali dates. Only counts are exported. Choose a new destination because confirming an existing file can replace it.
+3. See [exports.moi](tally/exports.moi) for the formatting code. [main.moi](main.moi) keeps the picker on the app thread and runs counting and export work in a worker. Selections last for this session.
 
-Words are whitespace-separated and characters are Unicode code points. Text input is limited to 16 MiB. A folder count never opens the files inside it. Selections last for this session. Choose a new destination when saving, since confirming an existing file can replace it.
-
-See [document handles and grants](../../docs/documents.md) for the picker lifecycle and [window events](../../docs/windows.md) for the desktop preview. To measure this workload, follow the [release testing guide](../../docs/testing.md).
+Read about [report packages](../../docs/reports.md), [document grants](../../docs/documents.md), [window events](../../docs/windows.md) and [release testing](../../docs/testing.md).
