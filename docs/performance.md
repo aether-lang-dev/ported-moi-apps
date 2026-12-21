@@ -138,7 +138,27 @@ The old harness reconstructed a 500-note model and invalidated the memoized list
 
 The Folio numbers above and in both CSV files predate a fix for clipped previews. Each row allocated 106 or 128 units but its custom button painted only 46. Folio now fills the row inside the three-unit margin. The workload checks the mounted button bounds after scrolling and searching.
 
-Five more Windows release runs with the complete cards measured 17.12 ms p95 and 230.2 KiB per frame for scrolling, and 6.04 ms p95 and 310.9 KiB per frame for search. Search still exceeded the 165 KiB allocation limit. The Android emulator verified the corrected layout. A new physical A34 run is needed for comparable timing with the complete cards.
+Five more Windows release runs with the complete cards measured 17.12 ms p95 and 230.2 KiB per frame for scrolling, and 6.04 ms p95 and 310.9 KiB per frame for search. Search still exceeded the 165 KiB allocation limit. The Android emulator verified the corrected layout. The [0.79.1 comparison](#0791-folio-and-sona) includes the complete cards on the A34.
+
+### 0.79.1 Folio and Sona
+
+The [Windows results](performance-0791-desktop.csv) and [Galaxy A34 results](performance-0791-a34.csv) cover the two affected apps. The measurements preceded the separate main menu version label in Sona 0.9.5. Each row summarizes five fresh release processes with prepared dependencies, empty per-process texture caches and potentially warm filesystem caches. Windows x64 ran at 60 Hz on a Xeon E-2176M and Quadro P3200. The USB-connected Galaxy A34 (SM-A346E, MT6877, Android 16, ARM64) ran at 120 Hz. Folio used Direct3D 11 and OpenGL ES respectively. Sona used SDL GPU on both. The Windows comparison uses the [complete card runs](#folio-card-sizing-follow-up) for Folio and the [0.79.0 desktop data](performance-079-desktop.csv) for Sona. The [new A34 baseline](performance-0791-before-a34.csv) uses the complete cards at commit `daef010`.
+
+| Measurement | Windows before → after | A34 before → after |
+| --- | ---: | ---: |
+| Folio search, KiB allocated per frame | 310.9 → 142.2 | 326.3 → 150.9 |
+| Folio search, p95 ms | 6.04 → 4.35 | 16.75 → 14.94 |
+| Folio scroll, p95 ms | 17.12 → 16.85 | 9.64 → 9.39 |
+| Sona open Library, KiB allocated per frame | 209.3 → 153.1 | 208.4 → 150.3 |
+| Sona open Library, median ms | 16.35 → 16.24 | 9.22 → 8.65 |
+| Sona open Library, p95 ms | 18.39 → 18.44 | 11.08 → 11.09 |
+| Sona dismiss Library, p95 ms | 17.27 → 17.02 | 13.95 → 9.99 |
+
+Folio searches 500 notes with ten edits. Each load or save builds a case-folded index on the database worker. This retains extra text where folding changes a field. Each edit folds only the query, and mounted cards reuse fitted labels. The benchmark checks the actual hit areas and all 50 final result IDs. The shared canvas and view paths also allocate less when drawing labels and computing visible bounds.
+
+Sona opens Library over paused video, then exercises 432 tracks. The 246 ms transition retains live blur and skips covered drawing. Opening p95 was essentially unchanged. The A34 median run produced 31 opening frames, up from 28. The median share of opening frames over 8.33 ms fell from 85.7% to 58.1%. This still falls short of steady 120 Hz. The separate Perfetto traces measured 94.8 → 97.0 latched buffers/s on opening and 83.9 → 91.2 on dismissal. Both opening traces contained only 23 latched buffers. These short intervals cannot establish per-buffer display deadlines. The title, queue and flick medians on the A34 were slower than the baseline, though all three met their existing limits. No unplugged energy test ran.
+
+All 18 [Windows](../tests/workloads/windows.json) and 23 [A34](../tests/workloads/a34.json) checks for these two apps passed. The existing limits remain in place. A new 180 KiB per frame guard covers Library opening on each target. For a two-app rerun use `--app folio,sona` and supply a copy of the matching budget containing only keys beginning with `folio/` or `sona/`. The full files also require Daybreak.
 
 ### Automated release checks
 

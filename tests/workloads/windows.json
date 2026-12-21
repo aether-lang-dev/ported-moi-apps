@@ -8,6 +8,6 @@
     "sona/gpu/titles-scroll": {"hz": 60, "p95_ms": 25},
     "sona/gpu/queue-scroll": {"hz": 60, "p95_ms": 25},
     "sona/gpu/swipe": {"hz": 60, "p95_ms": 25},
-    "sona/gpu/library": {"hz": 60, "p95_ms": 28, "peak_mib": 200},
+    "sona/gpu/library": {"hz": 60, "p95_ms": 28, "peak_mib": 200, "kib_frame": 180},
     "sona/gpu/dismiss": {"hz": 60, "p95_ms": 25}
 }
