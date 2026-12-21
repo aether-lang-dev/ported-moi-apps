@@ -94,6 +94,8 @@ jobs:
         run: ./moi.cmd test --suite ecosystem
       - name: Check report package isolation and a measurement round trip
         run: ./moi.cmd test --suite reports --target windows
+      - name: Restore persisted data across packaged Windows releases
+        run: ./moi.cmd test --suite production --target windows --runs 3
       - name: Check release recovery and window resource usage
         run: |
           foreach ($case in 'diagnostics','renderers','resilience') {

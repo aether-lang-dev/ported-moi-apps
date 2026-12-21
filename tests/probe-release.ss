@@ -27,9 +27,10 @@
           message "moi: first frame"))))))
 
 (ensure (or mobile? (equal? platform-name host)) "Choose the current desktop host or an Android ABI")
+(when (option 'physical) (ensure serial "Supply a device serial with --physical"))
 (when serial
   (ensure mobile? "Use --serial with an Android ABI")
-  (check-avd)
+  (check-fixture-device)
   (temporary-android-key!))
 
 (write-json (path app "moi.json") (obj (cons "id" id) '("name" . "Probe")

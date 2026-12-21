@@ -1,0 +1,37 @@
+;; Two releases share a private store. The second release must never seed it.
+(import
+  moi
+  moi/build
+  moi/diagnostics
+  moi/files)
+
+(def store (files/open-root "DATA_ROOT"))
+(def saved "library.txt")
+(def library-text
+  (apply string-append
+    (map (fn [id] (format "~d\tخواندن • Track 🙂 ~d\n" id (- 432 id)))
+      (iota 432))))
+
+(defn restore []
+  (if (equal? (build/app-version) "2.0.0")
+      (begin
+        (when (files/exists? store saved)
+          (error 'restore "expected clean storage"))
+        (files/write-text! store saved library-text))
+      (unless (equal? (files/read-text store saved) library-text)
+        (error 'restore "library changed during update")))
+  (unless (equal? (cdr (assq 'version diagnostics/release-info)) (build/app-version))
+    (error 'restore "diagnostic identity differs from app"))
+  (moi/log-line (format "Verified 432 rows, app ~a, SDK ~a"
+                    (build/app-version) (build/sdk-version))))
+
+(restore)
+
+(defevent update [taps event]
+  (on :tap [x y]
+    => (moi/log-line "Input reached release") (+ taps 1))
+  (else => taps))
+
+;; Static by design. Animation would conceal a missed foreground redraw.
+(moi/run 0 update
+  (fn [taps] (moi/clear (if (positive? taps) #x16865a #x214b86))))

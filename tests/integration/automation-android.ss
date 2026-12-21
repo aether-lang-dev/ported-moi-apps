@@ -1,5 +1,6 @@
 (load "tests/device.ss")
-(check-avd)
+(check-fixture-device)
+(define passes (if (option 'runs) (bounded 'runs 1 10 #t) 1))
 (define app-id (test-id "access"))
 (define probe-id (test-id "reader"))
 (define app (tmp "app"))
@@ -29,7 +30,10 @@
   (lambda ()
     (with-apk app-id release
       (lambda ()
-        (let ([pid (launch app-id)])
-          (await-log (lambda () (app-log pid)) "first frame")
-          (has (shell "am" "instrument" "-w" "-e" "app" app-id
-                      (cat probe-id "/org.moi.probe.AccessProbe")) "PASS Android accessibility"))))))
+        (do ([i 0 (+ i 1)]) ((= i passes))
+          (unless (zero? i) (shell "am" "force-stop" app-id))
+          (let ([pid (launch app-id)])
+            (await-log (lambda () (app-log pid)) "first frame")
+            (has (shell "am" "instrument" "-w" "-e" "app" app-id
+                        (cat probe-id "/org.moi.probe.AccessProbe")) "PASS Android accessibility")
+            (printf "Accessibility pass ~d of ~d\n" (+ i 1) passes)))))))

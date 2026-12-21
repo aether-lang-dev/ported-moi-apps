@@ -180,6 +180,52 @@ The Windows x64 process test samples thread count, handle count, private bytes a
 
 The Android fixture uses local records for a purchase, a save and a network write. Relaunch reads the saved page and checks one record per action. It never submits a transaction or takes a photo. For real remote operations, persist an operation ID and reconcile its outcome with the service before retrying. Neither a restored view nor an interrupted client can infer whether a server committed the request. The storage tests simulate write failures and database exhaustion, with no power cut or filling of the host disk.
 
+## Production validation
+
+Use [production.ss](../tests/integration/production.ss) to build two versions of a [small library app](../tests/production.moi) and verify their packaged releases. The first version writes 432 records with Persian, English and emoji to private storage. The update must read the exact bytes, report its own SDK and app versions and start again without reseeding. Omit `--source` to build both apps with the checkout, as the Windows CI job does. For the cross-SDK test, supply [RC1’s source ZIP](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.1) after verifying the signed checksums. The test checks its exact digest before running that SDK.
+
+```powershell
+$prior = 'dist/v1.0.0-rc.1/moi-source.zip'
+.\moi.cmd test --suite production --target windows --source $prior --runs 20
+.\moi.cmd test --suite automation --background
+.\moi.cmd test --suite resilience
+.\moi.cmd test --suite diagnostics
+.\moi.cmd test --suite core-scaling --target windows --runs 5
+.\moi.cmd test --suite compat-release --target windows
+```
+
+For physical Android tests, choose an unlocked ARM64 test phone and keep it connected. These commands install temporary release apps with fresh IDs, take foreground focus and remove the fixtures afterward. The production test uses Home, taps the fixture and captures the display to check its pixels. Keep other apps and private notifications off the screen. The accessibility test uses a temporary instrumentation client. Use a dedicated emulator for tests that change system settings, permissions or rotation.
+
+```powershell
+$device = '--target','arm64-v8a','--physical','--serial','DEVICE_SERIAL'
+.\moi.cmd test --suite production @device --source $prior --runs 24
+.\moi.cmd test --suite automation-android @device --runs 3
+.\moi.cmd test --suite core-scaling @device --runs 5
+.\moi.cmd test --suite compat-release @device
+```
+
+Replace `DEVICE_SERIAL` with the exact serial from `adb devices`. Production accepts 1–60 runs and defaults to six. Android accessibility and core scaling accept 1–10 runs and default to one. The physical-device path rejects emulators, missing serials, other suites and existing fixture IDs. A disposable signing key is shared by the two APK versions within one run. The test checks the signer and version code, installs the update in place, changes a static frame with a tap, checks the same process and visible pixels after each resume without a touch, then stops the process and verifies a fresh launch.
+
+### RC2 observations
+
+| Release fixture | Observed on December 21, 2026 |
+| --- | --- |
+| Windows 11 x64, Xeon E-2176M | The original archive seeded all 432 records. Each of 20 updated processes restored them and reported the correct release identity. Median elapsed time for one software smoke process, including three frames and exit, was 171 ms. |
+| Galaxy A34, Android 16, ARM64, USB | Installed app version 2.0.0 from RC1, then 2.0.1 from RC2 with the same test key. All 24 Home and resume cycles restored the green frame in the same process. A cold restart reset the transient frame and preserved all 432 records. Six memory samples ranged from 71,524 to 73,668 KiB PSS. |
+| Recovery and input | On Windows, 180 software window cycles disposed all subscriptions. Threads and handles stayed at 10 and 300 at cycles 100 and 180. GPU reset, software fallback, file recovery and sanitized diagnostics passed separately. Background UI Automation exercised editing and list navigation. The A34 completed three accessibility passes from fresh processes. |
+| Packages and examples | The combined release containing all 16 cross-platform packages ran on Windows and the A34. All 18 examples passed source checks for Windows and ARM64, with 47 host tests across eight projects. |
+
+These are fixture and process measurements. They do not predict frame rates in a media player or launch latency for a user's project. The Android test exercises a local APK update. Store delivery, an upgrade signed with an app owner's key, unscripted long sessions, spoken feedback and foreground Windows typing require separate checks. See [application validation](../PLAN.md#application-validation).
+
+With the earlier sequential measurement, a single A34 process reported 0.4933 ms for 400 children and 17.5555 ms for 3,200, exceeding the 24× limit. The interleaved probe above kept that limit. All five independent launches of the release probe on each platform passed the growth and controlled-edit checks. Median times across processes follow.
+
+| Target | 500 → 4,000 computed inputs | 400 → 3,200 stack children |
+| --- | --- | --- |
+| Windows x64, software | 0.0523 → 0.4125 ms | 0.4398 → 4.3202 ms |
+| Galaxy A34, SDL GPU | 0.0435 → 0.3990 ms | 0.3488 → 3.0660 ms |
+
+The benchmark measures CPU work before rendering. The first outlier remains unexplained. No runtime speedup is implied.
+
 ## Assistive technology
 
 The [accessibility fixture](../tests/accessibility.moi) combines a scrollable form, a 10,000-row list and a dialog. Both suites build temporary projects in release mode. They do not use an example app.
