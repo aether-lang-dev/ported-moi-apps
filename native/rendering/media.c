@@ -42,6 +42,7 @@ struct MoiMedia {
     LabelSize sizes[SIZE_SLOTS];
     unsigned next_size;
     int total;
+    unsigned pressured_pngs;
     Uint64 uploads;
     SDL_Renderer *renderer;
     SDL_GPUDevice *device;
@@ -119,6 +120,7 @@ static void release(Entry *entry) {
 static void clear_renderer(void) {
     moi_effects_clear();
     while (media->oldest) release(media->oldest);
+    media->pressured_pngs = 0;
     SDL_memset(media->sizes, 0, sizeof(media->sizes));
     for (int i = 0; i < 2; ++i) {
         if (media->effects[i]) SDL_DestroyGPURenderState(media->effects[i]);
@@ -176,7 +178,7 @@ SDL_Texture *moi_texture_find(const char *key) {
     return entry ? entry->texture : NULL;
 }
 
-static SDL_Texture *put_texture(const char *key, SDL_Surface *surface, int foreground) {
+static SDL_Texture *put_texture(const char *key, SDL_Surface *surface, int foreground, bool png) {
     if (!surface) return NULL;
     if (surface->h <= 0 || surface->w > MAX_PIXELS / surface->h) {
         SDL_DestroySurface(surface);
@@ -184,6 +186,12 @@ static SDL_Texture *put_texture(const char *key, SDL_Surface *surface, int foreg
         return NULL;
     }
     int pixels = surface->w * surface->h;
+    // Bimodal insertion for large, decoded PNGs. A cyclic scan just over
+    // budget otherwise evicts the next image before every draw. Reuse
+    // promotes immediately. Admit every eighth miss normally so a new
+    // working set replaces stale images even during a continuous scan.
+    bool probation = png && pixels >= 256 * 256 && media->total + pixels > MAX_PIXELS &&
+                     (++media->pressured_pngs % 8 != 0);
     while (media->total + pixels > MAX_PIXELS) {
         COUNT(PIXEL_EVICT);
         release(media->oldest);
@@ -209,7 +217,14 @@ static SDL_Texture *put_texture(const char *key, SDL_Surface *surface, int foreg
     entry->texture = texture;
     entry->next = media->buckets[entry->hash % SLOTS];
     media->buckets[entry->hash % SLOTS] = entry;
-    newest(entry);
+    if (probation && media->oldest) {
+        entry->newer = media->oldest;
+        entry->older = NULL;
+        media->oldest->older = entry;
+        media->oldest = entry;
+    } else {
+        newest(entry);
+    }
     entry->pixels = pixels;
     entry->foreground = foreground;
     media->total += pixels;
@@ -221,7 +236,7 @@ static SDL_Texture *put_texture(const char *key, SDL_Surface *surface, int foreg
 }
 
 SDL_Texture *moi_texture_put(const char *key, SDL_Surface *surface) {
-    return put_texture(key, surface, -1);
+    return put_texture(key, surface, -1, false);
 }
 
 SDL_Texture *moi_white_texture(void) {
@@ -272,7 +287,7 @@ static SDL_Texture *image(const char *name) {
     if (texture) return texture;
     char *path = moi_asset_path(name);
     if (!path) return NULL;
-    texture = moi_texture_put(name, SDL_LoadPNG(path));
+    texture = put_texture(name, SDL_LoadPNG(path), -1, true);
     SDL_free(path);
     return texture;
 }
@@ -627,7 +642,7 @@ static SDL_Texture *label(const char *text, const char *font, double size, int w
 #ifdef MOI_RENDER_BENCHMARK
         stats[RASTER_NS] += SDL_GetTicksNS() - start;
 #endif
-        texture = put_texture(key, surface, foreground);
+        texture = put_texture(key, surface, foreground, false);
     }
     if (foreground >= 0) *tint = 0xffffff;
     if (key != local) SDL_free(key);

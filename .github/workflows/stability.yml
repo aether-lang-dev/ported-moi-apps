@@ -120,6 +120,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./moi.cmd test --suite providers --target windows
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./moi.cmd test --suite texture-scan
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./moi.cmd test --suite desktop-release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./moi.cmd test --suite native-services --service plugin --target windows --build-only
