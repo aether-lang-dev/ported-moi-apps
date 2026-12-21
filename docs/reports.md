@@ -1,11 +1,11 @@
 # CSV, calendars and PDF reports
 
-Use these optional packages together or individually on Windows, Linux, macOS and Android. From an application directory with SDK 0.84.0, install the ones you need.
+Use these optional packages together or individually on Windows, Linux, macOS and Android. From an application directory with SDK 0.85.0, install the ones you need.
 
 ```sh
-moi add moi-csv@0.1.0
-moi add moi-datetime@0.1.0
-moi add moi-pdf@0.1.0
+moi add moi-csv@0.2.0
+moi add moi-datetime@0.2.0
+moi add moi-pdf@0.2.0
 ```
 
 [**Tally**](../examples/tally/) reads a selected CSV, counts logical records and exports a two-row report. Its [export library](../examples/tally/tally/exports.moi) keeps formatting separate from [document selection and saving](../examples/tally/main.moi). Run `moi deps .` before using hover help and signature tips in VS Code or Zed.
@@ -44,11 +44,11 @@ Write to a temporary file until the worker finishes, then replace the destinatio
 
 ## Choose a format
 
-**[moi-csv](https://github.com/moi-meta/moi-csv/tree/v0.1.0)** reads strict UTF-8 bytes or already-decoded text. It preserves empty fields and line breaks inside quotations. A reader returns one list per logical record, then EOF. A CSV condition carries one-based `row-number` and `column-number`. Check `cancelled?` before displaying a parse error. Use `write-row!` for lossless exchange. Use `write-safe-row!` to quote fields and prefix potential spreadsheet formulas with an apostrophe. This changes negative numbers too. Spreadsheet applications differ, especially after re-saving. See the [OWASP CSV guidance](https://owasp.org/www-community/attacks/CSV_Injection).
+**[moi-csv](https://github.com/moi-meta/moi-csv/tree/v0.2.0)** reads strict UTF-8 bytes or already-decoded text. It preserves empty fields and line breaks inside quotations. A reader returns one list per logical record, then EOF. A CSV condition carries one-based `row-number` and `column-number`. Check `cancelled?` before displaying a parse error. Use `write-row!` for lossless exchange. Use `write-safe-row!` to quote fields and prefix potential spreadsheet formulas with an apostrophe. This changes negative numbers too. Spreadsheet applications differ, especially after re-saving. See the [OWASP CSV guidance](https://owasp.org/www-community/attacks/CSV_Injection).
 
-**[moi-datetime](https://github.com/moi-meta/moi-datetime/tree/v0.1.0)** distinguishes exact POSIX seconds from calendar days. Use `dt/utc`, a fixed offset or a named zone. A repeated local time raises unless you specify `:earlier` or `:later` in `dt/to-instant`. A skipped time always raises. Add days to a civil date to keep a local deadline, or add seconds to an instant to measure elapsed time. Gregorian dates support years 1–9999, Jalali dates 1278–1479. English and Persian formatting is independent of the chosen calendar. Named zones cover UTC years 1900–2100 from [IANA](https://www.iana.org/time-zones) 2026f. Upgrade the package pin to receive new zone rules.
+**[moi-datetime](https://github.com/moi-meta/moi-datetime/tree/v0.2.0)** distinguishes exact POSIX seconds from calendar days. Use `dt/utc`, a fixed offset or a named zone. A repeated local time raises unless you specify `:earlier` or `:later` in `dt/to-instant`. A skipped time always raises. Add days to a civil date to keep a local deadline, or add seconds to an instant to measure elapsed time. Gregorian dates support years 1–9999, Jalali dates 1278–1479. English and Persian formatting is independent of the chosen calendar. Named zones cover UTC years 1900–2100 from [IANA](https://www.iana.org/time-zones) 2026f. Upgrade the package pin to receive new zone rules.
 
-**[moi-pdf](https://github.com/moi-meta/moi-pdf/tree/v0.1.0)** writes up to 512 A4 pages of 25 rows each, with a repeated heading and one to six columns. Return `:page-break` from the row procedure for an earlier break. Single-line labels must fit at 8 pt or larger and cannot exceed 256 characters. The writer embeds [Vazirmatn Regular](https://github.com/rastikerdar/vazirmatn/tree/v33.003) with a Unicode map. It supports English, unvocalized Persian including zero-width non-joiners, and common units. Keep mixed-direction labels short and separate units and names when reading order matters. Unsupported glyphs raise. It does not provide general paragraph layout, tagged PDF accessibility or a print dialog.
+**[moi-pdf](https://github.com/moi-meta/moi-pdf/tree/v0.2.0)** writes up to 512 A4 pages of 25 rows each, with a repeated heading and one to six columns. Return `:page-break` from the row procedure for an earlier break. Single-line labels must fit at 8 pt or larger and cannot exceed 256 characters. The writer embeds [Vazirmatn Regular](https://github.com/rastikerdar/vazirmatn/tree/v33.003) with a Unicode map. It supports English, unvocalized Persian including zero-width non-joiners, and common units. Keep mixed-direction labels short and separate units and names when reading order matters. Unsupported glyphs raise. It does not provide general paragraph layout, tagged PDF accessibility or a print dialog.
 
 ## Release footprint
 

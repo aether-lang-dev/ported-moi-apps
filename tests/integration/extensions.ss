@@ -81,8 +81,8 @@
   (lambda (name alias)
     (let ([dir (tmp name)])
       (moi "new" dir)
-      (moi "add" "moi-forms@0.3.0" "--project" dir)
-      (moi "add" "moi-channels@0.1.1" "--project" dir)
+      (moi "add" "moi-forms@0.4.0" "--project" dir)
+      (moi "add" "moi-channels@0.2.0" "--project" dir)
       (save (path dir "tests/extension.moi")
         (format "(import (open moi/test) moi-forms:~a moi-channels:jobs)
 (test \"field errors are ordered and hygienic\"
@@ -108,6 +108,6 @@
 ;; Real schema rules and native package hovers work without loading their code.
 (let ([dir (tmp "Preferences")])
   (moi "new" dir)
-  (for-each (lambda (name) (moi "add" (cat name "@0.1.0") "--project" dir))
+  (for-each (lambda (name) (moi "add" (cat name "@0.2.0") "--project" dir))
             '("moi-settings" "moi-crypto" "moi-secure-storage" "moi-csv" "moi-datetime" "moi-pdf"))
   (ok scheme "--libdirs" (cat "tests/mocks" sep "scheme") "--script" "tests/data-editor.ss" dir))

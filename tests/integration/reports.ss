@@ -4,8 +4,8 @@
 (define original (text (path app "moi.json")))
 (define (install name)
   (moi "add" (if (option 'source)
-                 (absolute (path (option 'source) (cat name "-0.1.0.zip")))
-                 (cat name "@0.1.0"))
+                 (absolute (path (option 'source) (cat name "-0.2.0.zip")))
+                 (cat name "@0.2.0"))
        "--project" app "--target" platform-name))
 
 (define (program selected)
