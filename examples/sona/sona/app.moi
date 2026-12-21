@@ -5,6 +5,7 @@
     moi/view
     moi/layout
     moi/files
+    moi-settings/store:store
     moi/canvas
     moi/window
     moi/system
@@ -76,13 +77,14 @@
     (set! writable? #f)
     (guard (e [else (deck-update initial [notice "Can’t read settings · using session defaults"])])
       (set! root (files/open-root (or (getenv "SONA_STORE") "Sona")))
-      (let-values ([(prefs origin) (files/read-snapshot root "settings.scm" decode-settings)])
-        (set! requested (or prefs (settings initial)))
+      (let-values ([(prefs origin) (store/restore preferences root "settings.scm")])
+        (set! requested (if (eq? origin 'missing) (settings initial) prefs))
         (set! writable? #t)
-        (if (not prefs) initial
-          (deck-update initial [likes (car prefs)] [gain (cadr prefs)]
-            [day (caddr prefs)] [pinned (cadddr prefs)] [sheet (cadddr prefs)]
-            [folder (list-ref prefs 4)]
+        (if (eq? origin 'missing) initial
+          (deck-update initial [likes (cdr (assq :likes prefs))] [gain (cdr (assq :gain prefs))]
+            [day (cdr (assq :day prefs))] [pinned (cdr (assq :pinned prefs))]
+            [sheet (cdr (assq :pinned prefs))]
+            [folder (cdr (assq :folder prefs))]
             [notice (if (eq? origin 'previous) "Recovered previous settings" initial.notice)])))))
   (defn save-settings [prefs]
     (fn [send!]
@@ -90,7 +92,7 @@
       ((async/perform :settings
           (fn [_ cancelled?]
             (unless (cancelled?)
-              (files/write-snapshot! root "settings.scm" (format "~s" prefs) decode-settings))
+              (store/save! preferences root "settings.scm" prefs))
             #t)
           5 :settings) send!)))
   (defn volume [d]

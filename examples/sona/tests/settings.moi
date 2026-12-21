@@ -1,12 +1,15 @@
 (import
   (open moi/test)
+  moi-settings:prefs
   (open sona/model)
   (open sona/settings))
 
 (test "Restore settings without starting playback or reapplying a user action"
   (def state (deck-new [likes '("hello")] [pinned #t] [folder "Music"]))
-  (expect (decode-settings (format "~s" (settings state))) => (settings state))
-  (expect (decode-settings "(() .7)") => '(() .7 #f #f #f))
+  (expect (decode-settings (prefs/encode preferences (settings state))) => (settings state))
+  (expect (decode-settings "(() .7)") => (settings (deck-new [gain .7])))
+  (expect (decode-settings (format "~s" '(("hello") .72 #f #t "Music"))) => (settings state))
+  (expect-raises condition? (decode-settings "(moi-settings 2 ())"))
   (expect (not (settings-changed? state (deck-update state [gain .5] [sheet #t]))))
   (expect (settings-changed? state (deck-update state [day #t])))
   (for-each (fn [s] (expect-raises condition? (decode-settings s)))

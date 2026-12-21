@@ -16,7 +16,7 @@ Opening a file starts it at the front of the queue. Dropping files onto the wind
 
 ## Playback
 
-Sona saves favorites, volume, theme, pinned layout and the library folder in [recoverable settings](../../docs/services.md#recoverable-settings). Volume changes settle for 400 ms before saving. A dedicated worker serializes writes and the app flushes pending settings on exit. If the primary file is damaged, Sona can load `settings.scm.prev`. If neither copy validates it uses session defaults and leaves the originals untouched.
+Sona saves favorites, volume, theme, pinned layout and the library folder with [moi-settings](../../docs/services.md#recoverable-settings). The first successful save migrates either legacy file format. Back up `settings.scm` before downgrading. Volume changes settle for 400 ms before saving. A dedicated worker serializes writes and the app flushes pending settings on exit. If the primary file is damaged, Sona can load `settings.scm.prev`. If neither copy validates it uses session defaults and leaves the originals untouched.
 
 Shuffle visits each queued track once. Repeat Off stops at the end, Repeat All starts a new pass, and Repeat One stays on the current track. Previous retraces recent selections.
 

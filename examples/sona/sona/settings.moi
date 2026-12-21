@@ -1,24 +1,38 @@
 (library (sona settings)
-  (export decode-settings settings settings-changed?)
-  (import (open sona/model))
+  (export preferences decode-settings settings settings-changed?)
+  (import
+    moi-settings:prefs
+    (open sona/model))
 
-  ;;; Validate saved text and return five preferences. Older files contain only favorites and volume.
+  (prefs/defsettings Fields
+    [likes '() (fn [xs] (and (list? xs) (for-all string? xs)))]
+    [gain .72 (fn [x] (and (real? x) (<= 0 x 1)))]
+    [day #f]
+    [pinned #f]
+    [folder #f (fn [path] (or (not path) (string? path)))])
+
+  (defn entries [likes gain day pinned folder]
+    (list (cons :likes likes) (cons :gain gain) (cons :day day)
+      (cons :pinned pinned) (cons :folder folder)))
+
+  ;;; Migrate the original favorite/volume pair and the later five-field file.
+  ;;; **Example**  `(prefs/defaults preferences)`
+  (def preferences
+    (prefs/versioned Fields 1
+      (fn [revision values]
+        (unless (and (zero? revision) (list? values) (memv (length values) '(2 5)))
+          (error 'settings "Invalid Sona settings"))
+        (apply entries (if (= (length values) 2) (append values '(#f #f #f)) values)))))
+
+  ;;; Validate saved text without writing during recovery.
   ;;; **Example**  `(decode-settings "(() 0.8)")`
   (defn decode-settings [text]
-    (let* ([port (open-input-string text)] [prefs (read port)])
-      (unless (and (list? prefs) (memv (length prefs) '(2 5))
-          (list? (car prefs)) (for-all string? (car prefs))
-          (real? (cadr prefs)) (<= 0 (cadr prefs) 1) (eof-object? (read port))
-          (or (= (length prefs) 2)
-            (and (boolean? (caddr prefs)) (boolean? (cadddr prefs))
-              (or (not (list-ref prefs 4)) (string? (list-ref prefs 4))))))
-        (error 'settings "Invalid Sona settings"))
-      (if (= (length prefs) 2) (append prefs '(#f #f #f)) prefs)))
+    (prefs/decode preferences text))
 
-  ;;; Extract the five preferences from a deck without persisting playback or pending actions.
+  ;;; Extract just the five preferences without playback or pending actions.
   ;;; **Example**  `(settings (deck-new))`
   (defn settings [{deck likes gain day pinned folder}]
-    (list likes gain day pinned folder))
+    (entries likes gain day pinned folder))
 
   ;;; Return true when a change needs an immediate save. Volume drags settle separately.
   ;;; **Example**  `(settings-changed? before after)`
