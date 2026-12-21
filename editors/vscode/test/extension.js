@@ -130,6 +130,12 @@ exports.run = async function () {
     await checkHover(cases, "screen/tap!", 8, /center of the keyed node/);
     await checkHover(cases, "with-fixture", 5, /cleanup expression/);
     await checkHover(cases, "expect-raises", 5, /Unexpected exceptions/);
+    const report = await vscode.workspace.openTextDocument(path.resolve(__dirname, "../../../examples/tally/tally/exports.moi"));
+    await vscode.window.showTextDocument(report);
+    await checkHover(report, "csv/write-safe-row!", 6, /apostrophe/);
+    await checkHover(report, "dt/format-date", 5, /fa-IR/);
+    await checkHover(report, "dt/utc", 4, /scheme\s+dt\/utc\s/);
+    await checkHover(report, "pdf/write-report", 8, /512 pages/);
     if (process.env.MOI_EDITOR_REPORT) {
         require("node:fs").writeFileSync(process.env.MOI_EDITOR_REPORT, "PASS");
     }
