@@ -388,15 +388,19 @@
                               (t:color (node-theme n) 'outline)))))))
     (define (paint n)
       (indicators n)
-      (let ([box (node-visible-bounds n)])
-        (when (and (positive? (l:width box)) (positive? (l:height box))
+      ;; Containers still participate in the indicator pass above, but
+      ;; without a painter they need no translated or clipped rectangle.
+      (let* ([painter (node-painter n)]
+             [box (and (or painter (memq (node-role n) '(label button field checkbox switch radio slider progress choice surface backdrop skeleton divider)))
+                       (node-visible-bounds n))])
+        (when (and box (positive? (l:width box)) (positive? (l:height box))
                    (< (l:x box) (l:width screen)) (< (l:y box) (l:height screen))
                    (> (+ (l:x box) (l:width box)) 0) (> (+ (l:y box) (l:height box)) 0)
-                   (not (hidden-source? tree n))
-                   (or (node-painter n) (memq (node-role n) '(label button field checkbox switch radio slider progress choice surface backdrop skeleton divider))))
+                   (not (hidden-source? tree n)))
           (c:clip box (lambda ()
-            (c:opacity (if (or (node-enabled? n) (eq? (node-role n) 'surface)) 1 .5)
-              (lambda () (with-paint-node n ((or (node-painter n) default-paint) tree n)))))))))
+            (define (render) (with-paint-node n ((or painter default-paint) tree n)))
+            (if (or (node-enabled? n) (eq? (node-role n) 'surface))
+                (render) (c:opacity .5 render)))))))
     ;; Capture only the scene behind the first glass panel. Every glass
     ;; surface samples that same scene so overlays cannot feed back.
     (define front

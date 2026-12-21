@@ -483,7 +483,9 @@
     (let ([box (frame-shift (lab:bounds n (node-raw n)) (node-frame n) 1)])
       (if (null? (node-parents n)) box
           (let loop ([parents (node-parents n)] [x (l:x box)] [y (l:y box)])
-            (if (null? parents) (l:bounds x y (l:width box) (l:height box))
+            (if (null? parents)
+                (if (and (= x (l:x box)) (= y (l:y box))) box
+                    (l:bounds x y (l:width box) (l:height box)))
                 (let* ([p (car parents)] [d (scroll-position p)])
                   (if (horizontal? p)
                       (loop (cdr parents) (- x d) y)
@@ -495,7 +497,14 @@
         ;; the viewport. Never round this sliver up to a whole native pixel.
         (let ([extent (- (min (+ x (span a horizontal?)) (+ y (span b horizontal?))) (max x y))])
           (if (< extent 1e-7) 0 extent))))
-    (l:bounds (max (l:x a) (l:x b)) (max (l:y a) (l:y b)) (size #t) (size #f)))
+    ;; Reuse the immutable rectangle for fully contained rows. Keep
+    ;; slivers on the precision-sensitive path above.
+    (if (and (>= (l:width a) 1e-7) (>= (l:height a) 1e-7)
+             (>= (l:x a) (l:x b)) (>= (l:y a) (l:y b))
+             (<= (+ (l:x a) (l:width a)) (+ (l:x b) (l:width b)))
+             (<= (+ (l:y a) (l:height a)) (+ (l:y b) (l:height b))))
+        a
+        (l:bounds (max (l:x a) (l:x b)) (max (l:y a) (l:y b)) (size #t) (size #f))))
   (define (node-visible-bounds n)
     ;; Resolve clips at sample time. Clipping is independent of scrolling
     ;; and must never introduce a scroll lane or consume a gesture.

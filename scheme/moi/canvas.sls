@@ -68,7 +68,19 @@
       (parameterize ([blend v]) (thunk))))
   (define (pack-state)
     (note-paint (alpha))
-    (pack (append (matrix) (cons (alpha) (scissor)) (list (blend)))))
+    ;; Write the same twelve doubles as MoiPaint without constructing
+    ;; an intermediate list for each label, fill and image. Captures keep
+    ;; these bytes for comparison, so each snapshot owns its storage.
+    (let ([data (make-bytevector 96)])
+      (define (put i x)
+        (bytevector-ieee-double-native-set! data i (coordinate x)))
+      (do ([xs (matrix) (cdr xs)] [i 0 (+ i 8)]) ((null? xs))
+        (put i (car xs)))
+      (put 48 (alpha))
+      (do ([xs (scissor) (cdr xs)] [i 56 (+ i 8)]) ((null? xs))
+        (put i (car xs)))
+      (put 88 (blend))
+      data))
   (define (transform a b c d x y thunk)
     (apply (lambda (aa bb cc dd xx yy)
              (parameterize ([matrix (list (+ (* aa a) (* cc b)) (+ (* bb a) (* dd b))
@@ -393,7 +405,8 @@
   (define (label-size size text)
     (unless (and (real? size) (< 0 size 1025)
                  (string? text) (<= (string-length text) 8192)
-                 (not (memv #\nul (string->list text))))
+                 (let scan ([i (- (string-length text) 1)])
+                   (or (< i 0) (and (not (char=? #\nul (string-ref text i))) (scan (- i 1))))))
       (error 'canvas "invalid label size or text" size))
     (inexact size))
   (define measure-text

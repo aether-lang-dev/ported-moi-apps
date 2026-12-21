@@ -61,6 +61,18 @@
 (define (pos) (u:scroll-position (node 'list)))
 (mount items)
 (expect (= 6 builds))
+;; Repeated hit, accessibility and paint passes over a contained row can
+;; share its immutable rectangle. A later scroll must compute a fresh clip.
+(let ([sample (u:make-tree)])
+  (define (lookup key) (find (lambda (n) (equal? (u:node-key n) key)) (u:nodes sample)))
+  (u:reconcile! sample (u:lazy-column 'lane data values (lambda (i) (u:label 'value "Row")) 40) box)
+  (let ([original (u:node-visible-bounds (lookup 0))])
+    (expect (eq? original (u:node-bounds (lookup 0))))
+    (u:scroll-to! sample (lookup 'lane) 3.25)
+    (expect (= 36.75 (l:height (u:node-visible-bounds (lookup 0)))))
+    (expect (= 40 (l:height original)))
+    (u:scroll-to! sample (lookup 'lane) 0)
+    (expect (= 40 (l:height (u:node-visible-bounds (lookup 0)))))))
 (expect (= 399840 (u:scroll-limit (node 'list))))
 (expect (map u:node-key (u:semantics tree)) => '(list 0 1 2 3))
 (define first-id (u:node-id (node 2)))

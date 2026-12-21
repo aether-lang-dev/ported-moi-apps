@@ -16,6 +16,10 @@
     (expect-raises condition? (c:asset-bytes "../app.boot"))
     (expect-raises condition? (c:image-size "missing.png"))
     (expect-raises condition? (c:measure-text 14 "bad" "none.ttf"))
+    (for-each (lambda (s)
+                (expect-raises condition? (c:measure-text 14 s))
+                (expect-raises condition? (c:label 0 0 14 0 s)))
+              (list "\x0;head" "a\x0;b" "tail\x0;" (make-string 8193 #\x)))
     (expect-raises condition? (c:fill-path '((0 0) (1 1) (2 2)) 0))
     ;; Long UTF-8 cache keys must retain the part after the stack buffer.
     (let* ([prefix (make-string 132 #\é)]
