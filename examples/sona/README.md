@@ -8,7 +8,7 @@ The main menu shows the installed Sona version in the lower left, above the syst
 
 ## Open media from another app
 
-Sona 0.9.5 declares its [audio and video formats](moi.json) through the SDK's [file handling](../../docs/projects.md#open-files-from-the-operating-system). To add it to **Open with**, first unpack the release into a permanent location. Run `.\Sona.exe --register` on Windows or `./Sona --register` on Linux. Choose Sona as the default in Windows Settings or your desktop's file properties. Use `--unregister` before moving the folder. On macOS, install Sona.app and choose it in Finder. On Android, select Sona when opening a supported content URI from a file manager. The default choice stays with you.
+Sona 0.10.0 declares its [audio and video formats](moi.json) through the SDK's [file handling](../../docs/projects.md#open-files-from-the-operating-system). To add it to **Open with**, first unpack the release into a permanent location. Run `.\Sona.exe --register` on Windows or `./Sona --register` on Linux. Choose Sona as the default in Windows Settings or your desktop's file properties. Use `--unregister` before moving the folder. On macOS, install Sona.app and choose it in Finder. On Android, select Sona when opening a supported content URI from a file manager. The default choice stays with you.
 
 The Library sheet samples the landscape as it moves. Its tint and highlights share one gradient. The dimmer leaves the solid interior alone, and a fully covered video can skip drawing without changing playback or the paused frame. Reversing the animation reveals the player as soon as the sheet moves away.
 
