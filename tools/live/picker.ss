@@ -57,12 +57,10 @@
 (define (capture?) (or picking? preview))
 ;; Escape normally exits a window with no application back handler.
 ;; Arming and dismissing tools also repaint without reconciling the app.
-(define (sync-capture! back! close-menu!)
-  (when tree
-    (when (capture?)
-      (close-menu!)
-      (when (tree:pressed tree) (tree:input! tree '(cancel))))
-    (back! (if (or (capture?) (tree:back-message tree)) 1 0))))
+(define (sync-capture! close-menu!)
+  (when (and tree (capture?))
+    (close-menu!)
+    (when (tree:pressed tree) (tree:input! tree '(cancel)))))
 (define (overlay! draw current screen)
   (hashtable-clear! regions)
   (hashtable-clear! painted)

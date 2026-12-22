@@ -64,6 +64,12 @@
         ;; Exercise real Windows extended key messages independently of
         ;; the UIA scroll provider. The form reopened at the last page.
         (post window 7 0 0)
+        ;; The UIA probe returned focus to Save. Also exercise the actual
+        ;; Escape key path when running unattended with --background.
+        (press 13 #x1c)
+        (see "|Close/43/1048580")
+        (press 27 #x01)
+        (see "|Save/43/1048580")
         (press 9 #x0f)
         (press 36 #x147)
         (see "|Row 0/43/")

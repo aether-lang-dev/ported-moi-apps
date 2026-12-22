@@ -468,6 +468,8 @@
     (define published-revision -1)
     (define published-focus #f)
     (define published-selection #f)
+    (define page-back 0)
+    (define published-back 0)
     (define last-frame #f)
     (define paint-frame (make-frame-painter))
     (define menu-owner #f)
@@ -518,11 +520,18 @@
           ;; A reducer can veto an edit by returning the identical model.
           ;; Settle it before keyboard sync and paint even on a cached frame.
           [else (reject-pending! (tree-editor tree))])
-        ;; A retiring modal changes Back ownership on its final frame even
-        ;; when the app model has not changed.
-        (unless (eq? published-nodes (nodes tree))
-          (handle-back! (if (or (modal-closing? tree) (back-message tree)) 1 0)))
-        (session:sync-capture! handle-back! close-menu!)
+        ;; A focus group, composition or selection menu can claim Back
+        ;; without rebuilding the tree. Retiring layers consume it silently.
+        (session:sync-capture! close-menu!)
+        (when (and menu-owner (not (eqv? menu-owner (field-id)))) (close-menu!))
+        ;; Finding the focused group walks the tree. Do not repeat that
+        ;; search for every animation frame or text selection change.
+        (unless (and (eq? published-nodes (nodes tree)) (eq? published-focus (focused tree)))
+          (set! page-back (cond [(modal-closing? tree) 2] [(back-message tree) 1] [else 0])))
+        (let ([state (if (or (session:capture?) (preedit (tree-editor tree)) menu-owner) 1 page-back)])
+          (unless (= published-back state)
+            (handle-back! state)
+            (set! published-back state)))
         (trace:measure 'semantics
           ;; Reconciliation replaces the node list. In between, only
           ;; scrolling, animated bounds, focus, selection and scale affect semantics.
@@ -545,10 +554,7 @@
         (let ([continuous?
                 (trace:measure 'draw
                   (session:paint! paint-frame now (reduced-motion? tree) draw tree screen))])
-          (when menu-owner
-            (if (eqv? menu-owner (field-id))
-                (f:paint-menu tree menu-press)
-                (close-menu!)))
+          (when menu-owner (f:paint-menu tree menu-press))
           (and (or continuous? (animating? tree)) (frame-interval)))))
     (define (interaction)
       (list menu-owner menu-press (tree-revision tree) (focused tree) (focus-visible? tree) (hovered tree) (pressed tree)
@@ -590,7 +596,10 @@
               (set! touch-start #f)
               result)])]
         [(move hover) (and (not menu-press) (dispatch event))]
-        [else (close-menu!) (dispatch event)]))
+        [else
+         (cond [(and menu-owner (equal? event '(key escape)))
+                (if (preedit (tree-editor tree)) (dispatch event) (begin (close-menu!) #f))]
+               [else (close-menu!) (dispatch event)])]))
     (define (route code now)
       (cond
         [(= code 10)
