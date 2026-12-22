@@ -13,15 +13,6 @@
           (run "cmake" "--build" tmp)
           (run "cmake" "--install" tmp))
         dir)))
-;; CMake caches the absolute -S path. Retire only a cache owned by this
-;; checkout's previous entry point, leaving unrelated CMake trees alone.
-(define (retire-native-cache! dir)
-  (let ([cache (safe! (path dir "CMakeCache.txt"))]
-        [previous (cat "CMAKE_HOME_DIRECTORY:INTERNAL=" (path root "native"))])
-    (when (and (file? cache)
-               (exists (lambda (line) ((if windows? string-ci=? string=?) (slashes line) previous))
-                       (lines cache)))
-      (remove-file cache))))
 (define (desktop-compile)
   (define cmake (if windows? (path cmake-bin "cmake.exe") "cmake"))
   (define plugins? (file? (path plugins "packages.txt")))
@@ -61,7 +52,6 @@
       (trace "Ninja confirmed Windows native outputs are current")
       (begin
         (when windows? (remove-file stamp) (vs!))
-        (retire-native-cache! native)
         (apply run cmake "-S" source "-B" native "-G" "Ninja" "-DCMAKE_BUILD_TYPE=Release" options)
         (run cmake "--build" native)
         (when windows? (save stamp signature)))))

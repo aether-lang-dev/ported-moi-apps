@@ -27,7 +27,7 @@ The [SDK 2 index](https://moi-meta.github.io/moi-registry/registry-sdk2.json) re
 
 - [x] Freeze [1,080 contract rows](api/2.0.0.scm) and document the only switch removal since beta. Check drift in the compiler, CLI, packages and both editor clients. Keep the stable installer on 1.1.0.
 - [x] Audit the SDK and 24 package checkouts for retired modules, old plugin interfaces and stray outputs. Reproduce each package ZIP from its signed revision. Check the version and digest for all 24 active API pages. Keep the 105 earlier pins immutable.
-- [x] Remove the schema 1 documentation converter, superseded inventories and old mascot signing switch. Reuse archived reference entries by exact identity. Reject release ZIPs containing local caches, bytecode, signing files or build artifacts.
+- [x] Remove the schema 1 documentation converter, superseded inventories and old mascot signing switch and the pre-0.81 CMake cache migration. Reuse archived reference entries by exact identity. Reject release ZIPs containing local caches, bytecode, signing files or build artifacts.
 - [x] Check [Windows and Android release upgrades](docs/testing.md#production-validation), package isolation and foreground repaint. Run Linux and both preview Mac desktop suites on GitHub runners. Exercise the clean Windows installer and a GitHub-built Android starter on an API 35 emulator. Keep example builds manual.
 - [x] Compare launch, idle, rendering and allocations with [six paired release runs](docs/testing.md#release-comparison-for-20-rc1). Text scrolling stayed near 60 FPS. Both versions missed the frame budget on the artwork stress test.
 

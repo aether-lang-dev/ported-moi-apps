@@ -43,7 +43,7 @@
                                    (member p '(".." ".git" "__pycache__" "node_modules" ".gradle" ".ds_store" "thumbs.db")))
                                  parts)
                          (member (ext file) '("py" "pyc" "pyo" "bak" "orig" "rej" "apk" "aab" "jks" "p12"))
-                         (exists (lambda (s) (starts? file s)) '("build/" "dist/" "editors/zed/target/"))))
+                         (exists (lambda (s) (starts? file s)) '("build/" "dist/" "native/" "android/" "editors/zed/target/"))))
                 "Unexpected SDK artifact ~a" entry)))
     files))
 (define (release-guide dir)
