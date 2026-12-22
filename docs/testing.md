@@ -114,7 +114,7 @@ Each CPU measurement uses the median of seven warmed samples with collection bef
 
 ### Paired gallery benchmark
 
-For a paired Windows comparison, verify the [1.1.0 signature and checksums](https://github.com/moi-meta/moi/releases/tag/v1.1.0), then run the command below from the candidate checkout. Only the synthetic 10,000-row gallery accepts a source archive. Both SDKs build before timing starts. Each pair alternates which SDK launches first. Use an even run count, keep the desktop visible and record the backend and refresh rate.
+For a paired Windows comparison, verify the [1.1.0 signature and checksums](https://github.com/moi-meta/moi/releases/tag/v1.1.0), then run the command below from the candidate checkout. To compare with RC1, substitute the [signed 2.0.0-rc.1 source ZIP](https://github.com/moi-meta/moi/releases/tag/v2.0.0-rc.1). Only the synthetic 10,000-row gallery accepts a source archive for paired runs. Both the gallery and production upgrade tests reject other archive digests. Both SDKs build before timing starts. Each pair alternates which SDK launches first. Use an even run count, keep the desktop visible and record the backend and refresh rate.
 
 ```powershell
 .\moi.cmd test --suite workloads --target windows --app gallery --runs 6 --source dist/v1.1.0/moi-source.zip
