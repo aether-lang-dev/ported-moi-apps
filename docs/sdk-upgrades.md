@@ -1,28 +1,30 @@
-# Upgrade to moi 1.0.0
+# Upgrade to moi 1.0.1
 
-The first stable SDK keeps the [API, language and plugin ABI](api-stability.md) reviewed in 0.85.0. Projects on RC1 or RC2 can keep their package versions and Android locks. On 0.85.0, check that each pin allows 1.0.0. Upgrade older pins on 0.85.0 before switching SDKs. For earlier projects, [move to 0.85.0 first](#move-a-working-checkout).
+From 1.0.0, update your SDK pin and rebuild each Android variant to receive the [Back navigation fix](navigation.md#android-back). Keep existing package versions and Android locks. Projects with a private Back adapter should remove it from every flavor before rebuilding. The published package catalog, [public API, language and plugin ABI](api-stability.md) are unchanged.
+
+Projects on RC1 or RC2 can keep their package versions and Android locks. On 0.85.0, check that each pin allows 1.0.1. Upgrade older pins on 0.85.0 before switching SDKs. For earlier projects, [move to 0.85.0 first](#move-a-working-checkout).
 
 ## Upgrade a project
 
 1. Save a working revision including `.moi-version`, `moi.json` and `moi-lock/`. Keep the old SDK installed. When upgrading an installed app, back up representative data and keep the signing key.
-2. Run the [stable installer](../README.md#installation) with `MOI_VERSION` unset. A stable install updates the default launcher for **unpinned projects**. Pin any project that needs to keep its old SDK before you install. For an exact install after a newer version ships, set `MOI_VERSION` to `1.0.0` just for the installer.
-3. Preview the change from the installed 1.0.0 SDK, even when the project still selects an older one. Substitute your `MOI_SDK` root if customized.
+2. Run the [stable installer](../README.md#installation) with `MOI_VERSION` unset. A stable install updates the default launcher for **unpinned projects**. Pin any project that needs to keep its old SDK before you install. For an exact install after a newer version ships, set `MOI_VERSION` to `1.0.1` just for the installer.
+3. Preview the change from the installed 1.0.1 SDK, even when the project still selects an older one. Substitute your `MOI_SDK` root if customized.
 
 **Windows PowerShell**
 
 ```powershell
-& "$HOME/.moi/sdk/moi/1.0.0/moi.cmd" upgrade --dry-run --project . --target windows
+& "$HOME/.moi/sdk/moi/1.0.1/moi.cmd" upgrade --dry-run --project . --target windows
 ```
 
 **Linux x64 and macOS preview**
 
 ```sh
-"$HOME/.moi/sdk/moi/1.0.0/moi" upgrade --dry-run --project . --target linux
+"$HOME/.moi/sdk/moi/1.0.1/moi" upgrade --dry-run --project . --target linux
 ```
 
 Use `--target macos` on a Mac. Repeat for each Android ABI and flavor. Review the [package migration table](#package-migration-table). The dry run leaves project files untouched.
 
-4. Put the single line `1.0.0` in [`.moi-version`](projects.md#pin-a-project-to-an-sdk) next to `moi.json`. Run `moi docs` at the project root and check the version. Restart the [editor language server](editors.md#use-the-project-sdk).
+4. Put the single line `1.0.1` in [`.moi-version`](projects.md#pin-a-project-to-an-sdk) next to `moi.json`. Run `moi docs` at the project root and check the version. Restart the [editor language server](editors.md#use-the-project-sdk).
 5. Restore the dependencies and verify each shipping target. For example, on Windows run
 
 ```sh

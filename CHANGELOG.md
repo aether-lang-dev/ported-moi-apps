@@ -1,8 +1,10 @@
 # Release notes
 
-## Unreleased
+## 1.0.1 · Android Back navigation
 
-- Android Back now dismisses one layer or pops one screen in apps targeting Android 16, including three-button navigation, edge gestures and hardware keys. Rebuild existing apps and [remove any private Back adapter](docs/navigation.md#android-back). Escape and Back dismiss a field's selection menu before leaving the page.
+- Android Back now dismisses one layer or pops one screen at a time, including in apps targeting Android 16. The system Back button, committed edge swipes and hardware Back keys share the existing view action. Android handles Back at the first root.
+- Escape and Back dismiss a field’s selection menu before leaving the page. A closing panel absorbs further presses until its exit finishes.
+- [Upgrade the SDK](https://github.com/moi-meta/moi/blob/v1.0.1/docs/sdk-upgrades.md#upgrade-a-project) and rebuild your app. Standard navigation needs no code changes. If you added a native Back workaround, [remove the adapter](https://github.com/moi-meta/moi/blob/v1.0.1/docs/navigation.md#android-back). VS Code and Zed clients remain at 0.48.3.
 
 ## 1.0.0 · First stable release
 

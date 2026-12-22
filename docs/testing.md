@@ -182,10 +182,10 @@ The Android fixture uses local records for a purchase, a save and a network writ
 
 ## Production validation
 
-Use [production.ss](../tests/integration/production.ss) to build two versions of a [small library app](../tests/production.moi) and verify their packaged releases. The first version writes 432 records with Persian, English and emoji to private storage. The update must read the exact bytes, report its own SDK and app versions and start again without reseeding. Omit `--source` to build both apps with the checkout, as the Windows CI job does. For a cross-SDK test, verify the signed checksums of the [RC2 source ZIP](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.2) first. The suite accepts only the published RC1 and RC2 source digests and derives the expected version from the digest before extraction.
+Use [production.ss](../tests/integration/production.ss) to build two versions of a [small library app](../tests/production.moi) and verify their packaged releases. The first version writes 432 records with Persian, English and emoji to private storage. The update must read the exact bytes, report its own SDK and app versions and start again without reseeding. Omit `--source` to build both apps with the checkout, as the Windows CI job does. For a cross-SDK test, verify the signed checksums of the [1.0.0 source ZIP](https://github.com/moi-meta/moi/releases/tag/v1.0.0) first. The suite accepts only the published 1.0.0, RC1 and RC2 source digests and derives the expected version from the digest before extraction.
 
 ```powershell
-$prior = 'dist/v1.0.0-rc.2/moi-source.zip'
+$prior = 'dist/v1.0.0/moi-source.zip'
 .\moi.cmd test --suite production --target windows --source $prior --runs 20
 .\moi.cmd test --suite automation --background
 .\moi.cmd test --suite resilience
@@ -343,6 +343,8 @@ The [fixture](../tests/back.moi) starts three visits deep. The [suite](../tests/
 
 Run the [distribution checks](#distribution-and-native-view-checks) with `--serial` to exercise Back after resume with a native tile mounted. The Windows `automation` suite checks Escape on a release dialog, including in background mode. Headless navigation tests cover composition, RTL, stale visit IDs and interrupted dismissal.
 
+For the 1.0.1 fix, the x86-64 release fixture passed on Android 16 with targets 36 and 35, Android 15 with target 35 and Android 11 with target 36. Windows x64 release automation verified Escape. Android 15 also passed both native tile checks after resume. Android testing used emulators and injected key events. Continuous system gesture previews and physical hardware were outside this test run.
+
 ### Build the mascot demo
 
 ```powershell
@@ -450,9 +452,9 @@ The tool builds each top-level `.moi` file and each project containing `moi.json
 For a regular SDK release, run the following from the tested commit. For an explicitly requested release with apps, stage all six collections, standalone demos and both legacy demo upgrades alongside the SDK files and add `--with-examples` to `release-guide`.
 
 ```powershell
-.\moi.cmd tools release-guide --source dist/v1.0.0 --output build/release-notes.md
-gpg --armor --detach-sign dist/v1.0.0/SHA256SUMS.txt
-gpg --verify dist/v1.0.0/SHA256SUMS.txt.asc dist/v1.0.0/SHA256SUMS.txt
+.\moi.cmd tools release-guide --source dist/v1.0.1 --output build/release-notes.md
+gpg --armor --detach-sign dist/v1.0.1/SHA256SUMS.txt
+gpg --verify dist/v1.0.1/SHA256SUMS.txt.asc dist/v1.0.1/SHA256SUMS.txt
 ```
 
 The command checks the exact file list and versioned notes. With `--with-examples`, it also verifies the [app download table](../tools/cli/release-guide.md), all six inventories and archived READMEs before writing `SHA256SUMS.txt` and the guide. Keep the notes outside the upload directory. Use the generated Markdown as the draft body, compare every uploaded file and SHA-256 digest with the local directory, then publish. Never reuse a released version.

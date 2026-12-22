@@ -21,8 +21,9 @@
   (if prior-zip
       (let ([entry (assoc (hash-file prior-zip)
                      '(("351487b5d2d0a6fa4ed93de57148d66b01c9f7ef2ded4a95d5fd43c536c68f58" . "1.0.0-rc.1")
-                       ("564192b7fafe14305c4e671fc5b120ba52367c604da978c833cd2ebc39ce36af" . "1.0.0-rc.2")))])
-        (ensure entry "Expected moi-source.zip from v1.0.0-rc.1 or v1.0.0-rc.2")
+                       ("564192b7fafe14305c4e671fc5b120ba52367c604da978c833cd2ebc39ce36af" . "1.0.0-rc.2")
+                       ("7a3144543d3c7589aff66f2659724c31d155ba68de7142b45bf5b058c713b45a" . "1.0.0")))])
+        (ensure entry "Expected moi-source.zip from v1.0.0, v1.0.0-rc.1 or v1.0.0-rc.2")
         (cdr entry))
       (sdk-version root)))
 (define seeded (marker prior-sdk "2.0.0"))

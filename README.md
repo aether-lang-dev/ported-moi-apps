@@ -8,7 +8,7 @@
 
 [Install](#installation) · [First project](#create-a-project) · [Documentation](docs/README.md) · [Packages](https://moi-meta.github.io/moi-registry/) · [Stable downloads](https://github.com/moi-meta/moi/releases/latest) · [Release notes](CHANGELOG.md)
 
-**[moi 1.0.0](docs/sdk-upgrades.md)** supports Windows x64, Linux x64 and Android. macOS remains in preview on Apple silicon and Intel. See the [1.x compatibility policy](docs/api-stability.md).
+**[moi 1.0.1](docs/sdk-upgrades.md)** supports Windows x64, Linux x64 and Android. macOS remains in preview on Apple silicon and Intel. See the [1.x compatibility policy](docs/api-stability.md).
 
 <p align="center">
   <img src="docs/daybreak.png" width="240" alt="Daybreak task list at sunrise with a hot air balloon above the mountains">

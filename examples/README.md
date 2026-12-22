@@ -1,6 +1,6 @@
 # Examples
 
-These sources work with 0.85.0 and [1.0.0](../docs/sdk-upgrades.md#upgrade-a-project). Use the launcher from the SDK checkout you want to test. Six projects pin external packages. Run `moi deps examples/sona --target windows` for Sona or substitute another project and target. See the [package migration table](../docs/sdk-upgrades.md) before copying pins to an older checkout.
+These sources work with 0.85.0 and [1.0.1](../docs/sdk-upgrades.md#upgrade-a-project). Use the launcher from the SDK checkout you want to test. Six projects pin external packages. Run `moi deps examples/sona --target windows` for Sona or substitute another project and target. See the [package migration table](../docs/sdk-upgrades.md) before copying pins to an older checkout.
 
 For an editable practice project, run `moi new Travel --template checklist --pin`, then `moi test Travel`. Compare its keyboard test with [Tasks](tasks/), which builds the same control with two UI APIs. Look up `moi api search --filter ui/checkbox` to see which properties the control accepts. To include package APIs, restore a project’s dependencies and run `moi api search --project examples/daybreak --filter moi-forms/validate-fields` from the SDK checkout.
 
