@@ -9,7 +9,7 @@
    (safe-area "Find the space available for controls after system insets." "A layout rectangle." "(@)")
    (insets "Read system-bars, cutout, gestures or keyboard edges in logical units. Use the maximum of overlapping edges. The view tracks changes. On hosts without separate insets, use safe-area."
     "A record with left, top, right, bottom and supported? fields." "(let [ime (@ :keyboard)] ime.bottom)")
-   (display-scale "Read the ratio of physical pixels to logical units." "The current scale, or 1 on the compatibility canvas." "(@)")
+   (display-scale "Read the ratio of physical pixels to logical units." "The current scale, or 1 on the fixed canvas." "(@)")
    (backend (()) "Identify the active SDL renderer." "A backend name string." "(@)")
    (accelerated? "Check whether SDL selected a renderer other than its software backend." "A boolean." "(@)")
    (texture-limit (()) "Read the renderer's maximum texture dimension." "A pixel count, or zero when unknown." "(@)")

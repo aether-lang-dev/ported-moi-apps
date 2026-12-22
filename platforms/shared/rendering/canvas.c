@@ -132,7 +132,7 @@ bool moi_canvas_contains(float x, float y) {
 }
 
 // Window insets arrive in window coordinates. Use the same conversion as
-// input, including the letterbox on the compatibility canvas.
+// input, including the letterbox on the fixed canvas.
 static void moi_viewport(float *out) {
     out[0] = width;
     out[1] = height;
@@ -154,7 +154,7 @@ static void moi_viewport(float *out) {
     out[6] = SDL_max(0, SDL_min(height, y1) - out[4]);
 }
 
-// Insets share the pointer transform. Compatibility canvases can have
+// Insets share the pointer transform. Fixed canvases can have
 // letterboxing, so transform both edges instead of dividing by density.
 static int moi_insets(int kind, float *out) {
     SDL_memset(out, 0, 4 * sizeof(*out));

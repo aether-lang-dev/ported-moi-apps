@@ -149,7 +149,7 @@
    (close-sensor (()) "Release open motion sensors when sampling is finished." "No useful value." "(@)")
    (haptic (()) "Request haptic feedback on a supported device." "No useful value." "(@)")))
 (document! "draw"
- '((center "Center bitmap text in the legacy 360-unit canvas. Give a top coordinate, integer scale, RGB color and string."
+ '((center "Center bitmap text in the fixed 360-unit canvas. Give a top coordinate, integer scale, RGB color and string."
     "No useful value. Draws into the current frame." "(@ 80 2 #xffffff \"Ready\")")))
 (document! "device"
  '((battery "Check the current battery charge." "A percentage from 0 to 100 or `#f` if unknown." "(@)")
