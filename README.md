@@ -126,7 +126,7 @@ Use [`moi/ui`](docs/views.md) to compose screens, from a simple row to a searcha
   (if task.done? (string-append "✓ " task.title) task.title))
 ```
 
-See [records and matching](docs/language.md#immutable-records) and the [0.82 migration guide](docs/language.md#upgrading-from-082) before migrating existing declarations.
+See [records and matching](docs/language.md#immutable-records) and the [0.82 migration guide](https://github.com/moi-meta/moi/blob/v1.1.0/docs/language.md#upgrading-from-082) before migrating existing declarations.
 
 ### Update one part of a view
 

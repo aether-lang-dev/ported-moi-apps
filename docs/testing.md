@@ -285,7 +285,6 @@ On Android, compare a background pixel away from any control before and after pr
 
 | Command | Coverage |
 | --- | --- |
-| `moi test --suite migrate` | Preview and check upgrades through 0.83, preserve comments, quoted data and assets, and flag record patterns and ambiguous conditions for review. |
 | `moi test --suite live --application` | Verify picking and source locations, preview isolation, slow motion, model and signal changes and HTML export. Check reload, REPL isolation, keyed focus, selection and motion through list edits. Try a view from an unsaved editor buffer, replace a reducer and an imported helper, reject broken code, undo and save. Check the process, timer, focus, scroll position and startup count across edits. Add `--target x86_64 --serial emulator-5584` for Android. |
 | `moi test --suite access --app sona --background` | Title bar hit testing, window controls, fullscreen, playback, volume, favorites and filtering in Sona. |
 | `moi test --suite build-isolation` | Build two generated Windows releases concurrently, compare boot digests and packaged identities against serial builds, then reverse the order and contend for the same destination. Repeat with `--target x86_64` or `--target arm64-v8a` to check optimized Android APKs and isolated Gradle task history. |

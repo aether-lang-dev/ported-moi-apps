@@ -15,4 +15,4 @@
                 (fprintf p "~a ~a ~a" name (view/node-id node) (eq? node (view/focused tree))))
               'replace))
           (view/button 'increment name '(increment)))))))
-(view/run (make-counter) update view)
+(view/run (counter-new) update view)

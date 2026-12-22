@@ -68,7 +68,7 @@ moi deps . --target windows --offline
 ## Earlier SDKs
 
 - **0.83 and 0.84** already use the current application grammar. The library classifications add guidance. Existing projects can keep compatible 0.x packages on 0.85.0. Select new package versions before switching to 1.0.0.
-- **0.73 through 0.82** use the [language migration](language.md). On a clean copy run `moi migrate MyApp --from-082 --output MyApp83`. Review cases involving lists, destructuring, custom macros and evaluation order. Run the formatter and tests before replacing your sources.
+- **0.73 through 0.82** use the [1.1.0 source converter](https://github.com/moi-meta/moi/blob/v1.1.0/docs/language.md#upgrading-from-082) on a separate copy before installing 2.0.
 - **0.61 through 0.72** also require the [ABI 2 upgrade](libraries.md#upgrading-native-plugins). Use explicit package updates for versions absent from the bundled catalog. Keep existing application versions and signing identities separate from SDK changes.
 - For older projects, work through the intervening [release notes](../CHANGELOG.md). Use the matching migration command for each earlier grammar. Replace retired package names and the old testing packages before importing `(open moi/test)` and `moi/test/screen`. Automated direct migration from every historical release is outside the tested path.
 

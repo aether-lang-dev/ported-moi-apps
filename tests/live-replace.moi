@@ -42,4 +42,4 @@
           (view/size #f 4000 (view/spacer :space)))))))
 
 (defview screen [s] (panel s "Original"))
-(view/run (make-counter) reduce screen)
+(view/run (counter-new) reduce screen)

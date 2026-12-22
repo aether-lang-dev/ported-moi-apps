@@ -38,4 +38,4 @@
       (key id)
       (if (= id 1) (editor) (ui/text (number->string id))))))
 
-(view/run (make-counter) update view)
+(view/run (counter-new) update view)

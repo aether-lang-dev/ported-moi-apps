@@ -39,14 +39,6 @@
   (format "~a.0.0" (+ 1 (string->number (car (split v "."))))))
 (define (sdk-version dir)
   (define file (path dir "VERSION"))
-  (define (legacy)
-    ;; Only older installations have a literal Gradle versionName.
-    (let* ([host (path dir "platforms/android/app/build.gradle")]
-           [gradle (if (file? host) host (path dir "android/app/build.gradle"))]
-           [line (and (file? gradle)
-                      (find (lambda (l) (starts? (trim l) "versionName '")) (lines gradle)))])
-      (and line (cadr (split line "'")))))
-  (let ([v (if (file? file) (trim (text file))
-               (and (not (file? (path dir "tools/cli/versions.ss"))) (legacy)))])
+  (let ([v (and (file? file) (trim (text file)))])
     (ensure (semver? v) "Missing or invalid SDK version in ~a" file)
     v))

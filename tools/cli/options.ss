@@ -1,5 +1,4 @@
-;; Accept both documented GNU spellings and existing -Target/-HostOnly clients.
-(define commands '(help docs api tools emulator setup doctor upgrade release prepare clean new migrate fmt lint lsp publish search info check
+(define commands '(help docs api tools emulator setup doctor upgrade release prepare clean new fmt lint lsp publish search info check
                   build package deps add update remove run test dev profile restart stop inspect preview repl history motion))
 (define history-flags '(pause back forward resume branch clear))
 (define history-actions (append history-flags '(record rewind)))
@@ -10,15 +9,12 @@
 (define suite-values
   '(service runs app baseline candidate metric percentile max-ratio pattern hertz budget))
 (define flags
-  (append history-flags suite-flags '(pin check dry-run cache dev json release host-only pick reset disabled selected from-054 from-055 from-082 offline write-lock no-shrink
+  (append history-flags suite-flags '(pin check dry-run cache dev json release host-only pick reset disabled selected offline write-lock no-shrink
                         restore scheme checkout publish warm-framework legacy prepare-only headless with-examples undo save edits)))
 (define values-needed
   (append suite-values '(template previous certificate record rewind exclude suite registry kind project sha256 format target renderer seconds output serial name site flavor filter
                          editor expression replace speed width height theme radius font-size id source repository version)))
-(define (key-name name)
-  (define k (string->symbol (string-downcase name)))
-  (case k [(prepareonly) 'prepare-only] [(hostonly) 'host-only] [(dryrun) 'dry-run] [(fontsize) 'font-size]
-          [(projectpath) 'project] [(rawscheme) 'scheme] [else k]))
+(define (key-name name) (string->symbol name))
 (define opts
   (let loop ([args (command-line-arguments)] [pos '()] [acc '()])
     (cond
@@ -34,7 +30,8 @@
          (cons (cons 'action act) (cons (cons 'input (and (= 2 (length pos)) (cadr pos))) acc)))]
       [(member (car args) '("--help" "-h")) '((action . help))]
       [(starts? (car args) "-")
-       (let* ([arg (car args)] [k (key-name (drop arg (if (starts? arg "--") 2 1)))])
+       (unless (starts? (car args) "--") (fail "Use --option spelling instead of ~a" (car args)))
+       (let* ([arg (car args)] [k (key-name (drop arg 2))])
          (ensure (not (assq k acc)) "Duplicate option ~a" arg)
          (cond [(memq k flags) (loop (cdr args) pos (cons (cons k #t) acc))]
                [(memq k values-needed)
@@ -132,7 +129,7 @@
     (when (option (car rule))
       (ensure (memq action (cdr rule)) "Use --~a with ~a." (car rule) (cdr rule))))
     '((write-lock build) (offline doctor upgrade check deps build run package test)
-      (flavor release doctor upgrade check build run test deps package add update remove) (suite test) (from-054 migrate) (from-055 migrate) (from-082 migrate) (headless emulator) (prepare-only emulator) (check fmt lint) (scheme repl) (dev add) (kind new) (template new) (pin new) (name new) (id new)
+      (flavor release doctor upgrade check build run test deps package add update remove) (suite test) (headless emulator) (prepare-only emulator) (check fmt lint) (scheme repl) (dev add) (kind new) (template new) (pin new) (name new) (id new)
       (json history motion inspect search info) (registry upgrade search info add update test) (sha256 add update)
       (previous release) (certificate release) (project api release doctor upgrade add remove update tools) (source api release tools test) (repository tools) (version tools) (publish tools) (checkout tools) (legacy tools) (warm-framework tools) (format package) (host-only setup doctor prepare) (release build prepare package)))
   (when (option 'write-lock) (ensure (and input (not desktop?)) "Use --write-lock with an Android project build"))
@@ -140,7 +137,6 @@
     (ensure (and (namespace? flavor) (<= (len flavor) 32) (not (option 'suite)) (not (equal? package-format "library")))
             "Use --flavor with a project and a lowercase distribution name.")
     (executable! flavor))
-  (ensure (<= (length (filter option '(from-054 from-055 from-082))) 1) "Choose either --from-054, --from-055 or --from-082.")
   (ensure (not (and requested (option 'host-only))) "Choose either --target or --host-only.")
   (when (eq? action 'package)
     (ensure (and package-format (or (not desktop?) (equal? package-format "library")))

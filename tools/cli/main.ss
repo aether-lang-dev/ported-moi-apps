@@ -14,7 +14,7 @@
             [(doctor) (and (option 'project) (absolute (option 'project)))]
             [(add update remove release api) (absolute (option 'project cwd))]
             [(fmt lint) (or src cwd)]
-            [(check test package build run dev profile migrate deps publish) src]
+            [(check test package build run dev profile deps publish) src]
             [else #f]))
     (configure!)
     (case action
@@ -66,7 +66,6 @@
          (edit-pins d))]
       [(clean) (clean)]
       [(new) (new-project src)]
-      [(migrate) (migrate src)]
       [(fmt lint lsp)
        (when (eq? action 'lsp)
          (putenv "MOI_SESSION_PREFIX" mailbox-prefix)

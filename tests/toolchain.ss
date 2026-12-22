@@ -230,12 +230,12 @@
   (expect (newer? (entry "0.3.0+b") (entry "0.3.0+a")) => #f)
   (expect (ref (select-release (list (entry "0.3.0+b") latest (entry "0.4.0-rc.2")) "moi-playback") "version") => "0.3.0")
   (expect (ref (select-release (list latest (entry "0.4.0-rc.2")) "moi-playback@0.4.0-rc.2") "version") => "0.4.0-rc.2"))
-(test "SDK identity comes from VERSION with a read-only legacy fallback"
+(test "SDK identity comes exclusively from VERSION"
   (scratch (under root "build/scratch") (lambda (d)
     (save (path d "android/app/build.gradle") "versionName '0.49.0'")
-    (expect (sdk-version d) => "0.49.0")
+    (reject! (lambda () (sdk-version d)))
     (save (path d "platforms/android/app/build.gradle") "versionName '0.71.0'")
-    (expect (sdk-version d) => "0.71.0")
+    (reject! (lambda () (sdk-version d)))
     (save (path d "tools/cli/versions.ss") "")
     (reject! (lambda () (sdk-version d)))
     (save (path d "VERSION") "broken")

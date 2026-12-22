@@ -30,38 +30,7 @@ The index follows constructor values and simple aliases. It uses matching type a
 
 ## Migrate a Scheme app
 
-```sh
-moi migrate Counter
-moi migrate Counter --output CounterMoi
-moi check CounterMoi
-moi test CounterMoi
-```
-
-The first command previews changes with file locations. The second writes
-to a new directory. You can also migrate one file with
-`moi migrate model.sls --output model.moi`. Nothing overwrites the original.
-
-The converter uses Chez source spans to change straightforward declarations,
-namespace prefixes, field aliases and simple reducers. It leaves strings,
-comments and quoted data intact. Review custom records, macros, complex imports
-and standalone event matches by hand. A `REVIEW` item prevents writing the copy.
-For a mixed project, migrate files individually and keep low-level libraries
-in Scheme. Check bindings and rerun tests before adopting a migration.
-
-The converter recognizes the [old and current UI import pairs](views.md).
-With only `(moi ui)` in a Scheme file, `ui/` selects the named-property API.
-For an older positional import, use `ui:` before migration or rename the
-library to `(moi view)` explicitly.
-
-For existing `.moi` files, run `moi migrate main.moi --output updated.moi`.
-The converter shortens imports, expands one-letter prefixes to the library
-name and updates references. For example, `(prefix (moi theme) t/)` becomes
-`moi/theme` and `t/day` becomes `theme/day`. Direct imports become explicit
-`open` forms. Resolve any duplicate namespaces with a descriptive alias.
-
-Directory mode copies regular project files and assets and converts `.moi`,
-`.ss` and `.sls` sources outside `assets/`. It skips hidden paths, links, `dist/` and
-`build/`. Check any external dependencies relative to the new location.
+Use explicit imports for Chez programs and libraries. New applications start with an import header in a `.moi` file. The [1.1.0 SDK](https://github.com/moi-meta/moi/releases/tag/v1.1.0) is the last version with the source converter. Use its [migration instructions](https://github.com/moi-meta/moi/blob/v1.1.0/docs/language.md#migrate-a-scheme-app) on a copy before upgrading. Keep low-level Scheme libraries as `.sls` files.
 
 ## A complete program
 
@@ -232,40 +201,6 @@ The subject runs once. Clauses run in order. A bare name binds, `_` discards and
 A tagged list such as `'(ok 3)` matches `(on :ok [value] => value)`. A single-element list `'(ok)` needs `(on :ok [] => ...)`. The bare symbol `'ok` matches `(:ok => ...)`. Use `when` for a guard. A failed shape or false guard tries the next clause. Names are local to the guard and body. Finish with `(else => fallback)`. Multiple body expressions run in order and the last supplies the return values.
 
 In `defevent`, use the same tagged branches and final fallback. See [message examples](runtime.md#matching-messages).
-
-## Upgrading from 0.82
-
-Use SDK 0.83.0 to preview the edits and write a separate copy. If the original is pinned, run the new SDK from outside the project. Set the copy's SDK pin to 0.83.0 before running its checks.
-
-```sh
-moi migrate MyApp --from-082
-moi migrate MyApp --from-082 --output MyApp83
-moi fmt MyApp83
-moi test MyApp83
-moi check MyApp83
-```
-
-The converter updates records, named calls, bindings, conditions and branches. Project mode copies Scheme libraries unchanged. It leaves quoted data and comments intact. Resolve `REVIEW` items in a working copy before requesting output. Choose a parameter name for each former record pattern and read fields explicitly. Keep a type check such as `(Task? task)` in a guard when a mismatch should fall through. Replace a Scheme recipient clause with `if-let` to avoid evaluating the test twice. Check renamed constructors and custom macros manually.
-
-## Upgrading from 0.55
-
-Preview the edits, then create and verify a sibling project.
-
-```sh
-moi migrate MyApp --from-055
-moi migrate MyApp --from-055 --output MyApp83
-moi fmt MyApp83
-moi test MyApp83
-moi check MyApp83
-```
-
-The converter adds `on` to event clauses, changes guard markers from `:when` to `when` and inserts `=>` before results in both `defevent` and `match`. It keeps comments, strings and quoted messages. Review any SDK version pin in the new project. Update uses of the macros in Scheme libraries separately. The lower-level Scheme `event-case` syntax is unchanged.
-
-## Upgrading from 0.54
-
-Preview with `moi migrate MyApp --from-054`. Add `--output MyApp83` to write a sibling copy. Use this flag only on pre-0.55 application sources. It includes the event and match conversion above, removes the positional field wrapper, flags record patterns for review and keeps a small `make-Name` forwarding function for existing callers and exports. Remove that function once all callers use `Name-new`. Project migration with this flag copies Scheme files unchanged. Update any macros used directly from those files separately, then run `moi test MyApp83` and `moi check MyApp83`.
-
-Replace `defmodel` with `defstruct`, change `make-Name` to `Name-new` and update exports. Use `(defstruct Point {.x .y})` and read `point.x` and `point.y` directly. Scheme libraries keep `(fields ...)`. Check uses of `_` in handlers because it now discards the value.
 
 ## Fields and patterns
 

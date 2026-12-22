@@ -227,7 +227,7 @@ Use a checkout when modifying moi or running its integration tests. Install the 
 
 On Linux and macOS, use `./moi` in place of `.\moi.cmd`. The checkout uses the same `MOI_SDK` override and default toolchain location. Use `setup --host-only` and `prepare --host-only` for a minimal source installation, `setup --target windows`, `setup --target linux` or `setup --target macos` for native desktop tools or `setup` for all dependencies. Check a specific target with `doctor --target windows` or `doctor --target arm64-v8a`. The first build fetches missing target tools, including the NDK if a Windows project uses fragment shaders. Gradle also downloads dependencies on its first run.
 
-For older scripts, `python tools/setup.py` and `python tools/moi.py` forward to the Chez CLI. The SDK installer, CLI and application builds work without Python.
+Use `moi.cmd` on Windows and `./moi` on Unix with double-dash options such as `--target`. The SDK installer, CLI and application builds work without Python.
 
 The [host profiles](../tools/cli/sdk.ss) select Windows x64, Linux x64, macOS x64 or macOS arm64 packages. The current toolchain includes Chez Scheme 10.4.1, SDL 3.4.22 and SQLite 3.55.0. Android uses Corretto JDK 17, Gradle 8.11.1, Android Gradle Plugin 8.9.2, SDK 35, NDK r28c and CMake 3.22.1.
 
