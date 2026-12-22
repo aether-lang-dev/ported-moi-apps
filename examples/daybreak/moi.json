@@ -7,17 +7,13 @@
   "windowsIcon": "icon.ico",
   "dependencies": {
     "moi-forms": {
-      "version": "0.4.0",
-      "source": "https://github.com/moi-meta/moi-forms/releases/download/v0.4.0/moi-forms-0.4.0.zip",
-      "sha256": "7dcc0abe43a508f399b65fa822a7a6e026c3e91d8f08973f2e7e239baae6c108",
+      "version": "0.5.0",
+      "source": "https://github.com/moi-meta/moi-forms/releases/download/v0.5.0/moi-forms-0.5.0.zip",
+      "sha256": "09af4903fac3b6372b1c0f18ccb45be25bc40f219d2c0b6adae8cc993ef7d898",
       "constraints": {
         "sdk": {
-          "min": "0.85.0",
-          "before": "1.1.0",
-          "candidates": [
-            "1.0.0-rc.1",
-            "1.0.0-rc.2"
-          ]
+          "min": "1.1.0",
+          "before": "2.0.0"
         },
         "targets": [
           "windows-x64",
@@ -30,17 +26,13 @@
       }
     },
     "moi-sound": {
-      "version": "0.2.0",
-      "source": "https://github.com/moi-meta/moi-sound/releases/download/v0.2.0/moi-sound-0.2.0.zip",
-      "sha256": "efbd7258ec47af038b88624659a0ff91e9b6e21d5ec65d2b17a75d6ae8f91df5",
+      "version": "0.3.0",
+      "source": "https://github.com/moi-meta/moi-sound/releases/download/v0.3.0/moi-sound-0.3.0.zip",
+      "sha256": "51368941d3b6be0c740b65c3dca14aca651b1e880431415a6ef4412a4b0424ed",
       "constraints": {
         "sdk": {
-          "min": "0.85.0",
-          "before": "1.1.0",
-          "candidates": [
-            "1.0.0-rc.1",
-            "1.0.0-rc.2"
-          ]
+          "min": "1.1.0",
+          "before": "2.0.0"
         },
         "targets": [
           "windows-x64",

@@ -42,6 +42,7 @@
          [mode (if (equal? (getenv "MOI_EDITOR_MODE") "release") "release" "debug")]
          [f (and choice (lookup flavors choice))])
     (or (pin (lookup f mode)) (pin f) (pin config))))
+(define archive-prefix (path+ sdk-root "build/editor-packages/"))
 (define (package-root root key)
   (guard (e [else #f])
     (let* ([manifest (path+ root "moi.json")]
@@ -49,7 +50,7 @@
            [v (and pin (json:ref pin "version"))]
            [sha (and pin (json:ref pin "sha256"))])
       (and pin (safe-name? v) (safe-name? sha)
-           (join (list sdk-root "build/editor-packages" (string-downcase sha)) "/")))))
+           (string-append archive-prefix (string-downcase sha))))))
 (define (module-path root name)
   (and (pair? name) (for-all symbol? name)
        (let* ([names (map symbol->string name)] [ns (car names)])

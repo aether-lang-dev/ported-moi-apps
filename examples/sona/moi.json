@@ -9,17 +9,13 @@
   "windowsIcon": "icon.ico",
   "dependencies": {
     "moi-settings": {
-      "version": "0.2.0",
-      "source": "https://github.com/moi-meta/moi-settings/releases/download/v0.2.0/moi-settings-0.2.0.zip",
-      "sha256": "9e6d5f5e61030833793e94cce16ab05c9931a6bb7b6d161d97c333a7da87d115",
+      "version": "0.3.0",
+      "source": "https://github.com/moi-meta/moi-settings/releases/download/v0.3.0/moi-settings-0.3.0.zip",
+      "sha256": "b5a0d1b58289004302e999bf2fa84eef5e86212d9f7fa62fda1edfc2a3ef84e4",
       "constraints": {
         "sdk": {
-          "min": "0.85.0",
-          "before": "1.1.0",
-          "candidates": [
-            "1.0.0-rc.1",
-            "1.0.0-rc.2"
-          ]
+          "min": "1.1.0",
+          "before": "2.0.0"
         },
         "targets": [
           "windows-x64",
@@ -32,17 +28,13 @@
       }
     },
     "moi-mpv": {
-      "version": "4.0.0",
-      "source": "https://github.com/moi-meta/moi-mpv/releases/download/v4.0.0/moi-mpv-4.0.0.zip",
-      "sha256": "f388a73fdee830edd36bb9ec01eae93233bd09ff2c9cfe7eba380479d6ac7921",
+      "version": "5.0.0",
+      "source": "https://github.com/moi-meta/moi-mpv/releases/download/v5.0.0/moi-mpv-5.0.0.zip",
+      "sha256": "0bbf5f58e3e35d6f215a56b67a2211759868bcfda195b37b51b601a37cef3e3f",
       "constraints": {
         "sdk": {
-          "min": "0.85.0",
-          "before": "1.1.0",
-          "candidates": [
-            "1.0.0-rc.1",
-            "1.0.0-rc.2"
-          ]
+          "min": "1.1.0",
+          "before": "2.0.0"
         },
         "targets": [
           "windows-x64",
@@ -55,17 +47,13 @@
       }
     },
     "moi-icons": {
-      "version": "0.3.0",
-      "source": "https://github.com/moi-meta/moi-icons/releases/download/v0.3.0/moi-icons-0.3.0.zip",
-      "sha256": "74bdc7b05d6eaf80d8152b7aa0d2b1a1ba7ea254b220bc4b7a4ce7aa3a1a262a",
+      "version": "0.4.0",
+      "source": "https://github.com/moi-meta/moi-icons/releases/download/v0.4.0/moi-icons-0.4.0.zip",
+      "sha256": "7f2653f80a85337e2c7a650b2120084a03edc522443fc3c1e0b48e23c24a62dc",
       "constraints": {
         "sdk": {
-          "min": "0.85.0",
-          "before": "1.1.0",
-          "candidates": [
-            "1.0.0-rc.1",
-            "1.0.0-rc.2"
-          ]
+          "min": "1.1.0",
+          "before": "2.0.0"
         },
         "targets": [
           "windows-x64",
@@ -78,17 +66,13 @@
       }
     },
     "moi-metadata": {
-      "version": "0.3.0",
-      "source": "https://github.com/moi-meta/moi-metadata/releases/download/v0.3.0/moi-metadata-0.3.0.zip",
-      "sha256": "59718a21909dbd2bfe3ecef85ec8b222d4a3a6c47c234c7a176948573ba86e6c",
+      "version": "0.4.0",
+      "source": "https://github.com/moi-meta/moi-metadata/releases/download/v0.4.0/moi-metadata-0.4.0.zip",
+      "sha256": "d578541e1d1acd72ee42578650041536114813cf520d2264395c0941760a00f7",
       "constraints": {
         "sdk": {
-          "min": "0.85.0",
-          "before": "1.1.0",
-          "candidates": [
-            "1.0.0-rc.1",
-            "1.0.0-rc.2"
-          ]
+          "min": "1.1.0",
+          "before": "2.0.0"
         },
         "targets": [
           "windows-x64",
@@ -101,17 +85,13 @@
       }
     },
     "moi-playback": {
-      "version": "0.4.0",
-      "source": "https://github.com/moi-meta/moi-playback/releases/download/v0.4.0/moi-playback-0.4.0.zip",
-      "sha256": "63e0915cd8676509a85225cf2608cca4c10863e0dfe7a351a49dd516a99f43ab",
+      "version": "0.5.0",
+      "source": "https://github.com/moi-meta/moi-playback/releases/download/v0.5.0/moi-playback-0.5.0.zip",
+      "sha256": "ac480749990232fd5be47b59d892001c2f85f928bded6caa00d3d33bd609949c",
       "constraints": {
         "sdk": {
-          "min": "0.85.0",
-          "before": "1.1.0",
-          "candidates": [
-            "1.0.0-rc.1",
-            "1.0.0-rc.2"
-          ]
+          "min": "1.1.0",
+          "before": "2.0.0"
         },
         "targets": [
           "windows-x64",

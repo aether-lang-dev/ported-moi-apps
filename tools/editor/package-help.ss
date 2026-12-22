@@ -1,7 +1,6 @@
 ;; Metadata travels with the exact source archive selected by the resolver.
 ;; A different package version, alias or local lookalike cannot claim a guide.
 (include "tools/editor/metadata.ss")
-(define archive-prefix (path+ sdk-root "build/editor-packages/"))
 (define legacy-guides
   (delay
     (let ([path (path+ sdk-root "registry/legacy-editor.json")])
@@ -59,6 +58,41 @@
                            '() shapes)
                        (package-prose (json:ref entry "summary"))
                        (package-prose (json:ref entry "returns")) example)))))
+(define supplement
+  (delay (json:parse (source-text "tools/editor/parameters.json"))))
+(define (reference-entry d)
+  (or (package-entry d)
+      (and (origin d) (decl-original d) (starts? (origin d) (string-append scheme-root "/"))
+           (get (force supplement)
+                (substring (origin d) (+ 1 (string-length scheme-root)) (- (string-length (origin d)) 4))
+                (symbol->string (decl-original d))))))
+(define (reference-details name d)
+  (define item (reference-entry d))
+  (define (field k title)
+    (let ([value (get item k)])
+      (if value (string-append "\n\n**" title "**  " (package-prose value)) "")))
+  (define (parameter p)
+    (let ([default (get (cdr p) "default")])
+      (string-append "\n- " (package-prose (car p)) " (" (package-prose (get (cdr p) "type"))
+        (if default (string-append ", default " (package-prose default)) "")
+        ") — " (package-prose (get (cdr p) "description")))))
+  (if (not item) ""
+      (string-append
+        (cond [(get item "parameters") =>
+               (lambda (v) (string-append "\n\n**Parameters**\n" (apply string-append (map parameter (json:members v)))))]
+              [else ""])
+        (field "errors" "Errors") (field "platforms" "Platforms") (field "lifecycle" "Lifecycle")
+        (field "since" "Since") (field "deprecated" "Deprecated")
+        (cond [(get item "related") =>
+               (lambda (v) (string-append "\n\n**See also**  "
+                             (join (map package-prose (vector->list v)) ", ")))]
+              [else ""]))))
+(define (reference-examples name d)
+  (cond [(get (reference-entry d) "examples") =>
+         (lambda (v)
+           (apply string-append (map (lambda (s)
+             (string-append "\n\n```scheme\n" (example-text name s) "\n```")) (vector->list v))))]
+        [else ""]))
 (define (decl-syntax d)
   (and d (eq? (head (decl-form d)) 'define-syntax)
        (let ([entry (package-entry d)]) (and entry (json:ref entry "syntax")))))

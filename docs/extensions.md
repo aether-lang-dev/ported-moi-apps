@@ -4,7 +4,7 @@ A package can teach VS Code and Zed how to explain and format its own macros. Sh
 
 ## Try a published form
 
-From your project directory, run `moi add moi-forms@0.4.0`. Try this in a `.moi` file.
+From your project directory, run `moi add moi-forms@0.5.0`. Try this in a `.moi` file.
 
 ```scheme
 (import moi-forms:forms)
@@ -17,7 +17,7 @@ From your project directory, run `moi add moi-forms@0.4.0`. Try this in a `.moi`
 
 `(errors-for "" "1234567")` returns `((title . "Enter a title") (code . "Use six characters or fewer"))`. Each row starts with a literal identifier, followed by a value and at least one rule. Values and rule expressions run once, left to right. The first failing rule determines the message for each field.
 
-Hover over `forms/validate-fields`, jump to its definition or repeat `title` as the second key. The diagnostic points to the duplicate. Change the alias to `check` and the example on hover will use `check/required`. See the [package source](https://github.com/moi-meta/moi-forms/blob/v0.4.0/src/moi-forms.sls), [Daybreak](../examples/daybreak/day/model.moi) and the [report app](../tests/ecosystem/main.moi).
+Hover over `forms/validate-fields`, jump to its definition or repeat `title` as the second key. The diagnostic points to the duplicate. Change the alias to `check` and the example on hover will use `check/required`. See the [package source](https://github.com/moi-meta/moi-forms/blob/v0.5.0/src/moi-forms.sls), [Daybreak](../examples/daybreak/day/model.moi) and the [report app](../tests/ecosystem/main.moi).
 
 ## Write a small extension
 
@@ -102,9 +102,41 @@ Schema 1 accepts UTF-8 JSON up to 256 KiB. Put each library under its source pat
 
 Since SDK 0.82.0 a rows rule can include `"header":1` to leave a schema name on the first line and `"maxItems":3` to allow a field, default and optional validator. Both editor clients and `moi lint` skip the header when checking duplicate fields. The maximum must be at least the minimum. Older SDKs reject these additions, so set the package SDK minimum accordingly.
 
-Positions start at one. Omit `bind` or use zero for no binding. Counts are integers up to 64. `minItems` starts at one. `unique` and `last` default to false. Unknown keys and missing library paths are rejected. The compiler remains authoritative for types, semantics and complex grammar. See [channel forms](https://github.com/moi-meta/moi-channels/blob/v0.2.0/moi-editor.json) for all three channel macros.
+Positions start at one. Omit `bind` or use zero for no binding. Counts are integers up to 64. `minItems` starts at one. `unique` and `last` default to false. Unknown keys and missing library paths are rejected. The compiler remains authoritative for types, semantics and complex grammar. See [channel forms](https://github.com/moi-meta/moi-channels/blob/v0.3.0/moi-editor.json) for all three channel macros.
 
 ## Publish and upgrade
+
+### Public reference metadata in moi 1.1
+
+Use schema 2 to publish checked API help. Keep one entry for each exported declaration. Re-exports inherit the original documentation within the package. Put entries in the defining library. In the following example `src/my-format.sls` exports a procedure with one or two arguments.
+
+```json
+{
+  "schema": 2,
+  "libraries": {
+    "my-format": {
+      "label": {
+        "summary": "Format a quantity with an optional unit.",
+        "returns": "A new string.",
+        "parameters": {
+          "value": {"type": "number", "description": "Quantity to display."},
+          "unit": {"type": "string", "description": "Suffix appended verbatim.", "default": "empty string"}
+        },
+        "example": "(@ 42)",
+        "examples": ["(@ 12 \" V\")"],
+        "since": "0.1.0",
+        "errors": "An invalid quantity raises an error."
+      }
+    }
+  }
+}
+```
+
+Inherit procedure signatures from source. For macros or indirect calls, use `signatures` to show the public shapes. Use a parameter's public name as its key, omitting a trailing ellipsis. Include a text `default` for optional parameters. Types describe the expected value to a reader. They have no effect on compilation.
+
+Optional text fields include `platforms` for host differences, `lifecycle` for thread and cleanup rules, `since` for the first supported version and `deprecated` for the replacement and migration. `related` lists sibling exports. `examples` and `related` each allow up to 16 entries. Use `@` for this binding and `%` before a sibling name so examples follow the import alias. Package prose stays plain text. Links to the trusted public reference come from the SDK and the verified release identity.
+
+Run `moi publish my-format --output out` with SDK 1.1 or later. Schema 2 adds publication checks for missing or stale help, arity, procedure parameters, sibling names and readable examples. Run complete snippets in a consumer test as well. The reference generator reads library declarations as data and never executes untrusted examples or package code. Schema 1 remains readable for older releases. Use a new version and set the SDK minimum to 1.1.0 for schema 2.
 
 The same validation runs on local packaging, publishing and dependency restore. Run `moi test --suite extensions` from the SDK checkout to exercise authoring, two consumer projects and both editors' shared server. Keep tests for syntax errors, single evaluation, hygiene and equivalence to ordinary procedures in your own package too.
 

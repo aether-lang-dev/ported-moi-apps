@@ -51,9 +51,8 @@
            (bytevector-u8-set! out k (string->number (string (digit (+ i 1)) (digit (+ i 2))) 16))
            (loop (+ i 3) (+ k 1)))]
         [else (bytevector-u8-set! out k (bytevector-u8-ref bytes i)) (loop (+ i 1) (+ k 1))]))))
-(define (path->uri path)
+(define (encode-path path)
   (let ([out (open-output-string)])
-    (display (if (starts? path "/") "file://" "file:///") out)
     (for-each (lambda (byte)
                 (let ([c (integer->char byte)])
                   (if (or (char<=? #\a c #\z) (char<=? #\A c #\Z) (char<=? #\0 c #\9)
@@ -61,6 +60,8 @@
                       (write-char c out) (fprintf out "%~2,'0X" byte))))
               (bytevector->u8-list (string->utf8 path)))
     (get-output-string out)))
+(define (path->uri path)
+  (string-append (if (starts? path "/") "file://" "file:///") (encode-path path)))
 
 ;; LSP defaults to UTF-16 code units. Offsets in Chez annotations count
 ;; scalar values. Clamp positions past the end of a line or an edited file.

@@ -35,10 +35,12 @@ The [native contract](plugins.md#native-interface) stays at ABI 2. Package-owned
 
 ## Review a change
 
+The [1.1 contract](../api/1.1.0.scm) extends the metadata vocabulary and keeps the original Scheme and native interfaces. Use the baseline for the version under review. The previous snapshot remains available for historical comparisons.
+
 ```sh
 moi tools api-manifest
 moi tools api-manifest --output build/proposed.scm
-git diff --no-index api/0.85.0.scm build/proposed.scm
+git diff --no-index api/1.1.0.scm build/proposed.scm
 moi test --suite contract
 ```
 

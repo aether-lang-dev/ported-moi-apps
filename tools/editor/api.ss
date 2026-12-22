@@ -3,20 +3,36 @@
 (define api-version (call-with-input-file "VERSION" get-line))
 (define (entry-id e) (string-append (get e "module") " " (get e "name")))
 (define (entry-before? a b) (string<? (entry-id a) (entry-id b)))
-(define (api-index project packages)
+(define (api-index project packages . release)
   (define entries '())
-  (define (add module name binding)
-    (let ([entry (obj "module" module "name" name
-                      "signature" (detail name binding)
-                      "documentation" (documentation name binding))])
+  (define (add module symbol name binding)
+    (let* ([file (origin binding)] [pkg (and file (starts? file archive-prefix))]
+           [path (cond [pkg (string-append "src/" (substring file (+ 65 (string-length archive-prefix)) (string-length file)))]
+                       [(and file (starts? file scheme-root)) (substring file (+ 1 (string-length sdk-root)) (string-length file))]
+                       [else #f])]
+           [line (and path (decl-token binding)
+                     (+ 1 (get (position-of (buffer-text (decl-source binding)) (start (decl-token binding))) "line")))]
+           [source (cond [(and path (starts? path "scheme/moi/private/"))
+                          (string-append "scheme/" module ".sls")]
+                         [path (string-append path (if line (format "#L~a" line) ""))]
+                         [else #f])]
+           [entry (obj "module" module "name" name "symbol" symbol
+                       "details" (or (reference-entry binding) #f)
+                       "signature" (detail name binding)
+                       "documentation" (documentation name binding)
+                       "source" source "tier" (cond [(library-tier module) => symbol->string] [else #f]))])
+      (when (and (or (library-tier module) (equal? module "prelude")) (string=? "" (get entry "documentation")))
+        (error 'reference "Missing public help" module name))
       (set! entries (cons entry entries))))
   (define (library-entries root file)
     (let* ([lib (module-name file)] [module (join (map symbol->string lib) "/")]
            [prefix (if (equal? lib '(moi syntax)) ""
                        (string-append (symbol->string (car (last-pair lib))) "/"))])
-      (for-each (lambda (item) (add module (string-append prefix (car item)) (cdr item)))
-                (exports-for root file))))
-  (for-each (lambda (file) (library-entries sdk-root file)) (public-sources))
+      (let ([exports (exports-for root file)])
+        (when (and (pair? release) (car release)) (check-guides! module file exports))
+        (for-each (lambda (item) (add module (car item) (string-append prefix (car item)) (cdr item))) exports))))
+  (when (null? release)
+    (for-each (lambda (file) (library-entries sdk-root file)) (public-sources)))
   (for-each
     (lambda (key)
       (let ([dir (package-root project key)])
@@ -24,9 +40,10 @@
           (error 'api "Package sources are missing. Run moi deps . in the project first." key))
         (for-each (lambda (path) (library-entries project path)) (source-files dir '("sls")))))
     packages)
-  (vector-for-each
-    (lambda (sym) (add "prelude" (symbol->string sym) (core-decl sym)))
-    (hashtable-keys core-guides))
+  (when (null? release)
+    (vector-for-each
+      (lambda (sym) (add "prelude" (symbol->string sym) (symbol->string sym) (core-decl sym)))
+      (hashtable-keys core-guides)))
   (list-sort entry-before? entries))
 
 (define (search-api query entries)
@@ -38,13 +55,14 @@
         (and (<= i limit)
              (or (string=? q (substring s i (+ i n))) (loop (+ i 1)))))))
   (define (print-entry entry)
-    (printf "~a   ~a\n" (get entry "module") (get entry "signature"))
+    (printf "~a   ~a\n" (or (get entry "release") (get entry "module")) (get entry "signature"))
     (unless (zero? n) (printf "~a\n\n" (get entry "documentation"))))
   (let* ([exact (filter (lambda (e) (string-ci=? (get e "name") q)) entries)]
          [results (if (pair? exact) exact
                       (filter (lambda (e) (or (contains? (entry-id e))
                                               (contains? (get e "signature"))
-                                              (contains? (get e "documentation")))) entries))])
+                                              (contains? (get e "documentation"))
+                                              (contains? (or (get e "summary") "")))) entries))])
     (for-each print-entry results)
     (printf "~a results in moi ~a\n" (length results) api-version)))
 
@@ -54,15 +72,17 @@
       (case c [(#\&) (display "&amp;" p)] [(#\<) (display "&lt;" p)]
               [(#\>) (display "&gt;" p)] [else (write-char c p)])) s)
     (get-output-string p)))
-(define (html-page entries)
+(define (html-page entries . packages)
   (define out (open-output-string))
   (display (source-text "tools/editor/reference.html") out)
-  (fprintf out "<span>moi ~a</span></header><main>\n" (escape-html api-version))
-  (for-each (lambda (entry)
-    (fprintf out "<article><small>~a</small><h2><code>~a</code></h2><pre>~a</pre></article>\n"
-      (escape-html (get entry "module")) (escape-html (get entry "signature"))
-      (escape-html (get entry "documentation")))) entries)
-  (display "</main></body></html>\n" out)
+  (display "<template id=\"mascot\">" out)
+  (display (source-text "assets/moi.svg") out)
+  (display "</template>" out)
+  ;; Text in a template, never executable markup or a JavaScript string.
+  (display "<template id=\"data\">" out)
+  (display (escape-html (json:stringify (obj "sdk" api-version "entries" (list->vector entries)
+                       "packages" (if (null? packages) '#() (car packages))))) out)
+  (display "</template></body></html>\n" out)
   (get-output-string out))
 (define (export-api path entries)
   (let ([text (if (equal? (path-extension path) "json")
@@ -102,7 +122,10 @@
 (define (api action project arg . packages)
   (let ([entries (api-index (slashes project) packages)])
     (case (string->symbol action)
-      [(search) (search-api arg entries)]
+      [(search list show open) (discover-api action arg entries packages (slashes project))]
       [(export) (export-api arg entries)]
       [(diff) (diff-api arg entries)])))
-(apply api (cdr (command-line-arguments)))
+(include "tools/editor/catalog.ss")
+(if (equal? (cadr (command-line-arguments)) "catalog")
+    (apply make-catalog (cddr (command-line-arguments)))
+    (apply api (cdr (command-line-arguments))))

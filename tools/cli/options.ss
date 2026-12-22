@@ -23,6 +23,11 @@
   (let loop ([args (command-line-arguments)] [pos '()] [acc '()])
     (cond
       [(null? args)
+       (when (and (= (length pos) 3) (eq? (key-name (car pos)) 'api)
+                  (member (cadr pos) '("list" "show" "open" "search")))
+         (ensure (and (not (assq 'filter acc)) (nonempty? (trim (caddr pos)))) "Use a single API query.")
+         (set! acc (cons (cons 'query (caddr pos)) acc))
+         (set! pos (list-head pos 2)))
        (ensure (<= (length pos) 2) "Too many arguments. Run moi help.")
        (let ([act (if (null? pos) 'help (key-name (car pos)))])
          (ensure (memq act commands) "Unknown command ~a. Run moi help." act)
@@ -63,13 +68,15 @@
     n))
 (define (validate-options)
   (when (eq? action 'api)
-    (let ([allowed (cond [(equal? input "search") '(filter)]
+    (let ([allowed (cond [(equal? input "search") '(filter query)]
+                         [(and (option 'query) (member input '("list" "show"))) '(query)]
+                         [(and (option 'query) (equal? input "open")) '(query dry-run)]
                          [(and (equal? input "export") output (member (ext output) '("html" "json"))) '(output)]
                          [(and (equal? input "diff") (option 'source)) '(source)]
                          [else #f])])
       (ensure (and allowed (for-all (lambda (item)
                   (or (memq (car item) '(action input project)) (memq (car item) allowed))) opts))
-              "Use moi api search [--filter TEXT], api export --output FILE.html|FILE.json or api diff --source FILE.json, optionally with --project DIR.")))
+              "Use moi api list MODULE, show NAME, open NAME, search [TEXT], export --output FILE.html|FILE.json or diff --source FILE.json, optionally with --project DIR.")))
   (when (eq? action 'release)
     (ensure (and (equal? input "check") (option 'source) (member requested '("windows" "arm64-v8a" "x86_64"))
                  (for-all (lambda (item) (memq (car item) '(action input source project target flavor previous certificate))) opts)
@@ -117,7 +124,7 @@
         (ensure (or (and (eq? action 'test) (option 'suite))
                     (and (eq? action 'tools) (equal? input "build-speed") (eq? k 'runs)))
                 "Use --~a with test --suite NAME." k))
-      (ensure (or (and (eq? k 'dry-run) (or (eq? action 'upgrade) (and (eq? action 'tools) (equal? input "package-examples"))))
+      (ensure (or (and (eq? k 'dry-run) (or (memq action '(api upgrade)) (and (eq? action 'tools) (equal? input "package-examples"))))
                   (and (not (eq? action 'clean)) (not (memq k '(cache dry-run))))
                   (and (memq k '(action target cache dry-run input)) (not input)))
               "Unexpected ~a argument ~a. Run moi help." action k))) opts)

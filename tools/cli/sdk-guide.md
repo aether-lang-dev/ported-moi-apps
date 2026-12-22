@@ -1,5 +1,7 @@
 ## Install moi @version@
 
+[Browse the SDK and package reference](https://moi-meta.github.io/moi/v@version@/) or run `moi api search TEXT` offline.
+
 Use the [one-line installer](@repo@/blob/v@version@/README.md#installation) for your platform. For editor support, download [VS Code](@assets@/moi-language-@editor@.vsix) or [Zed](@assets@/moi-zed-@editor@.zip) and follow [editor setup](@repo@/blob/v@version@/docs/editors.md).
 
 | Download | Contents |

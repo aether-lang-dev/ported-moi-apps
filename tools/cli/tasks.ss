@@ -6,6 +6,7 @@
   [(verify-apks verify-demo) (load "tests/distribution.ss")]
   [(build-speed) (load "tests/build-speed.ss")]
   [(api-manifest) (load "tools/cli/api-manifest.ss")]
+  [(reference) (load "tools/cli/reference.ss")]
   [(unicode) (load "tools/cli/unicode.ss")]
   [(test-cli) (run scheme "--libdirs" "scheme" "--script" "tests/toolchain.ss")]
   [else (fail "Unknown SDK task ~a" input)])

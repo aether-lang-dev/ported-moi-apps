@@ -10,15 +10,15 @@ From a generated project, run the following for the [short sound effects package
 
 ```sh
 moi info moi-sound
-moi add moi-sound@0.2.0
+moi add moi-sound@0.3.0
 moi deps
 ```
 
-Import `moi-sound:sound` to call `sound/load`. Commit the updated `moi.json` with the code that uses the package. Run `moi deps` in a fresh checkout. Check each intended target before choosing a dependency. A package can support fewer hosts than the SDK, even when it contains only Scheme. Preview releases need their full version, for example `moi-charts@0.1.0-preview.3`.
+Import `moi-sound:sound` to call `sound/load`. Commit the updated `moi.json` with the code that uses the package. Run `moi deps` in a fresh checkout. Check each intended target before choosing a dependency. A package can support fewer hosts than the SDK, even when it contains only Scheme. Preview releases need their full version, for example `moi-charts@0.1.0-preview.4`.
 
 ## Upgrade a pinned project
 
-See the [0.85 migration guide](sdk-upgrades.md) for all 23 package versions, earlier SDKs and rollback.
+See the [1.1 migration guide](sdk-upgrades.md) for all 24 package versions, earlier SDKs and rollback.
 
 Start with `moi doctor --project . --host-only` to check the selected SDK, entry file, configuration and package archives. Add `--target arm64-v8a` in place of `--host-only` to check the Android tools and package targets. Supply `--flavor NAME` to inspect that flavor's development settings. Use `--offline` to require cached downloads.
 
@@ -198,11 +198,12 @@ The [live catalog](https://moi-meta.github.io/moi-registry/) offers five optiona
 
 | Package and sample | Install in the sample | Import | Purpose |
 | --- | --- | --- | --- |
-| [Google Play Billing](https://github.com/moi-meta/moi-google-billing/tree/v0.2.0/example) | `moi add moi-google-billing@0.2.0 --flavor play` | `moi-google-billing:billing` | One-time purchases, restoration and acknowledgement |
-| [AdMob](https://github.com/moi-meta/moi-google-ads/tree/v0.2.0/example) | `moi add moi-google-ads@0.2.0 --flavor play` | `moi-google-ads:ads` | Fixed-size banners and Google UMP privacy options |
-| [Myket Billing](https://github.com/moi-meta/moi-myket-billing/tree/v0.2.0/example) | `moi add moi-myket-billing@0.2.0 --flavor myket` | `moi-myket-billing:billing` | One-time purchases and inventory restoration |
-| [Adivery](https://github.com/moi-meta/moi-adivery/tree/v0.3.0/example) | `moi add moi-adivery@0.3.0 --flavor myket` | `moi-adivery:ads` | Inline and docked banners with separate application and placement IDs |
-| [Tapsell](https://github.com/moi-meta/moi-tapsell/tree/v0.2.0/example) | `moi add moi-tapsell@0.2.0 --flavor myket` | `moi-tapsell:ads` | Inline and docked mediation banners |
+| [Google Play Billing](https://github.com/moi-meta/moi-google-billing/tree/v0.3.0/example) | `moi add moi-google-billing@0.3.0 --flavor play` | `moi-google-billing:billing` | One-time purchases, restoration and acknowledgement |
+| [AdMob](https://github.com/moi-meta/moi-google-ads/tree/v0.3.0/example) | `moi add moi-google-ads@0.3.0 --flavor play` | `moi-google-ads:ads` | Fixed-size banners and Google UMP privacy options |
+| [Café Bazaar](https://github.com/moi-meta/moi-cafebazaar-billing/tree/v0.2.0/example) | `moi add moi-cafebazaar-billing@0.2.0 --flavor bazaar` | `moi-cafebazaar-billing:billing` | One-time purchases and inventory restoration |
+| [Myket Billing](https://github.com/moi-meta/moi-myket-billing/tree/v0.3.0/example) | `moi add moi-myket-billing@0.3.0 --flavor myket` | `moi-myket-billing:billing` | One-time purchases and inventory restoration |
+| [Adivery](https://github.com/moi-meta/moi-adivery/tree/v0.4.0/example) | `moi add moi-adivery@0.4.0 --flavor myket` | `moi-adivery:ads` | Inline and docked banners with separate application and placement IDs |
+| [Tapsell](https://github.com/moi-meta/moi-tapsell/tree/v0.3.0/example) | `moi add moi-tapsell@0.3.0 --flavor myket` | `moi-tapsell:ads` | Inline and docked mediation banners |
 
 On moi 0.64.0, keep the 0.1.0 Adivery pin. When upgrading to 0.65.0, select 0.2.0 for its two optional MBridge declarations. The underlying Adivery SDK stays at 4.10.0.
 
@@ -231,9 +232,9 @@ Each call starts a separate voice. Keep the handle to stop or fade a loop, and u
 
 From SDK 0.73.0, all native packages must use [plugin ABI 2](plugins.md#migrating-a-native-plugin). The active catalog excludes older Spectrum and Swatches versions. Use a named update for the direct dependency, since a batch update skips versions absent from the catalog.
 
-- For Swatches, run `moi update moi-swatches`. Swatches 5.0.0 brings in Spectrum 3.0.0 automatically.
+- For Swatches, run `moi update moi-swatches`. Swatches 6.0.0 brings in Spectrum 4.0.0 automatically.
 - For Spectrum alone, run `moi update moi-spectrum`. If both packages are direct pins, mark Spectrum `"indirect": true` in `moi.json`, update Swatches, then run `moi add moi-spectrum` to make it direct again.
-- For mpv, run `moi update moi-mpv`. Version 4.0.0 pins moi-playback 0.4.0. If both are direct registry dependencies, use `moi update` to upgrade them together. Projects using playback alone can run `moi update moi-playback`.
+- For mpv, run `moi update moi-mpv`. Version 5.0.0 pins moi-playback 0.5.0. If both are direct registry dependencies, use `moi update` to upgrade them together. Projects using playback alone can run `moi update moi-playback`.
 
 Run `moi deps .`, review the new pins, then restart the development host. No Scheme API changes are needed for these upgrades from SDK 0.72.0. The [previous catalog](https://github.com/moi-meta/moi/blob/v0.72.0/registry/registry-v1.json) and published archives remain available.
 
@@ -258,7 +259,7 @@ For Scheme libraries, use `(prefix (moi-playback) playback/)` and `(prefix (moi-
 
 Existing `moi/playback` and `(moi playback)` imports still work. When no explicit pin exists, the CLI stages `moi-playback` and `moi-metadata` from the bundled snapshot. The CLI selects the newest compatible stable release for the target in that snapshot. Linux and macOS also require a playback provider. For the six-target configuration, see [Sona’s project manifest](../examples/sona/moi.json). The first build needs network access or the corresponding SHA-256 verified ZIPs in the SDK cache. No registry lookup or project edit is required. Add explicit dependencies when migrating so the lock data travels with your app.
 
-Use `moi add moi-mpv@4.0.0` for the [moi-mpv package](https://github.com/moi-meta/moi-mpv) with moi 0.85.0 or 1.0.0. Keep 3.2.2 on SDKs 0.71–0.84 and moi-mpv 3.2.0 on SDKs 0.54–0.70. Use moi-mpv 3.0.0 on SDKs 0.46–0.53. It depends on moi-playback and works without moi-metadata. Restart the development host after changing native packages.
+Use `moi add moi-mpv@5.0.0` for the [moi-mpv package](https://github.com/moi-meta/moi-mpv) with moi 1.1. Use 4.0.0 on moi 0.85 and 1.0. Keep 3.2.2 on SDKs 0.71–0.84 and moi-mpv 3.2.0 on SDKs 0.54–0.70. Use moi-mpv 3.0.0 on SDKs 0.46–0.53. It depends on moi-playback and works without moi-metadata. Restart the development host after changing native packages.
 
 Starting with moi 0.61.0, the registry lists only the current package names. Before upgrading, use your previous SDK to remove old direct pins for `mpv`, `swatches`, `spectrum` and `moi-test`. If you already upgraded, remove those entries and their unused indirect pins from `moi.json` together. Review flavor-specific dependencies too. The CLI no longer resolves `sdk:` sources.
 
@@ -276,4 +277,4 @@ See [Write and publish a moi package](plugins.md) for Scheme, UI and native temp
 
 For new applications use `moi/view` and `moi/view/tree`. The editor and `moi lint` flag retired imports in `.moi` code, including aliases and nested import sets. The SDK keeps older Scheme libraries for existing immutable package releases.
 
-Swatches 5.0.0 uses `moi/view` and Markdown 0.1.0-preview.4 uses `moi/view/tree`. Both ship editor help and require at least moi 0.85.0. Use `moi update moi-swatches` or explicitly select `moi add moi-markdown@0.1.0-preview.4`. Review the changed dependency pins. No existing archive was replaced.
+Swatches 6.0.0 uses `moi/view` and Markdown 0.1.0-preview.5 uses `moi/view/tree`. Both ship extended help and require moi 1.1. Use `moi update moi-swatches` or explicitly select `moi add moi-markdown@0.1.0-preview.5`. Review the changed dependency pins. No existing archive was replaced.

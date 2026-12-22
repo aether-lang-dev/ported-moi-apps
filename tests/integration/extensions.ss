@@ -23,6 +23,11 @@
 (bad "maxItems" "publish" lib "--output" app)
 (save metadata (make-string 262145 #\x))
 (bad "256 KiB" "publish" lib "--output" app)
+(let ([v2 (replace guide "\"schema\":1" "\"schema\":2")])
+  (save metadata (replace v2 "\"blocks\"" "\"ghost\""))
+  (bad "Stale documentation" "publish" lib "--output" app)
+  (save metadata (replace v2 "(@ Name [id 1])" "(@ Name"))
+  (bad "Malformed example" "publish" lib "--output" app))
 (save metadata guide)
 (moi "publish" lib "--output" app)
 (define archive (path app "third-party-1.0.0.zip"))
@@ -81,8 +86,8 @@
   (lambda (name alias)
     (let ([dir (tmp name)])
       (moi "new" dir)
-      (moi "add" "moi-forms@0.4.0" "--project" dir)
-      (moi "add" "moi-channels@0.2.0" "--project" dir)
+      (moi "add" "moi-forms@0.5.0" "--project" dir)
+      (moi "add" "moi-channels@0.3.0" "--project" dir)
       (save (path dir "tests/extension.moi")
         (format "(import (open moi/test) moi-forms:~a moi-channels:jobs)
 (test \"field errors are ordered and hygienic\"
@@ -108,6 +113,17 @@
 ;; Real schema rules and native package hovers work without loading their code.
 (let ([dir (tmp "Preferences")])
   (moi "new" dir)
-  (for-each (lambda (name) (moi "add" (cat name "@0.2.0") "--project" dir))
+  (for-each (lambda (name) (moi "add" (cat name "@0.3.0") "--project" dir))
             '("moi-settings" "moi-crypto" "moi-secure-storage" "moi-csv" "moi-datetime" "moi-pdf"))
+  (save (path dir "main.moi")
+    "(import moi-crypto:crypto)
+(defn round-trip [bytes]
+  (let [key (crypto/generate-key) context (string->utf8 \"notes/v1\")]
+    (dynamic-wind
+      (fn [] #f)
+      (fn []
+        (let [sealed (crypto/seal key bytes context)]
+          (crypto/unseal key sealed context)))
+      (fn [] (crypto/wipe! key)))))")
+  (moi "check" dir)
   (ok scheme "--libdirs" (cat "tests/mocks" sep "scheme") "--script" "tests/data-editor.ss" dir))

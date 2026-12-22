@@ -206,6 +206,33 @@
         name)))
 (define (documentation name binding)
   (string-append (binding-doc name binding) (stability-note (origin binding))))
+;; Links in Markdown come only from the installed SDK. Never trust a URL,
+;; version or command supplied by a workspace or package guide.
+(define published-libraries
+  (delay (vector->list (json:ref (json:parse (source-text "registry/registry-v2.json")) "packages"))))
+(define (reference-link d)
+  (define file (origin d))
+  (define (package-path)
+    (let* ([i (string-length archive-prefix)] [j (+ i 64)]
+           [sha (substring file i j)]
+           [pkg (find (lambda (item) (equal? (get item "sha256") sha)) (force published-libraries))]
+           [name (get pkg "name")])
+      (and pkg (starts? file (string-append archive-prefix sha "/" name))
+           (string-append name "@" (get pkg "version")
+             (substring file (+ j 1 (string-length name)) (- (string-length file) 4))))))
+  (define module
+    (cond [(not (decl-original d)) #f]
+          [(and (package-entry d) (file-regular? "registry/registry-v2.json")) (package-path)]
+          [(and file (starts? file (string-append scheme-root "/")) (guide-for d))
+           (let ([path (substring file (+ (string-length scheme-root) 1) (- (string-length file) 4))])
+             (and (library-tier path) path))]
+          [(and (not file) (guide-for d)) "prelude"]
+          [else #f]))
+  (if (and module (file-regular? "VERSION"))
+      (format "\n\n[API reference](https://moi-meta.github.io/moi/v~a/#~a)"
+        (call-with-input-file "VERSION" get-line)
+        (encode-path (string-append module "/" (symbol->string (decl-original d)))))
+      ""))
 (define (binding-doc name binding)
   (define d (help-origin binding))
   (define g (guide-for d))
@@ -226,7 +253,9 @@
            (if (decl-source d) "\n\n**Returns**  " "\n\n**Effect**  ")]
           [else "\n\n**Returns**  "])
         (guide-result g)
-        "\n\n**Example**\n\n```scheme\n" (example-text name (guide-example g)) "\n```")]))
+        (reference-details name d)
+        "\n\n**Example**\n\n```scheme\n" (example-text name (guide-example g)) "\n```"
+        (reference-examples name d))]))
 (define (markdown text) (obj "kind" "markdown" "value" text))
 (define (variadic? params)
   (and (pair? params)
@@ -335,7 +364,7 @@
           (show (label name (list (car info)))
             (string-append (cadr info) "\n\n**Example**\n\n```scheme\n" (caddr info) "\n```")))]
     [(help-binding b (and operator? form) forms (lambda () (target b pos)))
-     => (lambda (d) (show (detail name d) (documentation name d)))]
+     => (lambda (d) (show (detail name d) (string-append (documentation name d) (reference-link d))))]
     [else 'null]))
 (define (completions b pos)
   (define bounds (token-bounds b pos))

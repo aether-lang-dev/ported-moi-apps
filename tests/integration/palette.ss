@@ -1,7 +1,7 @@
 (load "tests/android-ui.ss")
 (example! "palette")
 (write-json config (without (read-json config) "dependencies"))
-(moi "add" "moi-swatches@5.0.0" "--project" app "--target" abi)
+(moi "add" "moi-swatches@6.0.0" "--project" app "--target" abi)
 (define spectrum (at (read-json config) "dependencies" "moi-spectrum"))
 (expect (ref spectrum "version") => "3.0.0")
 (expect (ref spectrum "indirect") => #t)

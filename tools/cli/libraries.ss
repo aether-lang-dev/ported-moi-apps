@@ -96,6 +96,12 @@
   (define dest (path (or output (path build (if public? "publish" "libraries"))) name))
   (define data (make-zip entries (not public?)))
   (define sha (digest data))
+  ;; The same non-evaluating reader checks rich package help at publication
+  ;; and when assembling the catalog. Legacy packages keep schema 1.
+  (when (and public? (assoc "moi-editor.json" entries)
+             (eqv? 2 (ref (json:parse (utf8->string (cdr (assoc "moi-editor.json" entries)))) "schema")))
+    (load "tools/cli/reference.ss")
+    (verify-reference! spec entries sha))
   (ensure (or (not public?) (not (file? dest)) (equal? (hash-file dest) sha))
           "Different archive already exists for ~a. Bump the package version." name)
   (save dest data)

@@ -10,6 +10,22 @@ Run the command from the project root to respect a [pinned SDK](#pin-a-project-t
 
 ## Search and compare APIs
 
+Browse the [public API reference](https://moi-meta.github.io/moi/) or use the following offline commands from a checkout or installed SDK. Search includes the bundled package descriptions, even before installation.
+
+```sh
+moi api search encryption
+moi api list moi-crypto
+moi api show moi-crypto/unseal
+moi api show moi-crypto@0.2.0/unseal
+moi api show moi/ui/button
+moi api open moi/navigation
+moi api open moi-crypto/seal --dry-run
+```
+
+`list` includes submodules. `show` accepts the public module path and export, or an unambiguous default spelling. Use the complete path when names overlap. `open` prints the versioned URL and launches your browser. Add `--dry-run` to print only the URL. Project-only symbols have no public URL. Restored shared pins take priority over the catalog. An explicit `@version` lets you read another release without changing the app.
+
+The following commands work with your installed SDK and the actual shared dependencies of a project. Snapshots exclude uninstalled catalog entries so that a registry update cannot change a project's signature diff.
+
 ```sh
 moi api search --filter ui/button
 moi api export --output reference.html

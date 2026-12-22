@@ -1,7 +1,11 @@
 moi • Chez Scheme and SDL3
 
   moi docs [topic]   List local guides or read one, e.g. moi docs language
-  moi api search [--filter TEXT] [--project DIR]
+  moi api list MODULE [--project DIR]
+  moi api show NAME [--project DIR]
+  moi api open MODULE|NAME [--dry-run] [--project DIR]
+  moi api search [TEXT | --filter TEXT] [--project DIR]
+  moi tools reference --output DIRECTORY [--source registry-v2.json]
   moi api export --output reference.html|api.json [--project DIR]
   moi api diff --source api.json [--project DIR]
   moi tools api-manifest [--source BASELINE | --output FILE]  Check the SDK contract or export a new snapshot

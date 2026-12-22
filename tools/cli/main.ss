@@ -26,14 +26,23 @@
               [manifest (path d "moi.json")]
               [pins (cond [(or (option 'project) (file? manifest)) (ref (read-config d) "dependencies" empty)]
                           [else empty])]
-              [arg (or output (and (option 'source) (absolute (option 'source))) (option 'filter ""))])
+              [arg (or output (and (option 'source) (absolute (option 'source))) (option 'query) (option 'filter ""))])
          (when output (no-clobber output) (mkdirs (parent output)))
          (when (option 'source) (ensure (file? arg) "Missing API snapshot ~a" arg))
          ;; Documentation is strictly local. Use the same restored package
          ;; sources and exact digest as hover, never import an app library.
          (putenv "MOI_EDITOR_FLAVOR" "")
-         (exit (apply status scheme "--libdirs" "scheme" "--script" "tools/editor.ss"
-                      "api" input d arg (sorted (keys pins)))))]
+         (let ([args (append (list scheme "--libdirs" "scheme" "--script" "tools/editor.ss"
+                                  "api" input d arg) (sorted (keys pins)))])
+           (if (equal? input "open")
+               (let ([url (trim (apply capture args))])
+                 (ensure (starts? url "https://moi-meta.github.io/moi/") "Unknown reference")
+                 (display url) (newline)
+                 (unless (option 'dry-run)
+                   (cond [windows? (run "rundll32.exe" "url.dll,FileProtocolHandler" url)]
+                         [mac? (run "open" url)]
+                         [else (run "xdg-open" url)])))
+               (exit (apply status args)))))]
       [(docs) (load "tools/cli/docs.ss")]
       [(setup) (install! profile) (printf "Ready ~a\n" sdk)]
       [(doctor) (when (option 'project) (load "tools/cli/diagnose.ss")) (doctor)]

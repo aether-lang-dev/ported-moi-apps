@@ -6,6 +6,16 @@
 
 Maintain Windows x64, Android and [Linux x64](docs/linux.md) as stable targets. Keep [macOS](docs/macos.md) in preview until distribution and native desktop validation are complete. Preserve the reviewed 1.0 application language, public interfaces and plugin ABI 2. Use [application validation](#application-validation) to prioritize fixes and compatible additions. See also [deferred work](#work-deferred-beyond-10).
 
+### 1.1.0 · Documentation and API discovery
+
+Developers should be able to choose a library and understand its public interface before installing it. A package version, its source and the help shown in the editor must agree.
+
+- [ ] Generate a searchable GitHub Pages reference and offline HTML from public SDK declarations and verified package archives. Include permanent symbol links, version selection, platform support, guides and examples.
+- [ ] Extend the shared reference used by VS Code, Zed and the CLI with parameter types, defaults, errors, lifecycle, platform notes, related declarations, source links and version history. Keep older metadata readable.
+- [ ] Add offline package discovery and exact lookups with `moi api list`, `show`, `search` and `open`. Prefer restored project pins over the bundled catalog.
+- [ ] Migrate all 24 packages and the examples that pin them. Keep earlier archives and checksums intact. Show version-specific exports in the registry and link each README to its reference.
+- [ ] Check coverage, signatures, examples, escaping, repeatable generation, installation and migration. Give third-party authors the same publication checks.
+
 ### Android navigation
 
 - [x] Route committed Android Back through existing view and navigation actions. Leave Back to Android at the first root and keep keyboard and modal handling ahead of page navigation. See the [1.0.1 release notes](CHANGELOG.md) and [Android Back checks](docs/testing.md#android-back).

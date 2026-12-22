@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.1.0 · Public API reference
+
+- [Explore the SDK and 24 packages](https://moi-meta.github.io/moi/v1.1.0/) before installing a dependency. Search declarations, compare package versions and share direct links to examples, signatures and source.
+- Use `moi api list moi-crypto`, `moi api show moi/ui/button` or `moi api search encryption` offline. Open a published page with `moi api open moi-crypto/unseal`.
+- VS Code and Zed 0.49.0 show richer help and versioned links through the SDK. [Package authors](https://github.com/moi-meta/moi/blob/v1.1.0/docs/extensions.md#public-reference-metadata-in-moi-11) can publish parameter details, failure modes, lifecycle notes and additional examples. The publisher checks schema 2 against the exports.
+- [Update shared pins and flavors](https://github.com/moi-meta/moi/blob/v1.1.0/docs/sdk-upgrades.md#upgrade-a-project) when switching SDKs. The new package releases require moi 1.1. Previous archives remain available. Application syntax and native plugin ABI 2 are unchanged.
+
 ## 1.0.1 · Android Back navigation
 
 - Android Back now dismisses one layer or pops one screen at a time, including in apps targeting Android 16. The system Back button, committed edge swipes and hardware Back keys share the existing view action. Android handles Back at the first root.

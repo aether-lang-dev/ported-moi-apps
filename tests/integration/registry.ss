@@ -66,8 +66,8 @@
   (compatible? (ref (find (lambda (e) (equal? (coordinate e) "moi-swatches@4.1.0")) catalog) "sdk")))
 (expect (map coordinate (vector->list (json:parse (moi "search" "color" "--target" test-target "--json")))) =>
   (if old-compatible?
-      '("moi-spectrum@3.0.0" "moi-spectrum@2.2.0" "moi-swatches@5.0.0" "moi-swatches@4.1.0")
-      '("moi-spectrum@3.0.0" "moi-swatches@5.0.0")))
+      '("moi-spectrum@4.0.0" "moi-spectrum@2.2.0" "moi-swatches@6.0.0" "moi-swatches@4.1.0")
+      '("moi-spectrum@4.0.0" "moi-swatches@6.0.0")))
 (if old-compatible?
     (expect (at (json:parse (moi "info" "moi-swatches@4.1.0" "--json")) "requires" "moi-spectrum") => "2.2.0")
     (bad "No compatible release" "info" "moi-swatches@4.1.0"))
@@ -80,8 +80,8 @@
 (let* ([main (path app "main.moi")] [starter (bytes main)])
   (save main "(import moi/view moi-swatches:swatches)\n(def colors (swatches/ramp 165))\n(display colors)\n")
   (expect (pin "moi-spectrum" "indirect") => #t)
-  (expect (pin "moi-spectrum" "version") => "3.0.0")
-  (expect (pin "moi-swatches" "version") => "5.0.0")
+  (expect (pin "moi-spectrum" "version") => "4.0.0")
+  (expect (pin "moi-swatches" "version") => "6.0.0")
   (offline "main.moi")
   (save main starter))
 (moi "add" "moi-spectrum" "--project" app)

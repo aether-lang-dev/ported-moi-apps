@@ -6,17 +6,13 @@
   "versionCode": 1,
   "dependencies": {
     "moi-channels": {
-      "version": "0.2.0",
-      "source": "https://github.com/moi-meta/moi-channels/releases/download/v0.2.0/moi-channels-0.2.0.zip",
-      "sha256": "9331d81dd382c1f9be178bea88d695411f5332d4e0511e4020fb182b73867710",
+      "version": "0.3.0",
+      "source": "https://github.com/moi-meta/moi-channels/releases/download/v0.3.0/moi-channels-0.3.0.zip",
+      "sha256": "4c2d2c91d8901488f53b9be3396868e02b5858168c585e0d5eb95f6438e98be4",
       "constraints": {
         "sdk": {
-          "min": "0.85.0",
-          "before": "1.1.0",
-          "candidates": [
-            "1.0.0-rc.1",
-            "1.0.0-rc.2"
-          ]
+          "min": "1.1.0",
+          "before": "2.0.0"
         },
         "targets": [
           "windows-x64",

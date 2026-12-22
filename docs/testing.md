@@ -263,7 +263,7 @@ Record speech and focus observations separately. A focus outline or a passing AP
 
 Run `moi test` for the Unicode boundary corpus, composition and history regressions. Run `moi test examples/folio` for note recovery, locale changes and reopening from saved rows. The model tests use in-memory rows.
 
-For native testing, create a disposable project with `moi new Writing --id org.moi.writing` and add `moi add moi-i18n@0.4.0 --project Writing`. Copy [writing.moi](../tests/writing.moi) as `Writing/main.moi` and [writing-probe.sls](../tests/writing-probe.sls) beside it. Build a release for the target under test. The entry point runs assertions against the native shaper, then opens a bilingual form. Look for `PASS native writing` in the host log. The probe uses private APIs to inspect the caret.
+For native testing, create a disposable project with `moi new Writing --id org.moi.writing` and add `moi add moi-i18n@0.5.0 --project Writing`. Copy [writing.moi](../tests/writing.moi) as `Writing/main.moi` and [writing-probe.sls](../tests/writing-probe.sls) beside it. Build a release for the target under test. The entry point runs assertions against the native shaper, then opens a bilingual form. Look for `PASS native writing` in the host log. The probe uses private APIs to inspect the caret.
 
 1. Select the embedded English text, drag a selection handle, cut and paste, then undo. Compare the restored punctuation, digits, Arabic marks and emoji. Use Home and End on wrapped lines and Ctrl+Home and Ctrl+End across paragraphs.
 2. With a Japanese keyboard, type nihon and choose 日本. Check that Undo skips the unfinished reading. Repeat with Korean 한글 and Pinyin nihao → 你好. Try cancelling an unfinished word and switching fields. Candidate placement belongs to the keyboard when it uses its own suggestion strip.
@@ -275,7 +275,7 @@ For native testing, create a disposable project with `moi new Writing --id org.m
 
 Start with [the static control gallery](../tests/control-gallery.moi). Copy it into a disposable project as `main.moi` and build a desktop release. It needs no packages or app styling. Choose a page with `PLAIN_PAGE` (`basic`, `plain`, `choices`, `messages`, `menu` or `popover`) and set `PLAIN_W` and `PLAIN_H` in logical units. Start with the default theme, then repeat with `PLAIN_STYLE` set to `day`, `large`, `contrast` and `rtl`. Use the executable’s `--smoke` argument for PNG captures. Check the first frame for sizing and use the interactive probe for settled motion, focus and input.
 
-For a release probe, create a disposable project with `moi new Booking`, run `moi add moi-forms@0.4.0 --project Booking` and replace its `main.moi` with [the booking fixture](../tests/control-form.moi). Run `moi build Booking --target windows --release`. Repeat with `x86_64` or `arm64-v8a` and the [Android signing settings](#release-packages).
+For a release probe, create a disposable project with `moi new Booking`, run `moi add moi-forms@0.5.0 --project Booking` and replace its `main.moi` with [the booking fixture](../tests/control-form.moi). Run `moi build Booking --target windows --release`. Repeat with `x86_64` or `arm64-v8a` and the [Android signing settings](#release-packages).
 
 On a narrow screen, open the City picker, choose Paris, hide the software keyboard if it appears and scroll down to Book. Submit with the first two fields empty. Check that the viewport reveals Name and displays both errors. Type a name, press Tab, type 3 and press Enter. Wait for Saved. Try an outside tap on the More menu, then open it again with the keyboard and dismiss with Escape. On a wide screen, confirm the chips fit on a single line and the controls keep their values after resizing.
 
@@ -421,7 +421,7 @@ Clear the workflow's **published** option to reproduce the staged 0.85 archives 
 
 Run `moi test --suite reports --target windows` to compare a clean baseline with the three individual packages and all three together. The [fixture](../tests/integration/reports.ss) checks asset isolation, notices, the embedded font license and a real conversion. Repeat with `--target arm64-v8a` or `--target x86_64` to inspect release APKs. Supply `--serial emulator-5584` on a matching SDK emulator to sign, install and launch each temporary package. Run one Android target at a time. Use `--source path/to/zips` when testing unpublished candidate archives.
 
-Run `moi test --suite extensions` for the package metadata and editor checks. The independent [CSV](https://github.com/moi-meta/moi-csv/tree/v0.2.0/tests), [calendar](https://github.com/moi-meta/moi-datetime/tree/v0.2.0/tests) and [PDF](https://github.com/moi-meta/moi-pdf/tree/v0.2.0/tests) tests include strict decoding, transition fixtures, bounded pagination and text extraction. See [measurements and limitations](reports.md#release-footprint).
+Run `moi test --suite extensions` for the package metadata and editor checks. The independent [CSV](https://github.com/moi-meta/moi-csv/tree/v0.3.0/tests), [calendar](https://github.com/moi-meta/moi-datetime/tree/v0.3.0/tests) and [PDF](https://github.com/moi-meta/moi-pdf/tree/v0.3.0/tests) tests include strict decoding, transition fixtures, bounded pagination and text extraction. See [measurements and limitations](reports.md#release-footprint).
 
 ## Release packages
 
@@ -447,14 +447,22 @@ Dispatch **Linux desktop** and **macOS desktop** at the same commit with the `ex
 
 The tool builds each top-level `.moi` file and each project containing `moi.json` in `examples/`. Support directories such as `demo/` are excluded. Add `--dry-run` to review the launch paths. Each target produces one full collection plus a standalone mascot. Packaging extracts the result again, compares its files, launches each desktop app through its first frame, checks Mac signatures and verifies the Android package IDs, ABI and signing certificate. A missing dependency or failed app stops packaging. Desktop archives contain ready-to-run folders or app bundles. Android archives contain individual APKs.
 
-### Prepare release notes and checksums
+### Check the API reference
+
+Run `moi tools reference --source registry/registry-v2.json --output build/reference-check` with a fresh destination. The generator verifies package archive digests, reads all versions as data and produces standalone HTML, SDK JSON and package JSON. A local catalog can use adjacent package ZIPs for rehearsal. Review the diff before copying `packages.json` into `registry/reference.json` and the registry site's `docs/reference.json`. Older versions retain their original documentation and source pins. Source links for GitHub packages use the repository's `v<version>` tag.
+
+Run `moi test --suite api`, `moi test --suite extensions` and `moi test --suite package-upgrade`. For the browser regression, make `playwright-core` and `axe-core` available to Node and set `CHROME_PATH` to Edge or Chromium. Run `node tests/reference.cjs build/reference-check/index.html`. Use the live URL instead of the filename to repeat the checks after deployment.
+
+Release packaging regenerates the reference and checks it against the bundled index. Publish the contents of `build/reference/v<version>` under the same version on the Pages branch. Keep earlier directories. Point the root at the newest stable version, preserving deep links.
+
+### Sign the downloads
 
 For a regular SDK release, run the following from the tested commit. For an explicitly requested release with apps, stage all six collections, standalone demos and both legacy demo upgrades alongside the SDK files and add `--with-examples` to `release-guide`.
 
 ```powershell
-.\moi.cmd tools release-guide --source dist/v1.0.1 --output build/release-notes.md
-gpg --armor --detach-sign dist/v1.0.1/SHA256SUMS.txt
-gpg --verify dist/v1.0.1/SHA256SUMS.txt.asc dist/v1.0.1/SHA256SUMS.txt
+.\moi.cmd tools release-guide --source dist/v1.1.0 --output build/release-notes.md
+gpg --armor --detach-sign dist/v1.1.0/SHA256SUMS.txt
+gpg --verify dist/v1.1.0/SHA256SUMS.txt.asc dist/v1.1.0/SHA256SUMS.txt
 ```
 
 The command checks the exact file list and versioned notes. With `--with-examples`, it also verifies the [app download table](../tools/cli/release-guide.md), all six inventories and archived READMEs before writing `SHA256SUMS.txt` and the guide. Keep the notes outside the upload directory. Use the generated Markdown as the draft body, compare every uploaded file and SHA-256 digest with the local directory, then publish. Never reuse a released version.

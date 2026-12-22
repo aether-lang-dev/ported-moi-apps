@@ -1,31 +1,31 @@
-# Upgrade to moi 1.0.1
+# Upgrade to moi 1.1.0
 
-From 1.0.0, update your SDK pin and rebuild each Android variant to receive the [Back navigation fix](navigation.md#android-back). Keep existing package versions and Android locks. Projects with a private Back adapter should remove it from every flavor before rebuilding. The published package catalog, [public API, language and plugin ABI](api-stability.md) are unchanged.
-
-Projects on RC1 or RC2 can keep their package versions and Android locks. On 0.85.0, check that each pin allows 1.0.1. Upgrade older pins on 0.85.0 before switching SDKs. For earlier projects, [move to 0.85.0 first](#move-a-working-checkout).
+The application language and native plugin ABI are unchanged. The new [public reference](https://moi-meta.github.io/moi/v1.1.0/) includes every registered release. Package pins for moi 1.0.x end before 1.1.0. Update shared dependencies first, then each flavor. Use the [1.0.1 instructions](https://github.com/moi-meta/moi/blob/v1.0.1/docs/sdk-upgrades.md) for Back navigation and the [0.85 migration](#move-a-working-checkout) for older applications.
 
 ## Upgrade a project
 
 1. Save a working revision including `.moi-version`, `moi.json` and `moi-lock/`. Keep the old SDK installed. When upgrading an installed app, back up representative data and keep the signing key.
-2. Run the [stable installer](../README.md#installation) with `MOI_VERSION` unset. A stable install updates the default launcher for **unpinned projects**. Pin any project that needs to keep its old SDK before you install. For an exact install after a newer version ships, set `MOI_VERSION` to `1.0.1` just for the installer.
-3. Preview the change from the installed 1.0.1 SDK, even when the project still selects an older one. Substitute your `MOI_SDK` root if customized.
+If your app uses Charts or Markdown previews, remove those pins with the previous SDK before switching. Re-add the exact new preview versions after updating the stable dependencies. For local archives or direct URLs, replace the pin using the corresponding author release.
+
+2. Run the [stable installer](../README.md#installation) with `MOI_VERSION` unset. A stable install updates the default launcher for **unpinned projects**. Pin any project that needs to keep its old SDK before you install. For an exact install after a newer version ships, set `MOI_VERSION` to `1.1.0` just for the installer.
+3. Preview the change from the installed 1.1.0 SDK, even when the project still selects an older one. Substitute your `MOI_SDK` root if customized.
 
 **Windows PowerShell**
 
 ```powershell
-& "$HOME/.moi/sdk/moi/1.0.1/moi.cmd" upgrade --dry-run --project . --target windows
+& "$HOME/.moi/sdk/moi/1.1.0/moi.cmd" upgrade --dry-run --project . --target windows
 ```
 
 **Linux x64 and macOS preview**
 
 ```sh
-"$HOME/.moi/sdk/moi/1.0.1/moi" upgrade --dry-run --project . --target linux
+"$HOME/.moi/sdk/moi/1.1.0/moi" upgrade --dry-run --project . --target linux
 ```
 
-Use `--target macos` on a Mac. Repeat for each Android ABI and flavor. Review the [package migration table](#package-migration-table). The dry run leaves project files untouched.
+Use `--target macos` on a Mac. Preview shared dependencies before updating store flavors. Review the [package migration table](#package-migration-table). The dry run leaves project files untouched.
 
-4. Put the single line `1.0.1` in [`.moi-version`](projects.md#pin-a-project-to-an-sdk) next to `moi.json`. Run `moi docs` at the project root and check the version. Restart the [editor language server](editors.md#use-the-project-sdk).
-5. Restore the dependencies and verify each shipping target. For example, on Windows run
+4. Put the single line `1.1.0` in [`.moi-version`](projects.md#pin-a-project-to-an-sdk) next to `moi.json`. Run `moi docs` at the project root and check the version. Restart the [editor language server](editors.md#use-the-project-sdk).
+5. Run `moi update` from the app root. For each Android flavor, preview with `moi upgrade --dry-run --project . --flavor NAME --target arm64-v8a`, then run `moi update --flavor NAME --target arm64-v8a`. Restore any preview dependencies using the exact versions below. Check the diff and verify each shipping target. For example, on Windows run
 
 ```sh
 moi deps . --target windows
@@ -74,39 +74,40 @@ moi deps . --target windows --offline
 
 ## Package migration table
 
-The [v2 catalog](../registry/registry-v2.json) retains all 57 earlier entries and adds these 23 releases. [Schema 1](../registry/registry-v1.json) remains frozen for older clients. Each new range starts at 0.85.0, ends before 1.1.0 and explicitly permits 1.0.0-rc.1 and 1.0.0-rc.2. These bounds describe resolver eligibility. See the [validation results](#validation) for runtime coverage. A candidate SDK never makes preview packages eligible for automatic selection.
+The [catalog](../registry/registry-v2.json) keeps all 81 prior pins and adds 24 releases for stable SDKs from 1.1.0 up to 2.0.0 exclusive. The previous column covers 1.0.1. Preview packages require an exact version.
 
 | Package | Previous | New | Targets | Exact requirement |
 | --- | --- | --- | --- | --- |
-| [moi-adivery](https://github.com/moi-meta/moi-adivery/blob/v0.3.0/README.md) | 0.2.1 | 0.3.0 | Android | — |
-| [moi-channels](https://github.com/moi-meta/moi-channels/blob/v0.2.0/README.md) | 0.1.1 | 0.2.0 | All six | — |
-| [moi-charts](https://github.com/moi-meta/moi-charts/blob/v0.1.0-preview.3/README.md) | 0.1.0-preview.2 | 0.1.0-preview.3 | Windows and Android | — |
-| [moi-crypto](https://github.com/moi-meta/moi-crypto/blob/v0.2.0/README.md) | 0.1.0 | 0.2.0 | All six | — |
-| [moi-csv](https://github.com/moi-meta/moi-csv/blob/v0.2.0/README.md) | 0.1.0 | 0.2.0 | All six | — |
-| [moi-datetime](https://github.com/moi-meta/moi-datetime/blob/v0.2.0/README.md) | 0.1.0 | 0.2.0 | All six | — |
-| [moi-forms](https://github.com/moi-meta/moi-forms/blob/v0.4.0/README.md) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-google-ads](https://github.com/moi-meta/moi-google-ads/blob/v0.2.0/README.md) | 0.1.2 | 0.2.0 | Android | — |
-| [moi-google-billing](https://github.com/moi-meta/moi-google-billing/blob/v0.2.0/README.md) | 0.1.3 | 0.2.0 | Android | — |
-| [moi-i18n](https://github.com/moi-meta/moi-i18n/blob/v0.4.0/README.md) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-icons](https://github.com/moi-meta/moi-icons/blob/v0.3.0/README.md) | 0.2.1 | 0.3.0 | All six | — |
-| [moi-markdown](https://github.com/moi-meta/moi-markdown/blob/v0.1.0-preview.4/README.md) | 0.1.0-preview.3 | 0.1.0-preview.4 | Windows and Android | — |
-| [moi-metadata](https://github.com/moi-meta/moi-metadata/blob/v0.3.0/README.md) | 0.2.1 | 0.3.0 | All six | — |
-| [moi-mpv](https://github.com/moi-meta/moi-mpv/blob/v4.0.0/README.md) | 3.2.2 | 4.0.0 | All six | `moi-playback@0.4.0` |
-| [moi-myket-billing](https://github.com/moi-meta/moi-myket-billing/blob/v0.2.0/README.md) | 0.1.3 | 0.2.0 | Android | — |
-| [moi-pdf](https://github.com/moi-meta/moi-pdf/blob/v0.2.0/README.md) | 0.1.0 | 0.2.0 | All six | — |
-| [moi-playback](https://github.com/moi-meta/moi-playback/blob/v0.4.0/README.md) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-secure-storage](https://github.com/moi-meta/moi-secure-storage/blob/v0.2.0/README.md) | 0.1.0 | 0.2.0 | All six | — |
-| [moi-settings](https://github.com/moi-meta/moi-settings/blob/v0.2.0/README.md) | 0.1.0 | 0.2.0 | All six | — |
-| [moi-sound](https://github.com/moi-meta/moi-sound/blob/v0.2.0/README.md) | 0.1.1 | 0.2.0 | All six | — |
-| [moi-spectrum](https://github.com/moi-meta/moi-spectrum/blob/v3.0.0/README.md) | 2.2.0 | 3.0.0 | All six | — |
-| [moi-swatches](https://github.com/moi-meta/moi-swatches/blob/v5.0.0/README.md) | 4.1.0 | 5.0.0 | All six | `moi-spectrum@3.0.0` |
-| [moi-tapsell](https://github.com/moi-meta/moi-tapsell/blob/v0.2.0/README.md) | 0.1.2 | 0.2.0 | Android | — |
+| [moi-adivery](https://moi-meta.github.io/moi/v1.1.0/#moi-adivery@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
+| [moi-channels](https://moi-meta.github.io/moi/v1.1.0/#moi-channels@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
+| [moi-charts](https://moi-meta.github.io/moi/v1.1.0/#moi-charts@0.1.0-preview.4) | 0.1.0-preview.3 | 0.1.0-preview.4 | Windows and Android | — |
+| [moi-crypto](https://moi-meta.github.io/moi/v1.1.0/#moi-crypto@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
+| [moi-csv](https://moi-meta.github.io/moi/v1.1.0/#moi-csv@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
+| [moi-datetime](https://moi-meta.github.io/moi/v1.1.0/#moi-datetime@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
+| [moi-forms](https://moi-meta.github.io/moi/v1.1.0/#moi-forms@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
+| [moi-google-ads](https://moi-meta.github.io/moi/v1.1.0/#moi-google-ads@0.3.0) | 0.2.0 | 0.3.0 | Android | — |
+| [moi-google-billing](https://moi-meta.github.io/moi/v1.1.0/#moi-google-billing@0.3.0) | 0.2.0 | 0.3.0 | Android | — |
+| [moi-i18n](https://moi-meta.github.io/moi/v1.1.0/#moi-i18n@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
+| [moi-icons](https://moi-meta.github.io/moi/v1.1.0/#moi-icons@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-markdown](https://moi-meta.github.io/moi/v1.1.0/#moi-markdown@0.1.0-preview.5) | 0.1.0-preview.4 | 0.1.0-preview.5 | Windows and Android | — |
+| [moi-metadata](https://moi-meta.github.io/moi/v1.1.0/#moi-metadata@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-mpv](https://moi-meta.github.io/moi/v1.1.0/#moi-mpv@5.0.0) | 4.0.0 | 5.0.0 | All six | moi-playback@0.5.0 |
+| [moi-myket-billing](https://moi-meta.github.io/moi/v1.1.0/#moi-myket-billing@0.3.0) | 0.2.0 | 0.3.0 | Android | — |
+| [moi-pdf](https://moi-meta.github.io/moi/v1.1.0/#moi-pdf@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
+| [moi-playback](https://moi-meta.github.io/moi/v1.1.0/#moi-playback@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
+| [moi-secure-storage](https://moi-meta.github.io/moi/v1.1.0/#moi-secure-storage@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
+| [moi-settings](https://moi-meta.github.io/moi/v1.1.0/#moi-settings@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
+| [moi-sound](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
+| [moi-spectrum](https://moi-meta.github.io/moi/v1.1.0/#moi-spectrum@4.0.0) | 3.0.0 | 4.0.0 | All six | — |
+| [moi-swatches](https://moi-meta.github.io/moi/v1.1.0/#moi-swatches@6.0.0) | 5.0.0 | 6.0.0 | All six | moi-spectrum@4.0.0 |
+| [moi-tapsell](https://moi-meta.github.io/moi/v1.1.0/#moi-tapsell@0.3.0) | 0.2.0 | 0.3.0 | Android | — |
+| [moi-cafebazaar-billing](https://moi-meta.github.io/moi/v1.1.0/#moi-cafebazaar-billing@0.2.0) | 0.1.0 | 0.2.0 | Android | — |
 
-All six means Windows x64, Linux x64, macOS ARM64 and x64, and Android ARM64 and x86-64. Both Android ABIs are included wherever Android appears. Package releases retain their own [licenses and support policies](libraries.md). Windows and Android are the planned stable SDK targets.
+All six means Windows x64, Linux x64, macOS ARM64 and x64, and Android ARM64 and x86-64. Both Android ABIs are included wherever Android appears. Package releases retain their own [licenses and support policies](libraries.md). macOS remains in preview.
 
 ## Validation
 
-Run `moi test --suite upgrade` for synthetic conflicts and historical resolver fixtures. Run `moi test --suite package-upgrade` for the published bytes. The latter uses the current CLI with temporary 0.84.0, 0.85.0, 1.0.0-rc.1, 1.0.0-rc.2, 1.0.0 and 1.0.1 identities. The stable SDK accepts all 23 current releases without modifying any published archive. It checks all 112 advertised package and target pairs, restores the graph without a registry, rejects rollback with incompatible pins and then restores the old project. It also runs the current SDK directly for read-only shared and store upgrade previews and offline restores on both Android ABIs. SDK identities other than the running version are resolver simulations.
+Run `moi test --suite upgrade` for synthetic conflicts and historical resolver fixtures. Run `moi test --suite package-upgrade` for the published bytes. The latter uses the current CLI with temporary 0.84.0, 0.85.0, 1.0.0-rc.1, 1.0.0-rc.2, 1.0.0 and 1.0.1 identities. The stable SDK accepts all 24 current releases without modifying any published archive. It checks all 114 advertised package and target pairs, restores the graph without a registry, rejects rollback with incompatible pins and then restores the old project. It also runs the current SDK directly for read-only shared and store upgrade previews and offline restores on both Android ABIs. SDK identities other than the running version are resolver simulations.
 
 On 1.0.0, the combined 16-package release ran on Windows x64 and a physical Galaxy A34. See the [release evidence](testing.md#stable-release-coverage) for upgrade, input and rendering coverage.
 

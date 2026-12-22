@@ -121,7 +121,7 @@ Keep callbacks short. Do not retain SDL events or renderers, call into Chez from
 
 moi 0.73.0 accepts only plugin ABI 2. The CLI reports the package name and version for unsupported plugin ABIs. Publish a new package version after these changes.
 
-1. Set `native.abi` to `2` and include `moi_plugin.h`. Export a `const MoiPluginV2` with the same symbol name. Use designated initializers. A plugin that only binds functions can set just `.init`, as [Spectrum does](https://github.com/moi-meta/moi-spectrum/blob/v3.0.0/native/hsv.c).
+1. Set `native.abi` to `2` and include `moi_plugin.h`. Export a `const MoiPluginV2` with the same symbol name. Use designated initializers. A plugin that only binds functions can set just `.init`, as [Spectrum does](https://github.com/moi-meta/moi-spectrum/blob/v4.0.0/native/hsv.c).
 2. For a decoder, remove `native.role` and the `.playback` slot. Declare [playback providers](#playback-providers) and retrieve the host with `moi_provider_find`. Service revisions are independent of the plugin ABI.
 3. Run a [release probe](#testing-a-package-before-publication), then update dependent packages and their exact pins. For an app, follow the [upgrade steps](libraries.md#upgrading-native-plugins).
 
@@ -155,7 +155,7 @@ For a decoder, require `moi-playback` 0.4.0, import `(moi-playback)` and
 include [moi_playback.h](../platforms/shared/include/moi_playback.h). Declare
 `"provides": {"moi.playback": 1}` and `"needs": {"moi.playback.host": 1}` in
 `native`. Export a static `MoiPlaybackV1` through `MOI_PROVIDER` and look up
-`moi.playback.host` with `sizeof(MoiPlaybackHostV1)`. See [moi-mpv](https://github.com/moi-meta/moi-mpv/blob/v4.0.0/native/cinema.c).
+`moi.playback.host` with `sizeof(MoiPlaybackHostV1)`. See [moi-mpv](https://github.com/moi-meta/moi-mpv/blob/v5.0.0/native/cinema.c).
 The [playback package](https://github.com/moi-meta/moi-playback) owns the player, platform engines and window callbacks.
 The [metadata package](https://github.com/moi-meta/moi-metadata) exposes `moi.metadata` independently.
 
