@@ -6,7 +6,7 @@
 - Freeze 42 public Scheme libraries and native plugin ABI 2. Retire the old `verify-apks --legacy` switch for historical mascot certificates. Use the matching SDK tag to inspect archived upgrades.
 - Reproduce all 24 current package archives and validate their API pages. VS Code and Zed 0.52.0 link to the [RC1 reference](https://moi-meta.github.io/moi/v2.0.0-rc.1/). Preserve archived help without accepting obsolete metadata for current packages.
 - Check packaged upgrades from 1.1.0 and verify Android redraw after Home. Compare [release performance](https://github.com/moi-meta/moi/blob/v2.0.0-rc.1/docs/testing.md#release-comparison-for-20-rc1) with paired gallery launches. Artwork-heavy scrolling still exceeds a 60 Hz frame budget on the tested Windows laptop.
-- Keep generated files out of SDK archives. The source release check rejects bytecode, local build and dependency directories, and signing artifacts.
+- Keep generated files out of SDK archives. Both installer archives exclude Python scripts, bytecode, local build and dependency directories, and signing artifacts.
 
 ## 2.0.0-beta.1 · Package migration
 

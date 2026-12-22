@@ -445,11 +445,14 @@
 
 (load "tools/cli/distribute.ss")
 (load "tools/cli/examples.ss")
-(test "source archives exclude local caches, bytecode, signing keys and build output"
-  (define (check p) (check-source-inventory "2.0.0" (list (cat "moi-2.0.0/" p))))
+(test "SDK archives exclude local caches, bytecode, signing keys and build output"
+  (define (check p) (check-sdk-inventory "moi-2.0.0/" (list (cat "moi-2.0.0/" p))))
   (check "tests/workloads/build.ss")
   (check "tools/cli/build.ss")
-  (reject! (lambda () (check-source-inventory "2.0.0" '("wrong/VERSION"))))
+  (check-sdk-inventory "" '("csv10.4.1/lz4/lib/lz4.c" "cache/release-windows/libs/entry.so"))
+  (reject! (lambda () (check-sdk-inventory "" '("csv10.4.1/lz4/tests/test.py"))))
+  (reject! (lambda () (check-sdk-inventory "" '("local\\__pycache__\\cache"))))
+  (reject! (lambda () (check-sdk-inventory "moi-2.0.0/" '("wrong/VERSION"))))
   (for-each (lambda (name) (reject! (lambda () (check name))))
     '("tests/__pycache__/" "tests/file.PYC" "tests/task.py" "editors/test/node_modules/pkg/"
       "editors/zed/target/lib" "dist/v1/file" "build/tmp/a" "folder/../secret" "app/secret.p12")))

@@ -67,6 +67,10 @@
 (must-exist launcher)
 (when prebuilt
   (expect (dir? (path framework "build/cache/release-windows/libs")) => #t)
+  (for-each (lambda (file) (must-exist (path test-sdk "csv10.4.1" file)))
+            '("build.bat" "LICENSE" "NOTICE" "lz4/LICENSE" "lz4/lib/lz4.c" "c/fasl.c"))
+  (for-each (lambda (dir) (expect (dir? (path test-sdk "csv10.4.1" dir)) => #f))
+            '(".github" "lz4/tests" "lz4/build/meson"))
   (expect (file? (path test-sdk "moi-cache/csv10.4.1.tar.gz")) => #f))
 ;; Distinguish preserving the launcher from replacing it with identical bytes.
 (when (prerelease release)

@@ -65,7 +65,14 @@
                    (vector->list (read-json (path src "tools/packages.json"))))])
     (ensure (string-ci=? (hash-file tar) (ref pin "sha")) "Check the pinned Chez archive"))
   (mkdir stage)
-  (run "tar.exe" "-xf" tar "-C" stage)
+  ;; Keep Chez's kernel, rebuild inputs, notices and licences. Omit
+  ;; repository automation and the LZ4 test and Meson trees, which have
+  ;; their own toolchains and are never invoked by the SDK.
+  (run "tar.exe" "-xf" tar "-C" stage
+       "--exclude=.github" "--exclude=.travis" "--exclude=.travis.yml"
+       "--exclude=.gitignore" "--exclude=.gitattributes" "--exclude=.gitmodules"
+       "--exclude=csv10.4.1/lz4/build/meson" "--exclude=csv10.4.1/lz4/tests"
+       "--exclude=csv10.4.1/lz4/examples")
   (ensure (file? (path stage "csv10.4.1/build.bat")) "Unexpected Chez archive")
   (for-each add '("ta6nt/bin/ta6nt/scheme.exe" "ta6nt/bin/ta6nt/petite.exe"
                   "ta6nt/bin/ta6nt/moi-host-3.dll" "ta6nt/bin/ta6nt/csv1041.dll"
