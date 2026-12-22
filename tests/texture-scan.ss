@@ -5,10 +5,28 @@
   (do ([i 0 (+ i 1)]) ((= i count) (- (uploads) before))
     (for-each
       (lambda (id)
-        (let ([box (c:image-size (format "~a.png" id))])
+        (let* ([name (format "~a.png" id)] [box (c:image-size name)])
           (unless (and (= 768 (l:width box)) (= 768 (l:height box)))
-            (error 'scan "Unexpected test artwork"))))
+            (error 'scan "Unexpected test artwork"))
+          (c:image name box)))
       ids)))
+(define (thumbnails)
+  (define small (l:bounds 0 0 48 48))
+  (define before (uploads))
+  (do ([pass 0 (+ pass 1)]) ((= pass 8))
+    (do ([i 7 (+ i 1)]) ((= i 15))
+      (let ([name (format "~a.png" i)])
+        (if (odd? i) (c:image name small) (c:fitted-image name small 'contain))
+        (unless (= 768 (l:width (c:image-size name)))
+          (error 'scan "Thumbnail changed source size")))))
+  (unless (= 8 (- (uploads) before)) (error 'scan "Thumbnail churn" (- (uploads) before)))
+  ;; A transformed draw and a subregion both need the original texels.
+  (c:scale 16 16 (lambda () (c:image "7.png" small)))
+  (c:image-region "8.png" (l:bounds 720 720 48 48) small)
+  (unless (= 10 (- (uploads) before)) (error 'scan "Texture promotion failed"))
+  (c:image "7.png" small)
+  (c:image "8.png" small)
+  (unless (= 10 (- (uploads) before)) (error 'scan "Unexpected downgrade")))
 (define tested? #f)
 ;; Smoke mode exits after three presents. Request each frame explicitly.
 (m:run 0
@@ -20,6 +38,7 @@
   (lambda (state)
     (m:clear #xffffff)
     (unless tested?
+      (thumbnails)
       ;; Three 768-square images fit. Four must evict at least once per pass.
       ;; Naive recency replacement would re-upload every one of the 32 images.
       (let ([count (scan '(0 1 2 3) 8)])

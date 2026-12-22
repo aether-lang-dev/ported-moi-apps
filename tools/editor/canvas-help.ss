@@ -59,9 +59,9 @@
    (bitmap-rgba "Copy an in-memory bitmap for export or a system media session. Editing the copy leaves the image unchanged."
     "A bytevector of packed RGBA8 pixels in row order." "(@ cover)")
    (bitmap? (("value")) "Test for an in-memory bitmap." "A boolean." "(@ cover)")
-   (image "Stretch a packaged image or bitmap to fill a layout rectangle."
+   (image "Stretch a packaged image or bitmap to fill a layout rectangle. Small whole-image PNG draws can reuse a filtered thumbnail. The first draw still decodes the source."
     "No useful value. Draws an image." "(@ \"art/cover.png\" box)")
-   (image-size "Read the dimensions of a packaged image or bitmap." "Pixel bounds at the origin." "(@ \"art/cover.png\")")
+   (image-size "Read the original pixel dimensions of a packaged image or bitmap, even when drawn as a thumbnail." "Pixel bounds at the origin." "(@ \"art/cover.png\")")
    (image-region "Draw a source rectangle in image pixels into a destination rectangle. Supply an optional RGB tint."
     "No useful value. Draws the selected region." "(@ \"atlas.png\" source box #xffffff)")
    (fitted-image "Preserve aspect ratio. Use `:cover` to crop the center or `:contain` to show the entire image."

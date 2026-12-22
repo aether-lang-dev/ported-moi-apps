@@ -24,6 +24,7 @@ typedef struct Entry {
     char *key;
     Uint32 hash;
     SDL_Texture *texture;
+    int source_w, source_h;
     int pixels;
     int foreground; // -1 for images and tintable masks
 } Entry;
@@ -43,6 +44,9 @@ struct MoiMedia {
     unsigned next_size;
     int total;
     unsigned pressured_pngs;
+    // At most one deferred decode between image-size and fitted-image.
+    SDL_Surface *measured;
+    char *measured_name;
     Uint64 uploads;
     SDL_Renderer *renderer;
     SDL_GPUDevice *device;
@@ -117,8 +121,16 @@ static void release(Entry *entry) {
 #ifdef MOI_PLUGINS
 #include "plugins/plugin_manager.h"
 #endif
+static void discard_measurement(void) {
+    SDL_DestroySurface(media->measured);
+    SDL_free(media->measured_name);
+    media->measured = NULL;
+    media->measured_name = NULL;
+}
+
 static void clear_renderer(void) {
     moi_effects_clear();
+    discard_measurement();
     while (media->oldest) release(media->oldest);
     media->pressured_pngs = 0;
     SDL_memset(media->sizes, 0, sizeof(media->sizes));
@@ -178,7 +190,7 @@ SDL_Texture *moi_texture_find(const char *key) {
     return entry ? entry->texture : NULL;
 }
 
-static SDL_Texture *put_texture(const char *key, SDL_Surface *surface, int foreground, bool png) {
+static Entry *put_texture(const char *key, SDL_Surface *surface, int foreground, bool png) {
     if (!surface) return NULL;
     if (surface->h <= 0 || surface->w > MAX_PIXELS / surface->h) {
         SDL_DestroySurface(surface);
@@ -215,6 +227,8 @@ static SDL_Texture *put_texture(const char *key, SDL_Surface *surface, int foreg
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
     entry->hash = SDL_murmur3_32(key, SDL_strlen(key), 0);
     entry->texture = texture;
+    entry->source_w = texture->w;
+    entry->source_h = texture->h;
     entry->next = media->buckets[entry->hash % SLOTS];
     media->buckets[entry->hash % SLOTS] = entry;
     if (probation && media->oldest) {
@@ -232,11 +246,12 @@ static SDL_Texture *put_texture(const char *key, SDL_Surface *surface, int foreg
     stats[HIGH_PIXELS] = SDL_max(stats[HIGH_PIXELS], (Uint64)media->total);
 #endif
     ++media->uploads;
-    return texture;
+    return entry;
 }
 
 SDL_Texture *moi_texture_put(const char *key, SDL_Surface *surface) {
-    return put_texture(key, surface, -1, false);
+    Entry *entry = put_texture(key, surface, -1, false);
+    return entry ? entry->texture : NULL;
 }
 
 SDL_Texture *moi_white_texture(void) {
@@ -282,58 +297,131 @@ static int moi_asset(const char *name, void *data, int capacity) {
     return (int)n;
 }
 
-static SDL_Texture *image(const char *name) {
-    SDL_Texture *texture = moi_texture_find(name);
-    if (texture) return texture;
+static SDL_Surface *load_png(const char *name) {
     char *path = moi_asset_path(name);
     if (!path) return NULL;
-    texture = put_texture(name, SDL_LoadPNG(path), -1, true);
+    SDL_Surface *src = SDL_LoadPNG(path);
     SDL_free(path);
-    return texture;
+    if (src && (src->h <= 0 || src->w > MAX_PIXELS / src->h)) {
+        SDL_DestroySurface(src);
+        SDL_SetError("Canvas resource exceeds 2 megapixels");
+        return NULL;
+    }
+    return src;
 }
 
 static int moi_image_size(const char *name, double *out) {
-    SDL_Texture *texture = image(name);
-    if (!texture) return 0;
-    out[0] = texture->w;
-    out[1] = texture->h;
+    Entry *entry = find_texture(name, -1);
+    if (entry) {
+        out[0] = entry->source_w;
+        out[1] = entry->source_h;
+        return 1;
+    }
+    if (!media->measured_name || SDL_strcmp(media->measured_name, name)) {
+        discard_measurement();
+        media->measured = load_png(name);
+        if (!media->measured) return 0;
+        media->measured_name = SDL_strdup(name);
+        if (!media->measured_name) {
+            discard_measurement();
+            return 0;
+        }
+    }
+    out[0] = media->measured->w;
+    out[1] = media->measured->h;
     return 1;
 }
 
+// Compute the two transformed edge lengths in device pixels. A crop can
+// sample individual source texels, as can a user shader. Keep both exact.
+static bool draw_size(const MoiPaint *p, const double *box, double *w, double *h) {
+    float sx, sy;
+    int lw, lh;
+    SDL_RendererLogicalPresentation mode;
+    if (!SDL_GetRenderScale(media->renderer, &sx, &sy) ||
+        !SDL_GetRenderLogicalPresentation(media->renderer, &lw, &lh, &mode)) return false;
+    if (mode != SDL_LOGICAL_PRESENTATION_DISABLED) {
+        SDL_FRect rect;
+        if (!SDL_GetRenderLogicalPresentationRect(media->renderer, &rect) || lw <= 0 || lh <= 0) return false;
+        sx *= rect.w / lw;
+        sy *= rect.h / lh;
+    }
+    *w = SDL_fabs(box[2]) * SDL_sqrt(p->a*p->a*sx*sx + p->b*p->b*sy*sy);
+    *h = SDL_fabs(box[3]) * SDL_sqrt(p->c*p->c*sx*sx + p->d*p->d*sy*sy);
+    return *w > 0 && *h > 0;
+}
+
+static Entry *image(const char *name, const MoiPaint *p, const double *box, const double *src) {
+    Entry *entry = find_texture(name, -1);
+    if (entry && entry->texture->w == entry->source_w) return entry;
+    double w = 0, h = 0;
+    bool small = box && draw_size(p, box, &w, &h);
+    if (entry && small && w <= entry->texture->w && h <= entry->texture->h &&
+        (!src || (src[0] == 0 && src[1] == 0 && src[2] == entry->source_w && src[3] == entry->source_h)))
+        return entry;
+    SDL_Surface *surface;
+    if (media->measured_name && !SDL_strcmp(media->measured_name, name)) {
+        surface = media->measured;
+        media->measured = NULL;
+        discard_measurement();
+    } else {
+        surface = load_png(name);
+    }
+    if (!surface) return NULL;
+    int width = surface->w, height = surface->h;
+    // One resolution per asset. Halving in steps filters fine detail and
+    // leaves headroom for animated scaling. Never shrink a resident image.
+    if (small && (!src || (src[0] == 0 && src[1] == 0 && src[2] == width && src[3] == height))) {
+        while (surface->w >= 256 && surface->h >= 256 &&
+               surface->w >= 2.5 * w && surface->h >= 2.5 * h) {
+            SDL_Surface *next = SDL_ScaleSurface(surface, (surface->w + 1) / 2,
+                                                 (surface->h + 1) / 2, SDL_SCALEMODE_LINEAR);
+            if (!next) break;
+            SDL_DestroySurface(surface);
+            surface = next;
+        }
+    }
+    if (entry) release(entry);
+    entry = put_texture(name, surface, -1, true);
+    if (entry) {
+        entry->source_w = width;
+        entry->source_h = height;
+    }
+    return entry;
+}
+
+static int draw_png(const MoiPaint *p, const char *name, const double *box, bool full) {
+    Entry *entry = image(name, p, full ? NULL : box, NULL);
+    return entry && moi_blit(p, entry->texture, (float)box[0], (float)box[1],
+                            (float)box[2], (float)box[3], 0xffffff);
+}
+
 static int moi_image(const MoiPaint *p, const char *name, const double *box) {
-    SDL_Texture *texture = image(name);
-    return texture && moi_blit(p, texture, (float)box[0], (float)box[1],
-                              (float)box[2], (float)box[3], 0xffffff);
+    return draw_png(p, name, box, false);
 }
 
 static int moi_shader_image(const MoiPaint *p, const char *name, const double *box,
                             const char *shader, const double *uniforms) {
     if (!moi_custom_bind(shader, uniforms)) return moi_image(p, name, box);
-    int ok = moi_image(p, name, box);
+    int ok = draw_png(p, name, box, true);
     return moi_program_end() && ok ? 2 : 0;
 }
 
 static int moi_region(const MoiPaint *p, const char *name, const double *src, const double *dst, int tint) {
-    SDL_Texture *tex = image(name);
-    if (!tex) return 0;
+    Entry *entry = image(name, p, dst, src);
+    if (!entry) return 0;
+    int w = entry->source_w, h = entry->source_h;
     if (src[0] < 0 || src[1] < 0 || src[2] <= 0 || src[3] <= 0 ||
-        src[0] + src[2] > tex->w + 1e-6 || src[1] + src[3] > tex->h + 1e-6)
+        src[0] + src[2] > w + 1e-6 || src[1] + src[3] > h + 1e-6)
         return SDL_SetError("Image source rectangle exceeds PNG bounds");
-    return moi_blit_region(p, tex, (float)dst[0], (float)dst[1], (float)dst[2], (float)dst[3], tint,
-                           (float)(src[0]/tex->w), (float)(src[1]/tex->h),
-                           (float)((src[0]+src[2])/tex->w), (float)((src[1]+src[3])/tex->h));
+    return moi_blit_region(p, entry->texture, (float)dst[0], (float)dst[1], (float)dst[2], (float)dst[3], tint,
+                           (float)(src[0]/w), (float)(src[1]/h),
+                           (float)((src[0]+src[2])/w), (float)((src[1]+src[3])/h));
 }
 
 static SDL_Surface *rgba_image(const char *name) {
-    char *path = moi_asset_path(name);
-    SDL_Surface *src = path ? SDL_LoadPNG(path) : NULL;
-    SDL_free(path);
+    SDL_Surface *src = load_png(name);
     if (!src) return NULL;
-    if (src->h <= 0 || src->w > MAX_PIXELS / src->h) {
-        SDL_DestroySurface(src);
-        SDL_SetError("Canvas resource exceeds two megapixels");
-        return NULL;
-    }
     SDL_Surface *out = SDL_ConvertSurface(src, SDL_PIXELFORMAT_RGBA32);
     SDL_DestroySurface(src);
     return out;
@@ -525,7 +613,7 @@ static int moi_image_effect(const MoiPaint *p, const char *name, const double *b
     if (mode < 0 || mode >= 2) return 0;
     if (!media->tried_filter) init_filter();
     if (media->effects[mode] && SDL_SetGPURenderState(media->renderer, media->effects[mode])) {
-        int ok = moi_image(p, name, box);
+        int ok = draw_png(p, name, box, true);
         return SDL_SetGPURenderState(media->renderer, NULL) && ok ? 2 : 0;
     }
     SDL_Texture *tex = filtered_image(name, mode);
@@ -642,7 +730,8 @@ static SDL_Texture *label(const char *text, const char *font, double size, int w
 #ifdef MOI_RENDER_BENCHMARK
         stats[RASTER_NS] += SDL_GetTicksNS() - start;
 #endif
-        texture = put_texture(key, surface, foreground, false);
+        entry = put_texture(key, surface, foreground, false);
+        texture = entry ? entry->texture : NULL;
     }
     if (foreground >= 0) *tint = 0xffffff;
     if (key != local) SDL_free(key);

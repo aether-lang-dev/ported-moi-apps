@@ -6,6 +6,6 @@
   (obj '("name" . "Scan") '("executable" . "Scan") '("version" . "0.1.0")
        (cons "id" (cat "org.moi.scan.t" (fresh)))))
 (copy "tests/texture-scan.ss" (path app "main.ss"))
-(for-each (lambda (n) (copy "assets/moi.png" (path app "assets" (format "~a.png" n)))) (iota 7))
+(for-each (lambda (n) (copy "assets/moi.png" (path app "assets" (format "~a.png" n)))) (iota 15))
 (unzip (built (moi "build" app "--release" "--renderer" "software" "--target" "windows")) out)
 (has (smoke out (path out "Scan.exe")) "PNG scan passed")
