@@ -122,6 +122,35 @@ For a paired Windows comparison, verify the [1.1.0 signature and checksums](http
 
 The suite prints both summaries and saves each run. The results directory contains the candidate measurements and a `baseline/` directory with 1.1.0 measurements. Run `moi test --suite workload-summary --source DIRECTORY` to reproduce either summary. Each column reports the median of the per-run measurements. A supplied budget applies to the candidate.
 
+### Stable 2.0 artwork scrolling
+
+Run the following command on Windows with the [signed RC1 source archive](https://github.com/moi-meta/moi/releases/tag/v2.0.0-rc.1) in the indicated directory.
+
+```powershell
+.\moi.cmd test --suite workloads --target windows --app gallery --runs 6 --source dist/v2.0.0-rc.1/moi-source.zip
+```
+
+Six alternating release pairs on a Xeon E-2176M, Windows x64, Direct3D 11 and a 60 Hz display used the same recorder, 10,000 rows and eight 768 × 768 PNG assets drawn at 48 × 48. The table uses the same nearest-rank summary as the RC1 comparison below. Texture counts and peak memory cover the whole run.
+
+| Measurement | 2.0.0-rc.1 | 2.0.0 |
+| --- | ---: | ---: |
+| Artwork frame time, p95 | 49.80 ms | 17.17 ms |
+| Artwork FPS including first decode | 19.50 | 57.19 |
+| Swipe frame time, p95 | 37.66 ms | 17.24 ms |
+| Text scroll frame time, p95 | 17.12 ms | 17.22 ms |
+| Artwork allocation per frame | 50.97 KiB | 50.97 KiB |
+| Texture uploads | 1,209 | 66 |
+| Peak cached pixels | 1,899,023 | 467,457 |
+| Peak working set | 119.04 MiB | 78.43 MiB |
+| Idle working set | 71.07 MiB | 71.01 MiB |
+| Process to visible window | 397 ms | 416 ms |
+
+All six pairs improved artwork frame time. RC1 varied substantially between runs. On 2.0 the first artwork frame still took 34–106 ms to decode the source files. The next 60 intervals averaged about 60 FPS in each run. These figures describe repeated artwork on this computer. Unique full-size covers, cold loading and lower-powered devices can behave differently. Use [pre-sized thumbnails](canvas.md) when first display latency matters.
+
+A separate six-pair run against the [1.1.0 release](https://github.com/moi-meta/moi/releases/tag/v1.1.0) on the same machine measured 31.72 to 59.03 FPS including the first decode. Artwork p95 fell from 38.40 to 16.99 ms and uploads fell from 1,368 to 66. Each comparison uses its own alternating runs.
+
+The [release texture test](../tests/texture-scan.ss) counts uploads independently of frame pacing. It draws eight thumbnails eight times, checks original dimensions and requires only eight uploads before testing a magnified draw and an atlas crop. The older full-size scan still exercises eviction. The shared cache remains limited to 2,097,152 pixels.
+
 ### Release comparison for 2.0 RC1
 
 Windows x64, Xeon E-2176M, Direct3D 11, 60 Hz. Six alternating pairs of release launches used identical recorder code and the same gallery. Values are the workload summary's nearest-rank 50th percentile of each set of six measurements. Frame times are per-run 95th percentiles. The idle period includes one deliberate wake.
