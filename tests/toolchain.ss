@@ -425,6 +425,24 @@
       (expect (not (restore slot (list object))))
       (expect (text object) => "initial")))))
 
+(load "tools/cli/reference.ss")
+(test "archived API pages require exact identity and never supply current editor metadata"
+  (let* ([pages (force archived-pages)] [pkg (car pages)])
+    (expect (length pages) => 81)
+    (expect (apply + (map (lambda (p) (length (array p "entries"))) pages)) => 695)
+    (expect (archived-entries pkg) => (ref pkg "entries"))
+    (for-each (lambda (key)
+                (expect (archived-entries (with pkg key "changed")) => #f))
+              '("name" "version" "sha256"))
+    (scratch (under root "build/scratch")
+      (lambda (dir)
+        (let ([active (with pkg "sdk" (obj (cons "min" (sdk-version root)) '("before" . "3.0.0")))]
+              [obsolete (list (cons "moi-editor.json" (string->utf8 "{\"schema\":1}")))])
+          (reject! (lambda () (stage-reference! dir active obsolete)))
+          (reject! (lambda () (stage-reference! dir (with pkg "name" "other") obsolete)))
+          (stage-reference! dir pkg obsolete)
+          (expect (file? (path dir (ref pkg "sha256") "archived.json"))))))))
+
 (load "tools/cli/distribute.ss")
 (load "tools/cli/examples.ss")
 (test "SDK releases reject stale demo and collection downloads"

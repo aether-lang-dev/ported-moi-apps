@@ -42,7 +42,11 @@
 (define (make-catalog dir out)
   (define (index pkg)
     (let* ([name (get pkg "name")] [project (path+ dir (get pkg "sha256"))]
-           [entries (api-index project (list name) (get pkg "strict"))])
+           [archive (path+ project "archived.json")]
+           [entries (if (and (not (get pkg "current")) (not (get pkg "strict"))
+                             (file-regular? archive))
+                        (vector->list (json:parse (source-text archive)))
+                        (api-index project (list name) (get pkg "strict")))])
       (when (and (get pkg "strict") (null? entries)) (error 'reference "Missing exports" name))
       (apply json:object (cons (cons "entries" (list->vector entries)) (json:members pkg)))))
   (set! archive-prefix (string-append dir "/"))

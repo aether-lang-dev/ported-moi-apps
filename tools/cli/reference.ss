@@ -1,37 +1,35 @@
 ;; Stage only the data the editor reads. No plugin, library, build script
 ;; or application is loaded, even for an archive targeting another SDK.
-;; Historical prose is only used when rebuilding the versioned documentation.
-;; Never let the editor or package resolver infer metadata from another release.
-(define historical-guides
-  (delay (vector->list (read-json "registry/legacy-editor.json"))))
-(define (historical-editor sha)
-  (let ([item (find (lambda (group) (member sha (array group "archives")))
-                    (force historical-guides))])
-    (and item (obj '("schema" . 2) (cons "libraries" (ref item "libraries"))))))
+;; The rendered reference is the archive for retired metadata formats.
+;; Reuse prose only for an exact, previously indexed, incompatible release.
+(define archived-pages
+  (delay (filter (lambda (p) (not (or (ref p "current") (ref p "strict"))))
+                 (vector->list (read-json "registry/reference.json")))))
+(define (archived-entries pkg)
+  (let ([row (find (lambda (p)
+                     (for-all (lambda (key) (equal? (ref p key) (ref pkg key)))
+                              '("sha256" "name" "version")))
+                   (force archived-pages))])
+    (and row (ref row "entries"))))
 (define (stage-reference! dir pkg entries)
   (define n (ref pkg "name"))
   (define sha (ref pkg "sha256"))
   (define dest (under dir sha))
   (define metadata (assoc "moi-editor.json" entries))
-  (define strict? (and metadata (eqv? 2 (ref (json:parse (utf8->string (cdr metadata))) "schema"))))
+  (define current? (and (ref pkg "sdk") (compatible? (ref pkg "sdk")) #t))
+  (define frozen (and (not current?) (archived-entries pkg)))
   (distinct! (map car entries))
-  (let* ([archive? (and (ref pkg "sdk") (not (compatible? (ref pkg "sdk"))))]
-         [doc (cond [strict? (cdr metadata)]
-                    [(and archive? metadata)
-                     (let ([old (json:parse (utf8->string (cdr metadata)))])
-                       (ensure (eqv? 1 (ref old "schema")) "Unknown historical editor schema")
-                       (string->utf8 (json:stringify (with old "schema" 2))))]
-                    [archive? (let ([old (historical-editor sha)]) (and old (string->utf8 (json:stringify old))))]
-                    [metadata (fail "Expected editor schema 2")]
-                    [else #f])])
-    (when doc
-      (read-editor-metadata doc (lambda (k) (assoc (cat "src/" k ".sls") entries)))
-      (save (path dest "moi-editor.json") doc)))
-  (for-each (lambda (p)
-    (when (starts? (car p) "src/")
-      (save (under dest (destination n (car p))) (cdr p)))) entries)
+  (if frozen
+      (write-json (path dest "archived.json") frozen)
+      (begin
+        (when metadata
+          (read-editor-metadata (cdr metadata) (lambda (k) (assoc (cat "src/" k ".sls") entries)))
+          (save (path dest "moi-editor.json") (cdr metadata)))
+        (for-each (lambda (p)
+          (when (starts? (car p) "src/")
+            (save (under dest (destination n (car p))) (cdr p)))) entries)))
   (write-json (path dest "moi.json") (obj (cons "dependencies" (obj (cons n pkg)))))
-  (with (with pkg "strict" strict?) "current" (and (ref pkg "sdk") (compatible? (ref pkg "sdk")) #t)))
+  (with (with pkg "strict" (and (not frozen) metadata #t)) "current" current?))
 
 (define (generate-reference! dir packages out)
   (write-json (path dir "catalog.json") (list->vector packages))
