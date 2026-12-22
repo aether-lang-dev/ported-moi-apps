@@ -80,9 +80,7 @@ android {
             if (live) applicationIdSuffix '.moi_dev'
         }
         release {
-            // Only the built-in demo can use its historical signing key.
-            // Project releases are signed after Gradle by the CLI.
-            if (!custom) signingConfig signingConfigs.debug
+            // The CLI signs project and demo artifacts after Gradle.
             if (production) ndk.debugSymbolLevel 'SYMBOL_TABLE'
             minifyEnabled shrink
             shrinkResources shrinkAndroidResources

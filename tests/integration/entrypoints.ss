@@ -2,6 +2,7 @@
 (for-each (lambda (file) (expect (file? file) => #f))
   '("moi.ps1" "tools/moi.py" "tools/setup.py" "tools/emulator.py"
     "tools/setup.ps1" "tools/moi.ps1" "tools/emulator.ps1"))
+(lacks (text "platforms/android/app/build.gradle") "signingConfig signingConfigs.debug")
 (bad "Unknown option" "tools" "verify-apks" "--legacy")
 (bad "Unknown command" "migrate")
 (bad "Use --option" "doctor" "-HostOnly")
