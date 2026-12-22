@@ -61,7 +61,12 @@
   (has log "first frame")
   (mixed-label 12 (lambda (r g b) (and (< r 80) (> g 180) (> b 180))))
   (mixed-label 118 (lambda (r g b) (and (> r 180) (< g 80) (> b 180))))
-  (unless (equal? choice "default") (has log (cat "moi: renderer " choice)))
+  (cond [(and (not desktop) (equal? choice "gpu"))
+         ;; check-avd above restricts this path to dedicated emulators.
+         ;; The runtime deliberately avoids their unsafe Vulkan startup.
+         (has log "moi: using default renderer on Android emulator" "moi: renderer ")
+         (lacks log "moi: renderer gpu")]
+        [(not (equal? choice "default")) (has log (cat "moi: renderer " choice))])
   (colors '((282 614 72 216 130) (328 125 128 0 127)
            (20 215 0 0 0) (240 70 255 0 0) (70 340 0 255 0) (190 340 0 255 0)
           (240 340 0 255 0) (40 400 17 27 37) (100 400 255 255 255) (40 450 255 0 0)

@@ -386,7 +386,7 @@ The [emulator helper](../tools/cli/emulator.ss) runs on Windows x64 with hardwar
 | Android 11 · `moiarm` | `moi emulator arm64-v8a` | `emulator-5582` | ARM64 through translation |
 | Android 15 · `moi16k` | `moi emulator 16k` | `emulator-5584` | x86-64 or translated ARM64, 16 KiB pages |
 
-Android emulators use the default SDL renderer for GPU projects. Vulkan initialization can crash the app on Android 11 or terminate the emulator on the 16 KiB Android 15 image. The release capability test exercises this fallback. Physical devices keep the requested renderer.
+Android emulators use the default SDL renderer for GPU projects. Vulkan initialization can crash the app on Android 11 or terminate the emulator on the 16 KiB Android 15 image. The release capability test exercises this fallback. The emulator graphics suite with `--renderer gpu` requires the fallback log, rejects the GPU backend and checks the frame pixels. Use Windows `moi test --suite renderers --require-gpu` for GPU-only checks. Physical devices keep the requested renderer.
 
 Use disposable emulators for these checks. Tests install apps, send input, stop processes and exercise system dialogs. The clipboard test writes and clears text. A translated ARM64 run provides compatibility coverage. Measure phone performance on physical hardware.
 
