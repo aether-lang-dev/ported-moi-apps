@@ -6,6 +6,7 @@
 (define groups
   '(("play" "moi-google-billing" "moi-google-ads")
     ("myket" "moi-myket-billing" "moi-adivery")
+    ("bazaar" "moi-cafebazaar-billing" "moi-adivery")
     ("alternate" "moi-myket-billing" "moi-tapsell")))
 (define (layer names)
   (obj '("targets" . #("arm64-v8a" "x86_64"))
@@ -14,7 +15,8 @@
                            '("adiveryAppId" . "00000000-0000-4000-8000-000000000000")
                            '("tapsellAppKey" . "test")))))
 (write-json file
-  (with (with (read-json file) "androidRepositories" (obj '("ir.myket" . "https://maven.myket.ir")))
+  (with (with (read-json file) "androidRepositories" (obj '("ir.myket" . "https://maven.myket.ir")
+                                                   '("com.github.cafebazaar.Poolakey" . "https://jitpack.io")))
     "flavors" (apply obj (map (lambda (item) (cons (car item) (layer (cdr item)))) groups))))
 (save (path app "main.moi")
   "(import moi)

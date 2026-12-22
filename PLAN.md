@@ -17,6 +17,8 @@ The [reviewed contract](api/2.0.0-alpha.1.scm) has 42 public libraries and 781 e
 
 ### 2.0.0-beta.1 · Package migration
 
+Use immutable package releases with an exact beta minimum, a named RC1 opt-in for release validation and an exclusive 3.0 boundary. Keep Charts and Markdown in preview. Verify all six package-dependent example manifests without building the apps. Check native package selection with standalone consumers, synthetic store callbacks and an emulator without making purchases or requesting ads.
+
 - [ ] Verify and publish new versions of all 24 packages. Update SDK ranges and native manifests, publishing moi-spectrum before moi-swatches and moi-playback before moi-mpv. Test named candidate bounds and exact dependencies in a staged registry.
 - [ ] Update the registry, offline reference, package READMEs, both editors and project pins together. Verify clean and offline installs and keep earlier versions resolvable by the corresponding SDK.
 - [ ] Exercise media provider isolation, banner lifecycle and billing callback conformance. Share helpers only where behavior agrees.
