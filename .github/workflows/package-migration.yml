@@ -97,7 +97,7 @@ jobs:
         run: dbus-run-session -- xvfb-run -a ./moi test --suite compat-release
 
   android:
-    if: inputs.platform == 'android' || (inputs.clean && inputs.platform == 'all')
+    if: inputs.platform == 'android' || inputs.platform == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -110,7 +110,17 @@ jobs:
           MOI_SDK="$HOME/.moi/sdk" sh tests/install.sh
           cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
           ./moi tools api-manifest
+      - name: Check Android ARM64 release packages from the checkout
+        if: ${{ !inputs.clean }}
+        run: |
+          ./moi setup --target arm64-v8a
+          ./moi doctor --target arm64-v8a
+          ./moi test --suite compat-release --target arm64-v8a
+          ./moi test --suite ecosystem --target arm64-v8a
+          ./moi test --suite credentials --target arm64-v8a
+          ./moi test --suite store-packages --target arm64-v8a
       - name: Set up Android and build a pinned starter for a separate emulator check
+        if: inputs.clean
         run: |
           cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
           ./moi setup --target x86_64
@@ -133,6 +143,7 @@ jobs:
           cd "$RUNNER_TEMP/device"
           sha256sum counter.apk | tee SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.clean
         with:
           name: android-counter
           path: ${{ runner.temp }}/device/

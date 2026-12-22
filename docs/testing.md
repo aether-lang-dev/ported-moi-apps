@@ -451,7 +451,9 @@ Run `moi test --suite compat-release` to restore all sixteen cross-platform pack
 
 Download the `android-counter` artifact from the trusted run, then pass the extracted directory to `moi test --suite installed-counter --source DIRECTORY --serial emulator-5554`. The test checks the digest and package identity, signs a disposable copy, verifies the first frame and lifecycle logs, then removes the fixture. The serial must name a dedicated x86-64 moi emulator. The checksum travels with the APK and cannot establish the identity of the publisher.
 
-Clear the workflow’s **clean** option to run from the checkout. Pass `--source tests/fixtures/packages-200-beta1.json` to `compat-release` to reproduce new package archives from trusted commits. Use the 1.1.0 SDK for the historical `tests/fixtures/packages-110.json` manifest.
+Clear the workflow’s **clean** option to run from the checkout. On Android this builds ARM64 release probes for the shared providers, UI packages, credential storage and four store combinations. These checks inspect the packages without launching them. The credentials probe checks both package digests against the SDK 2 fixture. Use `--source DIRECTORY` with that probe to test locally reproduced ZIPs.
+
+Pass `--source tests/fixtures/packages-200-beta1.json` to `compat-release` to reproduce new package archives from trusted commits. Use the 1.1.0 SDK for the historical `tests/fixtures/packages-110.json` manifest.
 
 ## Report packages
 

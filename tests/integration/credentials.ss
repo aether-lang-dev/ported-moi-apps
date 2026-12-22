@@ -12,12 +12,18 @@
   (on :tap [x y] => (+ model 1))
   (else => model))
 (moi/run 0 update (fn [model] (moi/clear #x202629)))" id))
+;; Use the reviewed SDK 2 coordinates for both online and local probes.
+(define pins (array (read-json "tests/fixtures/packages-200-beta1.json") "packages"))
 (for-each
   (lambda (name)
-    (moi "add" (if (option 'source)
-                   (absolute (path (option 'source) (cat name "-0.1.0.zip")))
-                   (cat name "@0.1.0"))
-         "--project" app "--target" platform-name))
+    (let* ([pin (find (lambda (p) (equal? (ref p "name") name)) pins)]
+           [version (ref pin "version")])
+      (moi "add" (if (option 'source)
+                     (absolute (path (option 'source) (cat name "-" version ".zip")))
+                     (cat name "@" version))
+           "--project" app "--target" platform-name)
+      (expect (at (read-json (path app "moi.json")) "dependencies" name "sha256")
+              => (ref pin "sha256"))))
   '("moi-crypto" "moi-secure-storage"))
 (define package (built (moi "build" app "--release" "--target" platform-name)))
 (define created "PASS credentials created")
