@@ -1,4 +1,4 @@
-;; Keep the historical 1.1 coordinates intact and exercise real beta archives.
+;; Exercise the same signed archives on the beta, RC1 and stable SDK.
 (define prior (array (read-json "tests/fixtures/packages-110.json") "packages"))
 (define historical (registry))
 (define app (tmp "Reader"))
@@ -36,6 +36,23 @@
 (define (names-of pins) (sorted (map (lambda (p) (ref p "name")) pins)))
 (expect (names-of next) => (names-of prior))
 (expect (length (unique (names-of next))) => 24)
+;; A stale rendered page could otherwise make a retired package look current
+;; in the CLI and both editors despite a correct resolver selection.
+(define current-pages
+  (filter (lambda (p) (ref p "current")) (vector->list (read-json "registry/reference.json"))))
+(expect (names-of current-pages) => (names-of next))
+(for-each
+  (lambda (pin)
+    (let ([page (find (lambda (p) (equal? (ref p "name") (ref pin "name"))) current-pages)])
+      (expect (coordinate page) => (coordinate pin))
+      (expect (ref page "sha256") => (ref pin "sha256"))
+      (expect (ref page "strict"))
+      (expect (pair? (array page "entries")))
+      (for-each (lambda (entry)
+                  (expect (nonempty? (ref entry "signature")))
+                  (expect (nonempty? (ref entry "documentation"))))
+                (array page "entries"))))
+  next)
 (for-each
   (lambda (pin)
     (let* ([entry (select-release historical (coordinate pin))]
