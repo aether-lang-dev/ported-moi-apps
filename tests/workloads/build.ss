@@ -1,15 +1,17 @@
 ;; Instrument a disposable copy of tracked sources. Keep local edits, and
 ;; never add the recorder, signing keys or fixture media to an app checkout.
-(define clone (tmp "sdk"))
+(define clone (tmp (if prior-zip (cat "moi-" prior-sdk) "sdk")))
 (define (patch file from to)
   (let ([s (text file)]) (ensure (find-at s from) "Missing fixture anchor ~s in ~a" from file)
     (save file (replace s from to))))
 (define (instrument)
   (define main (path clone "platforms/shared/runtime/main.c"))
   (define java-dir (path clone "platforms/android/app/src/main/java/org/moi/scheme"))
-  (define files (ok "git" "ls-files" "-z" "--" "platforms" "scheme" "tools" "registry" "assets"
-                    "VERSION" "LICENSE" "UNICODE-LICENSE.txt" "moi" "moi.cmd"))
-  (for-each (lambda (f) (copy (under root f) (under clone f))) (filter nonempty? (split files "\x0;")))
+  (if prior-zip
+      (unzip prior-zip (parent clone))
+      (let ([files (ok "git" "ls-files" "-z" "--" "platforms" "scheme" "tools" "registry" "assets"
+                       "VERSION" "LICENSE" "UNICODE-LICENSE.txt" "moi" "moi.cmd")])
+        (for-each (lambda (f) (copy (under root f) (under clone f))) (filter nonempty? (split files "\x0;")))))
   (copy "tests/workloads/trace.sls" (path clone "tools/production/moi/private/trace.sls"))
   (copy "tests/workloads/metrics.h" (path clone "platforms/shared/runtime/metrics.h"))
   (patch main "static int handled;"

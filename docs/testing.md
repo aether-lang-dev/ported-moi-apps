@@ -112,6 +112,13 @@ The `core-scaling` suite builds a disposable release app. Windows CI uses SDL’
 
 Each CPU measurement uses the median of seven warmed samples with collection before timing. The two sizes alternate first position in each pair and each sample processes 16,000 inputs. This reduces bias from changing CPU clocks and sample length. Pass `--runs 5` to test five independent launches. Each must pass. Increasing distinct inputs from 500 to 4,000 or stack children from 400 to 3,200 must cost at most 24 times the smaller measurement, with a 0.2 ms floor on the limit for fast machines. This leaves room for allocation and scheduling noise while catching a return to quadratic growth. The suite also rejects an edit without changing the model and checks the focused editor on the next paint. These timings exclude presentation and GPU work.
 
+To measure the same 10,000-row gallery on two SDKs, run the commands below from the candidate checkout. Verify the signed 1.1.0 checksum list first. Both runs inject the same recorder and synthetic workload into disposable SDK copies. Only the gallery accepts a baseline archive. Keep the desktop visible, record the backend and refresh rate, and repeat in reverse order if results diverge. Run `moi test --suite workload-summary --source DIRECTORY` on each printed directory. Each column reports the median of the per-run measurements.
+
+```powershell
+.\moi.cmd test --suite workloads --target windows --app gallery --runs 5 --source dist/v1.1.0/moi-source.zip
+.\moi.cmd test --suite workloads --target windows --app gallery --runs 5
+```
+
 For a release workload, start with `moi test --suite workloads --target windows --app gallery,video --runs 1`.
 See [performance](performance.md#release-workloads) for comparisons and trace analysis.
 Run the [Linux desktop](linux.md) or [Mac desktop](macos.md) suite on the corresponding host.
@@ -182,10 +189,10 @@ The Android fixture uses local records for a purchase, a save and a network writ
 
 ## Production validation
 
-Use [production.ss](../tests/integration/production.ss) to build two versions of a [small library app](../tests/production.moi) and verify their packaged releases. The first version writes 432 records with Persian, English and emoji to private storage. The update must read the exact bytes, report its own SDK and app versions and start again without reseeding. Omit `--source` to build both apps with the checkout, as the Windows CI job does. For a cross-SDK test, verify the signed checksums of the [1.0.0 source ZIP](https://github.com/moi-meta/moi/releases/tag/v1.0.0) first. The suite accepts only the published 1.0.0, RC1 and RC2 source digests and derives the expected version from the digest before extraction.
+Use [production.ss](../tests/integration/production.ss) to build two versions of a [small library app](../tests/production.moi) and verify their packaged releases. The first version writes 432 records with Persian, English and emoji to private storage. The update must read the exact bytes, report its own SDK and app versions and start again without reseeding. Omit `--source` to build both apps with the checkout, as the Windows CI job does. For a cross-SDK test, verify the signed checksums of the [1.1.0 source ZIP](https://github.com/moi-meta/moi/releases/tag/v1.1.0) first. Both production and gallery tests require its exact SHA-256 digest before extraction.
 
 ```powershell
-$prior = 'dist/v1.0.0/moi-source.zip'
+$prior = 'dist/v1.1.0/moi-source.zip'
 .\moi.cmd test --suite production --target windows --source $prior --runs 20
 .\moi.cmd test --suite automation --background
 .\moi.cmd test --suite resilience
@@ -193,6 +200,8 @@ $prior = 'dist/v1.0.0/moi-source.zip'
 .\moi.cmd test --suite core-scaling --target windows --runs 5
 .\moi.cmd test --suite compat-release --target windows
 ```
+
+For an isolated Android emulator, run the production test with `--target x86_64 --serial emulator-5554` instead of `--target windows`. Substitute your emulator serial.
 
 For physical Android tests, choose an unlocked ARM64 test phone and keep it connected. These commands install temporary release apps with fresh IDs, take foreground focus and remove the fixtures afterward. The production test uses Home, taps the fixture and captures the display to check its pixels. Keep other apps and private notifications off the screen. The accessibility test uses a temporary instrumentation client. Use a dedicated emulator for tests that change system settings, permissions or rotation.
 

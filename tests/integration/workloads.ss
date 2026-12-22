@@ -4,6 +4,9 @@
 (define results (under root (cat "build/workloads/" (fresh))))
 (define apps (cond [(option 'battery) '("daybreak")] [(option 'sync-probe) '("sona")]
                    [else (split (option 'app "daybreak,folio,sona") ",")]))
+(when (option 'source)
+  (ensure (equal? apps '("gallery")) "Use --source with --app gallery only"))
+(load "tests/release-baseline.ss")
 (define runs (cond [(option 'battery) 1] [(option 'runs) (bounded 'runs 1 20 #t)] [else 5]))
 (define (renderers name)
   (cond [(and (equal? name "tally") (not phone?)) '("software")]
@@ -25,7 +28,8 @@
     (windows-only))
 (mkdirs results)
 (write-json (path results "environment.json")
-  (obj (cons "revision" (trim (ok "git" "rev-parse" "HEAD"))) (cons "runs" runs)
+  (obj (cons "sdk" prior-sdk) (cons "runs" runs)
+       (cons "revision" (if prior-zip (cat "v" prior-sdk) (trim (ok "git" "rev-parse" "HEAD"))))
        '("profile" . "release") (cons "target" (if phone? abi host))
        (cons "videoDriver" (if phone? "android" (env "SDL_VIDEO_DRIVER" "auto")))
        (cons "cpu" (if phone? (trim (shell "getprop" "ro.soc.model")) (env "PROCESSOR_IDENTIFIER" machine-name)))
