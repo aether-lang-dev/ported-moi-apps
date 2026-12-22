@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- Android Back now dismisses one layer or pops one screen in apps targeting Android 16, including three-button navigation, edge gestures and hardware keys. Rebuild existing apps and [remove any private Back adapter](docs/navigation.md#android-back). Escape and Back dismiss a field's selection menu before leaving the page.
+
 ## 1.0.0 · First stable release
 
 - Build native apps for Windows x64, Android ARM64 and x86-64, and Linux x64 on X11 or Wayland. macOS remains in preview on Apple silicon and Intel.

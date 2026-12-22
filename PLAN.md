@@ -6,6 +6,11 @@
 
 Maintain Windows x64, Android and [Linux x64](docs/linux.md) as stable targets. Keep [macOS](docs/macos.md) in preview until distribution and native desktop validation are complete. Preserve the reviewed 1.0 application language, public interfaces and plugin ABI 2. Use [application validation](#application-validation) to prioritize fixes and compatible additions. See also [deferred work](#work-deferred-beyond-10).
 
+### Android navigation
+
+- [x] Route committed Android Back through existing view and navigation actions. Leave Back to Android at the first root and keep keyboard and modal handling ahead of page navigation. This is a 1.0.1 patch candidate.
+- [ ] Evaluate interactive predictive Back for a separate 1.x minor. On API 34+, use `OnBackAnimationCallback` to feed gesture start, progress, cancellation and commit into the existing navigation transition. Associate the gesture with the current visit and the physical edge, independently of RTL. Coalesce progress to one update per frame. Coordinate with the in-app drag, restore on cancellation, and continue from the preview on commit without a second pop or entry animation. Cancel stale previews on route replacement, modal presentation, focus loss or interruption. Preserve IME priority, reduced motion and system previews at the root. Measure frame pacing and test both edges and interrupted drags before stabilizing any public API.
+
 ## Original prototype
 
 **First milestone** — An ARM64 Android APK displays `Hello from Chez Scheme!` through SDL3. Change only the greeting in Scheme, rebuild, and verify that the new text appears. That second run proves the packaged Scheme code controls the screen.

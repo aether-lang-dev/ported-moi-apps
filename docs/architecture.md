@@ -15,6 +15,12 @@ Follow the [starter view](../tools/starter/main.moi) and [model](../tools/starte
 
 `moi/ui` expands [named properties](views.md) directly into tree constructors, controls and modifiers. The expander and both editor clients use the same [property definitions](../scheme/moi/private/ui-properties.sls) through the SDK. No property dictionary is built at runtime. `moi/view` owns the tree operations, runners and lower-level constructors. `moi/controls` builds additional controls on that foundation. They share keys, input routing and semantics. A [custom painter](canvas.md) can draw inside a node while the view still supplies its accessible name and action.
 
+### Android Back delivery
+
+The view publishes whether the current tree handles Back, blocks it during modal exit or leaves it to Android. [MoiActivity](../platforms/android/app/src/main/java/org/moi/scheme/MoiActivity.java) updates a default-priority callback on the UI thread while resumed and focused. The activity opts into the [system dispatcher](https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture) where supported. Legacy delivery uses the activity's tracked, uncancelled Back key release. Android's input method keeps priority.
+
+Only the Android Back key bypasses SDL's surface key listener. [Android 16](https://developer.android.com/about/versions/16/behavior-changes-16#predictive-back) can deliver a commit without any key, or deliver a key-down before a commit and cancel the matching key-up. Acting on key-down would count a single press twice. The [window bridge](../platforms/android/native/android_window.c) queues a token on SDL. The input loop checks current ownership again before routing it as Escape. Scheme selects the action from the live tree. Neither callback runs Scheme or keeps a second navigation stack.
+
 ## Choosing where state lives
 
 | State or action | Owner | Example |

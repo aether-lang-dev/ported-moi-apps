@@ -329,6 +329,20 @@ Android emulators use the default SDL renderer for GPU projects. Vulkan initiali
 
 Use disposable emulators for these checks. Tests install apps, send input, stop processes and exercise system dialogs. The clipboard test writes and clears text. A translated ARM64 run provides compatibility coverage. Measure phone performance on physical hardware.
 
+### Android Back
+
+Use an unlocked, disposable portrait AVD with the AOSP gesture and three-button navigation overlays and an installed software keyboard. The suite also accepts an Android 16 AVD named `moi36`. Create that profile separately with an API 36 Google APIs x86-64 image and a 720 × 1280 display at 320 dpi. Substitute its serial from `adb devices`.
+
+```sh
+moi test --suite back-android --serial emulator-5594 --target x86_64
+moi test --suite back-android --serial emulator-5584 --target x86_64
+moi test --suite back-android --serial emulator-5580 --target x86_64
+```
+
+The [fixture](../tests/back.moi) starts three visits deep. The [suite](../tests/integration/back-android.ss) installs a disposable signed release, taps the actual system button, swipes from both edges and sends Back and Escape keys. It checks the settled page, root handoff, tabs, a custom action, nested panels, the IME, pause, resume, background process recreation and two quick Back presses. It sends a cancelled touch sequence where the input tool supports it. The suite restores the original navigation overlay and hardware-keyboard IME setting on exit. API 36 runs targets 36 and 35. API 35 runs target 35 and the older profile runs target 36.
+
+Run the [distribution checks](#distribution-and-native-view-checks) with `--serial` to exercise Back after resume with a native tile mounted. The Windows `automation` suite checks Escape on a release dialog, including in background mode. Headless navigation tests cover composition, RTL, stale visit IDs and interrupted dismissal.
+
 ### Build the mascot demo
 
 ```powershell

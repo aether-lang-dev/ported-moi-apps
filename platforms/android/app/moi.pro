@@ -8,6 +8,7 @@
     public byte[] documentRequest(int,byte[],byte[],int);
     public void requestOrientation(int);
     public void systemBars(int);
+    public void setBackToken(int);
     public void resetComposition(int);
     public void publishControls(int[],java.lang.String[]);
     public java.lang.String folderGrantResult();

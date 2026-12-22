@@ -4,6 +4,7 @@
     <application android:allowBackup="false" android:label="${moiName}" android:icon="${moiIcon}"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MoiActivity" android:exported="true"
+            android:enableOnBackInvokedCallback="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
             android:screenOrientation="portrait" android:launchMode="singleTop">
             <intent-filter>

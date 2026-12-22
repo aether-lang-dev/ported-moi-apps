@@ -165,7 +165,7 @@
     "The element with a focus request." "(@ name-field)")
    (on-submit "Send the given event when a field is submitted. A validation error prevents submission."
     "A field with a submit action." "(@ '(save) title-field)")
-   (on-back "Handle Escape or Android Back by sending a message. Apply this modifier to the UI root."
+   (on-back "Send a message on Escape or committed Android Back. Apply to the root while there is something to dismiss. Leave it off at the first page to restore system Back. The keyboard and open panels take priority when they wrap or own the action."
     "The root element with a back action." "(@ '(close) page)")
    (on-wheel "Handle vertical scrolling at the root. The procedure takes a delta or a delta and pointer coordinates, and returns a message or `#f`."
     "The root element with wheel handling." "(@ (fn [dy] (list 'scroll dy)) page)")

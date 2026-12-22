@@ -70,7 +70,26 @@ A closing panel stops accepting input immediately. The underlying page stays ine
 
 Outside dismissal defaults to enabled for dialogs, sheets and drawers. Pass a final `#f` after the dismissal event (after the side for drawers) to turn it off. Use `(navigation-ui/dialog key base content dismiss-message #f)` to ignore outside taps while keeping Back and Escape available. The same option works through `controls/dialog`. Taps on empty space inside the panel never dismiss it.
 
-### Platform delivery
+## Android Back
+
+Rebuild with the updated SDK to get system Back delivery. No new import, plugin or project setting is needed. The screen host installs its own Back action while it can pop a visit or return from a secondary tab. At the first root Android decides whether to reveal the previous activity or return to Home.
+
+For a custom page, put `view/on-back` on its root only while there is something to dismiss. For example, a search screen can close its results before leaving the app.
+
+```scheme
+(defn with-search [searching? page]
+  (if searching?
+    (view/on-back '(close-search) page)
+    page))
+```
+
+An outer `view/on-back` replaces the root action. To add a fallback to a navigation host, install it only when `navigation/can-go-back?` is false. Wrap the resulting page in any [modal layers](#modal-layers) so the top panel gets first refusal. An open keyboard can consume a press before the app sees it.
+
+The Android host listens for **committed** button and gesture navigation. A cancelled system swipe sends no Back action. The 18-unit in-app drag described above remains available where Android leaves touch events to the app. System gesture progress does not drive that preview yet.
+
+When migrating a private adapter, remove its callback, invisible view, event reducer branch, SDL Back filter and trap hint, then drop the adapter's package, pins and plugin entries from every flavor. Keep normal native view providers and the Scheme Back action. Two independent owners can dismiss two screens. Review any changed dependency locks and rebuild every installed variant.
+
+## Platform delivery
 
 To send a web link to another application, use [system/open-url!](system.md#open-a-web-link).
 

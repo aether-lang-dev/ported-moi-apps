@@ -16,7 +16,7 @@
 (define (input! . args) (apply shell "input" args))
 (define (check-avd)
   (ensure (and serial (starts? serial "emulator-") (chars? (drop serial 9) digit?)
-               (member (trim (car (split (adb! "emu" "avd" "name") "\n"))) '("moi16k" "moi30" "moiarm")))
+               (member (trim (car (split (adb! "emu" "avd" "name") "\n"))) '("moi16k" "moi30" "moiarm" "moi36")))
           "Supply --serial for a dedicated moi emulator"))
 (define (physical-fixture? name target device)
   (and (member name '("automation-android" "production" "compat-release" "core-scaling"))

@@ -122,7 +122,9 @@ Use `(controls/tabs key items current choose)` for a row of destinations. `contr
 (controls/bottom-sheet 'review page (and reviewing? (view/size #f 220 summary)) '(close))
 ```
 
-Keep the wrapper mounted and supply `#f` while closed. The page stays mounted and becomes inert when a panel opens. The drawer uses a physical `'left` or `'right` edge, independent of text direction. Escape, Android Back and a scrim tap send the dismissal message. Include a visible close action in the panel. Pass a final `#f` to any of these controls to disable outside dismissal. The scrim fades in place while the panel moves. Input stays isolated during exit and focus returns to the previous control if it survives. The wrappers share the implementation in `(moi navigation ui)`.
+Keep the wrapper mounted and supply `#f` while closed. The page stays mounted and becomes inert when a panel opens. The drawer uses a physical `'left` or `'right` edge, independent of text direction. Escape, [Android Back](navigation.md#android-back) and a scrim tap send the dismissal message. Include a visible close action in the panel. Pass a final `#f` to disable outside taps only.
+
+For nested panels, wrap the base dialog in the sheet that should close first. Back can dismiss a panel during entry. During exit the panel absorbs another press so it cannot pop the page beneath. After the animation, focus returns to the previous control if it survives. The wrappers share the implementation in `(moi navigation ui)`.
 
 For a sheet that reaches under Android's gesture bar, use `view/run-viewport` and put the safe area inside the overlay. `safe-content` sizes the page to the safe rectangle and forwards Back and wheel actions. `sheet-panel` takes the desired content height, adds a themed background and reserves space for the system bars.
 

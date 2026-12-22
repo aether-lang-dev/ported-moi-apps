@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.view.KeyEvent;
 import android.view.WindowInsets;
 import android.view.Window;
 import android.view.WindowInsetsController;
@@ -64,6 +65,8 @@ public final class MoiActivity extends SDLActivity {
     }
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
+        syncBack();
         if (embedded != null) embedded.active(true);
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
@@ -71,8 +74,75 @@ public final class MoiActivity extends SDLActivity {
         if (embedded != null) embedded.changed(config);
     }
     @Override protected void onPause() {
+        resumed = false;
+        syncBack();
         if (embedded != null) embedded.active(false);
         super.onPause();
+    }
+
+    // Only the SDL thread publishes ownership. The UI thread owns the
+    // registration and re-reads the latest request after every lifecycle change.
+    private volatile int backToken;
+    private boolean resumed, focused;
+    private BackRegistration registration;
+    private static native void commitBack(int token);
+
+    public void setBackToken(int token) {
+        backToken = token;
+        runOnUiThread(this::syncBack);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        focused = hasFocus;
+        syncBack();
+    }
+
+    private boolean acceptsBack() {
+        return resumed && focused && !isFinishing() && !isDestroyed();
+    }
+
+    private void syncBack() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        int token = acceptsBack() ? backToken : 0;
+        if (registration != null && registration.token != token) {
+            BackRegistration old = registration;
+            registration = null;
+            old.unregister();
+        }
+        if (token != 0 && registration == null) registration = new BackRegistration(token);
+    }
+
+    // Keep references to android.window out of the legacy activity path.
+    @android.annotation.TargetApi(33)
+    private final class BackRegistration implements android.window.OnBackInvokedCallback {
+        final int token;
+        BackRegistration(int token) {
+            this.token = token;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this);
+        }
+        void unregister() {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(this);
+        }
+        @Override public void onBackInvoked() {
+            if (registration == this && token == backToken && acceptsBack()) commitBack(token);
+        }
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event);
+        // Android 16 can forward DOWN to the surface, invoke the callback
+        // and then send a cancelled UP. Bypass SDL's eager AC_BACK on DOWN.
+        // Activity tracks the pair and calls onBackPressed only on legacy UP.
+        return event.dispatch(this, getWindow().getDecorView().getKeyDispatcherState(), this);
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        int token = backToken;
+        if (token == 0) super.onBackPressed();
+        else if (acceptsBack()) commitBack(token);
     }
     // Keep the numeric keys in sync with MoiPreference in platform.h.
     public double systemPreference(int kind) {
@@ -188,6 +258,8 @@ public final class MoiActivity extends SDLActivity {
     }
 
     @Override protected void onDestroy() {
+        resumed = false;
+        syncBack();
         synchronized (this) { closedViews = true; pendingViews = null; }
         if (embedded != null) { embedded.close(); embedded = null; }
         finishShare(-1);

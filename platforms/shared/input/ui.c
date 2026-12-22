@@ -12,8 +12,8 @@ static SDL_Window *window;
 static SDL_Renderer *renderer;
 static bool enabled;
 static bool keyboard_requested;
-static bool handle_back;
-static void moi_ui_back(int state) { handle_back = state != 0; }
+enum { BACK_SYSTEM, BACK_DISPATCH, BACK_BLOCK };
+static int handle_back;
 static enum { NONE, MOUSE, FINGER } capture;
 static SDL_FingerID finger;
 static SDL_TouchID touch;
@@ -35,6 +35,13 @@ static double moi_ui_input_seconds(void) { return (double)input_timestamp / 1e9;
 static double moi_ui_wheel_x(void) { return wheel_x; }
 static double moi_ui_wheel_y(void) { return wheel_y; }
 static Uint32 action_event;
+static void moi_ui_back(int state) {
+    if (handle_back == state) return;
+    handle_back = state;
+#ifdef __ANDROID__
+    moi_android_watch_back(handle_back && action_event ? action_event + 6 : 0);
+#endif
+}
 static int visible_bottom;
 static int bars;
 static int insets[MOI_INSET_COUNT];
@@ -215,7 +222,7 @@ void moi_ui_init(SDL_Window *win, SDL_Renderer *ren) {
     renderer = ren;
     enabled = false;
     keyboard_requested = false;
-    handle_back = false;
+    handle_back = BACK_SYSTEM;
     bars = -1;
     visible_bottom = 0;
     SDL_memset(insets, 0, sizeof(insets));
@@ -232,6 +239,7 @@ void moi_ui_suspend(void) {
 
 void moi_ui_destroy(void) {
     moi_ui_suspend();
+    moi_ui_back(BACK_SYSTEM);
 #ifdef __ANDROID__
     moi_android_watch_insets(0);
     moi_preedit_close();
@@ -246,7 +254,7 @@ void moi_ui_destroy(void) {
 }
 
 static void moi_ui_enable(void) {
-    action_event = SDL_RegisterEvents(6);
+    action_event = SDL_RegisterEvents(7);
 #ifdef __ANDROID__
     moi_android_watch_insets(action_event ? action_event + 1 : 0);
     moi_preedit_init();
@@ -375,6 +383,7 @@ static int key(const SDL_KeyboardEvent *e) {
     case SDLK_HOME: return emit("home");
     case SDLK_END: return emit("end");
     case SDLK_ESCAPE: case SDLK_AC_BACK:
+        if (handle_back == BACK_BLOCK) return 0;
         return (handle_back || SDL_TextInputActive(window)) ? emit("escape") : 1;
     default: return 0; // Printable characters arrive through SDL_EVENT_TEXT_INPUT.
     }
@@ -386,6 +395,8 @@ int moi_ui_event(SDL_Event *event) {
     if (!enabled) return -1;
     input_timestamp = event->common.timestamp ? event->common.timestamp : SDL_GetTicksNS();
 #ifdef __ANDROID__
+    if (action_event && event->type == action_event + 6)
+        return handle_back == BACK_DISPATCH && moi_android_current_back(&event->user) ? emit("escape") : 0;
     if (moi_preedit_event(event, &text, &edit_start, &edit_length)) return emit("compose");
 #endif
     if (action_event && event->type == action_event + 1) {
