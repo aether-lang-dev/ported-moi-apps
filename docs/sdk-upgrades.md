@@ -2,11 +2,11 @@
 
 ## Moving to 2.0
 
-**2.0.0-beta.1 is an SDK preview.** All 24 packages have [new versions](#package-migration-table). The default installer stays on 1.1.0. For a 1.x application, keep the 1.1 SDK and its package pins together until you can migrate the whole project.
+**2.0.0-rc.1 is a release candidate.** All 24 packages have [new versions](#package-migration-table). The default installer stays on 1.1.0. For a 1.x application, keep the 1.1 SDK and its package pins together until you can migrate the whole project.
 
-1. Save your sources, package pins and Android locks. If Charts or Markdown shares a graph with other packages, remove those preview pins using `moi remove NAME` with the old SDK first. Batch updates skip previews and reject mixed SDK ranges. Set `MOI_VERSION` to `2.0.0-beta.1` only for the [installer](../README.md#installation). An existing default launcher stays in place.
-2. If you have a global `MOI_REGISTRY` override, unset it for this project or [select the SDK 2 catalog](libraries.md#sdk-ranges). Run `upgrade --dry-run --project . --target windows` with the installed beta executable, for example `& "$HOME/.moi/sdk/moi/2.0.0-beta.1/moi.cmd" upgrade --dry-run --project . --target windows` in PowerShell. On Unix use the corresponding `moi` launcher and target. Review the indirect pins for Playback and Spectrum.
-3. Put `2.0.0-beta.1` in [`.moi-version`](projects.md#pin-a-project-to-an-sdk), confirm with `moi docs` and apply the source changes below. Use `moi update` for shared packages and `moi update --flavor NAME --target arm64-v8a` for each Android flavor. Restore removed previews with `moi add moi-charts@0.1.0-preview.5` or `moi add moi-markdown@0.1.0-preview.6`, preserving flavor and `--dev` flags. For a single existing preview pin use `moi update NAME@VERSION`.
+1. Save your sources, package pins and Android locks. If Charts or Markdown shares a graph with other packages, remove those preview pins using `moi remove NAME` with the old SDK first. Batch updates skip previews and reject mixed SDK ranges. Set `MOI_VERSION` to `2.0.0-rc.1` only for the [installer](../README.md#installation). An existing default launcher stays in place.
+2. If you have a global `MOI_REGISTRY` override, unset it for this project or [select the SDK 2 catalog](libraries.md#sdk-ranges). Run `upgrade --dry-run --project . --target windows` with the installed RC1 executable, for example `& "$HOME/.moi/sdk/moi/2.0.0-rc.1/moi.cmd" upgrade --dry-run --project . --target windows` in PowerShell. On Unix use the corresponding `moi` launcher and target. Review the indirect pins for Playback and Spectrum.
+3. Put `2.0.0-rc.1` in [`.moi-version`](projects.md#pin-a-project-to-an-sdk), confirm with `moi docs` and apply the source changes below. Use `moi update` for shared packages and `moi update --flavor NAME --target arm64-v8a` for each Android flavor. Restore removed previews with `moi add moi-charts@0.1.0-preview.5` or `moi add moi-markdown@0.1.0-preview.6`, preserving flavor and `--dev` flags. For a single existing preview pin use `moi update NAME@VERSION`.
 4. Review the pins, run `moi deps .`, restart the editor server, then run `moi check .` and `moi test .`. Repeat restore with `--offline` for each target. Review Android lock changes before shipping. To roll back, restore the saved files and prior SDK pin together.
 
 | Old spelling or behavior | Migration |
@@ -97,34 +97,34 @@ moi deps . --target windows --offline
 
 ## Package migration table
 
-The [catalog](../registry/registry-v2.json) keeps all 105 earlier pins. Each of the 24 additions admits 2.0.0-beta.1 and stable 2.x. It also names 2.0.0-rc.1 for upcoming release checks. Other prereleases need a separate opt-in. Preview packages require an exact version.
+The [catalog](../registry/registry-v2.json) keeps all 105 earlier pins. All 24 current pins admit beta.1, RC1 and stable 2.x. When upgrading from beta.1, change the SDK pin and run `moi deps . --offline` to check the cached archives. The package pins stay the same. Other prereleases need a separate opt-in. Preview packages require an exact version.
 
-| Package | SDK 1.1 | SDK 2.0 beta | Targets | Exact requirement |
+| Package | SDK 1.1 | SDK 2.0 RC1 | Targets | Exact requirement |
 | --- | --- | --- | --- | --- |
-| [moi-adivery](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-adivery@0.5.0) | 0.4.0 | 0.5.0 | Android | — |
-| [moi-channels](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-channels@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-charts](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-charts@0.1.0-preview.5) | 0.1.0-preview.4 | 0.1.0-preview.5 | Windows and Android | — |
-| [moi-crypto](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-crypto@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-csv](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-csv@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-datetime](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-datetime@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-forms](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-forms@0.6.0) | 0.5.0 | 0.6.0 | All six | — |
-| [moi-google-ads](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-google-ads@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
-| [moi-google-billing](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-google-billing@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
-| [moi-i18n](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-i18n@0.6.0) | 0.5.0 | 0.6.0 | All six | — |
-| [moi-icons](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-icons@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
-| [moi-markdown](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-markdown@0.1.0-preview.6) | 0.1.0-preview.5 | 0.1.0-preview.6 | Windows and Android | — |
-| [moi-metadata](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-metadata@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
-| [moi-mpv](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-mpv@6.0.0) | 5.0.0 | 6.0.0 | All six | moi-playback@0.6.0 |
-| [moi-myket-billing](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-myket-billing@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
-| [moi-pdf](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-pdf@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-playback](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-playback@0.6.0) | 0.5.0 | 0.6.0 | All six | — |
-| [moi-secure-storage](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-secure-storage@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-settings](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-settings@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-sound](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-spectrum](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-spectrum@5.0.0) | 4.0.0 | 5.0.0 | All six | — |
-| [moi-swatches](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-swatches@7.0.0) | 6.0.0 | 7.0.0 | All six | moi-spectrum@5.0.0 |
-| [moi-tapsell](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-tapsell@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
-| [moi-cafebazaar-billing](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-cafebazaar-billing@0.3.0) | 0.2.0 | 0.3.0 | Android | — |
+| [moi-adivery](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-adivery@0.5.0) | 0.4.0 | 0.5.0 | Android | — |
+| [moi-channels](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-channels@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-charts](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-charts@0.1.0-preview.5) | 0.1.0-preview.4 | 0.1.0-preview.5 | Windows and Android | — |
+| [moi-crypto](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-crypto@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-csv](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-csv@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-datetime](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-datetime@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-forms](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-forms@0.6.0) | 0.5.0 | 0.6.0 | All six | — |
+| [moi-google-ads](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-google-ads@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
+| [moi-google-billing](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-google-billing@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
+| [moi-i18n](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-i18n@0.6.0) | 0.5.0 | 0.6.0 | All six | — |
+| [moi-icons](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-icons@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
+| [moi-markdown](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-markdown@0.1.0-preview.6) | 0.1.0-preview.5 | 0.1.0-preview.6 | Windows and Android | — |
+| [moi-metadata](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-metadata@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
+| [moi-mpv](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-mpv@6.0.0) | 5.0.0 | 6.0.0 | All six | moi-playback@0.6.0 |
+| [moi-myket-billing](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-myket-billing@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
+| [moi-pdf](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-pdf@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-playback](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-playback@0.6.0) | 0.5.0 | 0.6.0 | All six | — |
+| [moi-secure-storage](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-secure-storage@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-settings](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-settings@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-sound](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-sound@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-spectrum](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-spectrum@5.0.0) | 4.0.0 | 5.0.0 | All six | — |
+| [moi-swatches](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-swatches@7.0.0) | 6.0.0 | 7.0.0 | All six | moi-spectrum@5.0.0 |
+| [moi-tapsell](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-tapsell@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
+| [moi-cafebazaar-billing](https://moi-meta.github.io/moi/v2.0.0-rc.1/#moi-cafebazaar-billing@0.3.0) | 0.2.0 | 0.3.0 | Android | — |
 
 All six means Windows x64, Linux x64, macOS ARM64 and x64, and Android ARM64 and x86-64. Both Android ABIs are included wherever Android appears. Package releases retain their own [licenses and support policies](libraries.md). macOS remains in preview.
 

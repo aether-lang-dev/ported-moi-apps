@@ -80,7 +80,7 @@ A write validates the candidate, copies a valid current file to the backup and t
 
 ### Credentials and encrypted data
 
-SDK 2.0.0-beta.1 supports two independent packages. Neither changes networking, package verification or default app permissions. Each supports Windows x64, Android ARM64 and x86-64, Linux x64 and both Mac architectures. Add only the package you need.
+SDK 2.0.0-rc.1 supports two independent packages. Neither changes networking, package verification or default app permissions. Each supports Windows x64, Android ARM64 and x86-64, Linux x64 and both Mac architectures. Add only the package you need.
 
 | Task | Package | Contract |
 | --- | --- | --- |
