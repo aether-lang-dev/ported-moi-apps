@@ -90,9 +90,14 @@
   ;; A fresh development boot is the positive control for each probe.
   (mkdirs (path d "core"))
   (run scheme "--script" "tools/live/compile.ss" patch (path d "core") "host" d (path d "dev.boot") (path boot "scheme.boot"))
+  ;; The test runner loads its two libraries in the SDK process. Neither
+  ;; belongs in the live application, even when building a development boot.
   (for-each (lambda (n)
     (when (and (ends? n ".sls") (not (member "private" (split n "/"))))
-      (ensure (file? (path d "core" (cat (stem n) ".so"))) "Missing ~a in the ~a development host" n abi))) (walk "scheme"))
+      (let ([present? (file? (path d "core" (cat (stem n) ".so")))])
+        (if (member n '("moi/test.sls" "moi/test/screen.sls"))
+            (ensure (not present?) "Test library ~a leaked into the ~a development host" n abi)
+            (ensure present? "Missing ~a in the ~a development host" n abi))))) (walk "scheme"))
   (apply run scheme "--script" "tests/release-isolation.ss" (path d "dev.boot")
          (append (opt desktop (path d "native-dev.boot") "--native") (list (path d "app.boot") (path d "petite.boot"))))
   (for-each (lambda (name)
