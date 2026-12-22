@@ -3,6 +3,9 @@
 (define (patch file from to)
   (let ([s (text file)]) (ensure (find-at s from) "Missing fixture anchor ~s in ~a" from file)
     (save file (replace s from to))))
+(define (shorten-android-staging! gradle)
+  (patch gradle "buildStagingDirectory new File(outputDir, 'cxx/platforms')"
+         "buildStagingDirectory rootProject.file('../../c/' + metadata.id.tokenize('.').last() + '-' + providers.gradleProperty('moiRenderer').getOrElse('app'))"))
 (define (instrument clone archive)
   (define main (path clone "platforms/shared/runtime/main.c"))
   (define java-dir (path clone "platforms/android/app/src/main/java/org/moi/scheme"))
@@ -28,9 +31,7 @@
     ;; throwaway SDK path. Keep Ninja within Windows path limits. One
     ;; private SDK per run, one ABI, and distinct fixture/renderer pairs.
     (when windows?
-      (patch (path clone "platforms/android/app/build.gradle")
-             "buildStagingDirectory new File(outputDir, 'cxx')"
-             "buildStagingDirectory rootProject.file('../../c/' + metadata.id.tokenize('.').last() + '-' + providers.gradleProperty('moiRenderer').getOrElse('app'))"))
+      (shorten-android-staging! (path clone "platforms/android/app/build.gradle")))
     (patch (path clone "platforms/android/host.cmake") "main PRIVATE log)"
            "main PRIVATE log android)")
     (patch (path clone "platforms/android/app/src/main/AndroidManifest.xml") "<activity android:name="

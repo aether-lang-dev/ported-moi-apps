@@ -1,4 +1,10 @@
 (load "tests/metrics.ss")
+(load "tests/workloads/build.ss")
+;; Detect staging changes on every host, even without an emulator.
+(let ([gradle (tmp "app.gradle")])
+  (copy "platforms/android/app/build.gradle" gradle)
+  (shorten-android-staging! gradle)
+  (has (text gradle) "buildStagingDirectory rootProject.file('../../c/'" "metadata.id" "moiRenderer"))
 (put "wrong.zip" "untrusted")
 (bad "Use --source with --app gallery" "test" "--suite" "workloads" "--app" "gallery,video" "--source" (tmp "wrong.zip"))
 (for-each (lambda (name)
