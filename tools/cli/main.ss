@@ -35,8 +35,15 @@
          (let ([args (append (list scheme "--libdirs" "scheme" "--script" "tools/editor.ss"
                                   "api" input d arg) (sorted (keys pins)))])
            (if (equal? input "open")
-               (let ([url (trim (apply capture args))])
-                 (ensure (starts? url "https://moi-meta.github.io/moi/") "Unknown reference")
+               (let ([url (scratch (under root "build/scratch")
+                            (lambda (dir)
+                              (let* ([file (path dir "reference")]
+                                     [code (wait-job (spawn args file "" 'merged) 1)]
+                                     [result (trim (text file))])
+                                (ensure (zero? code) "~a" result)
+                                result)))])
+                 (ensure (and (starts? url "https://moi-meta.github.io/moi/")
+                              (not (exists char-whitespace? (string->list url)))) "Unknown reference")
                  (display url) (newline)
                  (unless (option 'dry-run)
                    (cond [windows? (run "rundll32.exe" "url.dll,FileProtocolHandler" url)]
