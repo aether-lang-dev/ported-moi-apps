@@ -21,18 +21,25 @@
   (define (input-type)
     (let* ([s (shell "dumpsys" "input_method")] [start (find-at s "mCurrentEditorInfo:")]
            [offset (and start (find-at s "inputType=0x" start))])
-      (ensure offset "Missing IME input type")
-      (string->number (car (split (drop s (+ offset 12)) " ")) 16)))
-  (let ([ls (fields)]) (expect (length ls) => 4) (expect (yes? (cadddr ls) "password") => #t))
-  (for-each (lambda (i)
+      (and offset (find-at s "mInputShown=true")
+           (string->number (car (split (drop s (+ offset 12)) " ")) 16))))
+  (define (expected? i type)
+    (and type
+      (case i
+        [(0) (not (zero? (bitwise-and type #x20000)))]
+        [(1) (= (bitwise-and type #xfff) #x21)]
+        [(2) (= (bitwise-and type 15) 2)]
+        [(3) (= (bitwise-and type #xfff) #x81)])))
+  (define (focus-field i)
     (tap (list-ref (fields) i))
-    (pause 900)
-    (let ([type (input-type)])
-      (ensure (case i
-                [(0) (not (zero? (bitwise-and type #x20000)))]
-                [(1) (= (bitwise-and type #xfff) #x21)]
-                [(2) (= (bitwise-and type 15) 2)]
-                [(3) (= (bitwise-and type #xfff) #x81)]) "Wrong IME ~a for field ~a" type i))
+    ;; Android can report the previous EditorInfo during restartInput.
+    (eventually 10000 (format "input mode for field ~a" i)
+      (lambda () (expected? i (input-type)))))
+  (let ([ls (eventually 15000 "editor fields"
+              (lambda () (let ([ls (fields)]) (and (= (length ls) 4) ls))))])
+    (expect (yes? (cadddr ls) "password") => #t))
+  (for-each (lambda (i)
+    (focus-field i)
     (when (memv i '(1 3))
       (input! "text" "Example")
       (pause 450)
@@ -40,8 +47,12 @@
         (expect (length focus) => 1)
         (if (= i 1) (has (desc (car focus)) "Include @")
             (begin (expect (label (car focus)) => "•••••••") (expect (yes? (car focus) "password") => #t)))))
+    ;; Change fields while the keyboard is open too. The other transfers
+    ;; must reopen it after Back, including multiline to email.
+    (when (= i 1) (focus-field 0))
     (key "BACK")
-    (pause 800)) (iota 4)))
+    (eventually 10000 "keyboard dismissed"
+      (lambda () (find-at (shell "dumpsys" "input_method") "mInputShown=false")))) (iota 4)))
 (define (scroll)
   (let ([before (nodes)])
     (expect (yes? (cadr before) "scrollable") => #t)
@@ -103,7 +114,14 @@
     (expect (label (car (nodes))) => "Hello, Test!")
     (tap button)
     (expect (label (car (nodes))) => "Hello, moi.")))
-(test-ui (lambda ()
+(define (exercise)
   (launch app-id)
   (pause 3000)
-  (cond [(option 'fields) (editors)] [(option 'scroll) (scroll)] [else (form)])))
+  (cond [(option 'fields) (editors)] [(option 'scroll) (scroll)] [else (form)]))
+(if (option 'fields)
+    (begin
+      (temporary-android-key!)
+      (let ([file (built (moi "build" app "--release" "--target" abi))])
+        (lacks (aapt "badging" file) "application-debuggable")
+        (with-apk app-id file (lambda () (with-ui exercise)))))
+    (test-ui exercise))

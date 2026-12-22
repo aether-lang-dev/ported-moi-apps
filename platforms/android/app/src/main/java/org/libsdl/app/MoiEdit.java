@@ -21,6 +21,14 @@ public final class MoiEdit extends SDLDummyEdit {
 
     private static native void editing(byte[] utf8, int start, int length);
 
+    // Back can hide the keyboard without taking focus from SDL's editor.
+    // showSoftInput then reuses its previous EditorInfo and composition,
+    // even when SDL has already assigned the next field's input type.
+    @Override void setInputType(int type) {
+        super.setInputType(type);
+        restartConnection();
+    }
+
     public void reset(int mode) {
         if (mode >= 0) {
             int type = InputType.TYPE_CLASS_TEXT;
@@ -33,8 +41,12 @@ public final class MoiEdit extends SDLDummyEdit {
                             | InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE;
                     if (mode == 4) type |= InputType.TYPE_TEXT_FLAG_MULTI_LINE;
             }
-            setInputType(type);
+            super.setInputType(type);
         }
+        restartConnection();
+    }
+
+    private void restartConnection() {
         ic = null;
         if (hasFocus() && isShown()) {
             getContext().getSystemService(InputMethodManager.class).restartInput(this);
