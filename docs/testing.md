@@ -439,7 +439,7 @@ The protocol test checks that opening an unchanged library leaves its importers'
 
 ### Maven resolution
 
-Run `moi test --suite maven` after Android setup. It builds a temporary file repository, resolves competing transitive versions offline, verifies identical lock output, exercises a legacy override and rejects a substituted direct dependency, changing versions, missing locks, graph changes and modified bytes.
+Run `moi test --suite maven` after Android setup. It builds a temporary file repository, resolves competing transitive versions offline, verifies identical lock output, exercises an explicit version override and rejects a substituted direct dependency, changing versions, missing locks, graph changes and modified bytes.
 
 ## Package migration
 

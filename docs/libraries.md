@@ -128,7 +128,7 @@ A package can expose a Scheme interface backed by C. Keep bindings under `src/` 
   "version": "1.0.0",
   "native": {
     "abi": 2,
-    "sdk": { "min": "2.0.0-rc.1", "before": "3.0.0" },
+    "sdk": { "min": "2.0.0", "before": "3.0.0" },
     "targets": {
       "windows-x64": {}, "linux-x64": {}, "macos-arm64": {}, "macos-x64": {},
       "android-arm64-v8a": {}, "android-x86_64": {}
@@ -190,7 +190,7 @@ Windows targets can specify `"exports": {"example.dll": ["example_init"]}` to li
 
 ## Android purchases and banners
 
-The [live catalog](https://moi-meta.github.io/moi-registry/) offers six optional Android packages for arm64-v8a and x86_64. Each sample has a complete `moi.json` and `main.moi`. Use the matching store flavor from that sample. The commands below select versions for SDK 2.0.0-rc.1. See the [previous versions](sdk-upgrades.md#package-migration-table) for 1.1.0.
+The [live catalog](https://moi-meta.github.io/moi-registry/) offers six optional Android packages for arm64-v8a and x86_64. Each sample has a complete `moi.json` and `main.moi`. Use the matching store flavor from that sample. The commands below select versions for SDK 2.0.0. See the [previous versions](sdk-upgrades.md#package-migration-table) for 1.1.0.
 
 | Package and sample | Install in the sample | Import | Purpose |
 | --- | --- | --- | --- |
@@ -255,7 +255,7 @@ For Scheme libraries, use `(prefix (moi-playback) playback/)` and `(prefix (moi-
 
 Add explicit dependencies for `moi-playback` and `moi-metadata` as needed. Linux and macOS also require a playback provider. [Sona](../examples/sona/moi.json) pairs moi-mpv 6.0.0 with moi-playback 0.6.0. See the [package migration table](sdk-upgrades.md#package-migration-table) for both SDK lines.
 
-Use `moi add moi-mpv@6.0.0` for the [moi-mpv package](https://github.com/moi-meta/moi-mpv) with 2.0 RC1. Use 5.0.0 on moi 1.1 and 4.0.0 on moi 0.85 and 1.0. Keep 3.2.2 on SDKs 0.71–0.84 and moi-mpv 3.2.0 on SDKs 0.54–0.70. Use moi-mpv 3.0.0 on SDKs 0.46–0.53. It depends on moi-playback and works without moi-metadata. Restart the development host after changing native packages.
+Use `moi add moi-mpv@6.0.0` for the [moi-mpv package](https://github.com/moi-meta/moi-mpv) with 2.0. Use 5.0.0 on moi 1.1 and 4.0.0 on moi 0.85 and 1.0. Keep 3.2.2 on SDKs 0.71–0.84 and moi-mpv 3.2.0 on SDKs 0.54–0.70. Use moi-mpv 3.0.0 on SDKs 0.46–0.53. It depends on moi-playback and works without moi-metadata. Restart the development host after changing native packages.
 
 Starting with moi 0.61.0, the registry lists only the current package names. Before upgrading, use your previous SDK to remove old direct pins for `mpv`, `swatches`, `spectrum` and `moi-test`. If you already upgraded, remove those entries and their unused indirect pins from `moi.json` together. Review flavor-specific dependencies too. The CLI no longer resolves `sdk:` sources.
 
@@ -273,4 +273,4 @@ See [Write and publish a moi package](plugins.md) for Scheme, UI and native temp
 
 For new applications use `moi/view` and `moi/view/tree`. The editor and `moi lint` flag retired imports in `.moi` code, including aliases and nested import sets. The SDK keeps older Scheme libraries for existing immutable package releases.
 
-Swatches 7.0.0 uses `moi/view` and Markdown 0.1.0-preview.6 uses `moi/view/tree`. Both include editor help for 2.0 RC1. Use `moi update moi-swatches` or explicitly select `moi add moi-markdown@0.1.0-preview.6`. Review the changed dependency pins. No existing archive was replaced.
+Swatches 7.0.0 uses `moi/view` and Markdown 0.1.0-preview.6 uses `moi/view/tree`. Both include editor help for 2.0. Use `moi update moi-swatches` or explicitly select `moi add moi-markdown@0.1.0-preview.6`. Review the changed dependency pins. No existing archive was replaced.

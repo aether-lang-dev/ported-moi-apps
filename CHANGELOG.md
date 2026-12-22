@@ -1,5 +1,11 @@
 # Release notes
 
+## 2.0.0 · Stable SDK
+
+- **Breaking changes for 1.x applications.** Follow the [migration guide](https://github.com/moi-meta/moi/blob/v2.0.0/docs/sdk-upgrades.md#moving-to-20) for retired imports, declarations, project settings and package versions. The 42-library contract and plugin ABI 2 match RC1.
+- Reuse smaller filtered textures for thumbnail lists. Measurements preserve the source dimensions, and crops and zoomed draws can use full detail within the existing texture budget.
+- All 24 current packages retain their signed beta.1 pins. Browse the [SDK and package reference](https://moi-meta.github.io/moi/v2.0.0/) or use VS Code and Zed 0.53.0. Charts, Markdown and the macOS host remain in preview.
+
 ## 2.0.0-rc.1 · Release validation
 
 - **Opt-in release candidate.** Follow the [upgrade guide](https://github.com/moi-meta/moi/blob/v2.0.0-rc.1/docs/sdk-upgrades.md#moving-to-20). Projects on beta.1 can keep all package versions. The stable installer stays on 1.1.0.

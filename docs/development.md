@@ -117,8 +117,8 @@ Rewind renders a detached copy. It does **not** call earlier reducers, repeat ef
 
 The entry file selects the default REPL. A `.moi` application uses the
 [application prelude](language.md), including dotted fields and the same
-checks for handwritten Scheme declarations as a build. A legacy `.ss`
-program uses Scheme. In either session, `moi repl --scheme` opens the
+checks for handwritten Scheme declarations as a build. An explicit `.ss`
+entry point uses the Chez environment. In either session, `moi repl --scheme` opens the
 low-level Scheme environment for framework work. It has separate imports
 and definitions. Both environments see the same running model and event
 queue and reset on successful reload or restart.

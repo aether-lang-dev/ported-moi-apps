@@ -4,7 +4,7 @@ Use the status of the **import** to choose an interface. In VS Code or Zed, hove
 
 ## Library inventory
 
-RC1 freezes the [2.0 contract](../api/2.0.0.scm) covering 42 SDK libraries. The table covers 39 stable interfaces. Three remain experimental. The SDK itself is a prerelease.
+The stable SDK keeps the [2.0 contract](../api/2.0.0.scm) covering 42 SDK libraries. The table covers 39 stable interfaces. Three remain experimental. The public contract is unchanged from RC1.
 
 | Stable interfaces | Imports |
 | --- | --- |
@@ -30,9 +30,9 @@ Libraries under `(moi private …)` are implementation details. External package
 
 ## Change policy
 
-For the transition to 2.0 only, we are shortening the waiting period below. Existing applications can stay on the signed 1.1.0 SDK. The [roadmap](../PLAN.md#moi-20) separates removal of old interfaces from publication of 2.0 packages. All 1.x releases keep the 1.x contract.
+For the transition to 2.0 only, we shortened the waiting period below. Existing applications can stay on the signed 1.1.0 SDK. The [roadmap](../PLAN.md#moi-20) separates removal of old interfaces from publication of 2.0 packages. All 1.x releases keep the 1.x contract.
 
-From 1.0, publish compatible additions and deprecations in minor versions. For each deprecation, document the replacement, migration example and earliest removal in the changelog and editor help. Keep stable names and compatibility aliases through the remainder of 1.x. Allow at least two subsequent minor releases and six months after a deprecation announcement before removal at a major boundary. If the window has not elapsed, retain the name. During 0.x follow the [pre-1.0 policy](../README.md#versioning). Experimental interfaces can change in a minor release with explicit migration notes.
+From 1.0, publish compatible additions and deprecations in minor versions. For each deprecation, document the replacement, migration example and earliest removal in the changelog and editor help. Keep stable names and compatibility aliases through the remainder of the current major version. Allow at least two subsequent minor releases and six months after a deprecation announcement before removal at a major boundary. If the window has not elapsed, retain the name. During 0.x follow the [pre-1.0 policy](../README.md#versioning). Experimental interfaces can change in a minor release with explicit migration notes.
 
 The [native contract](plugins.md#native-interface) stays at ABI 2. Package-owned immutable tables must remain valid through shutdown. The host resolves a name, exact revision and minimum table size. Playback, its host and metadata currently use revision 1. A breaking table layout requires a new provider revision. Call plugin lifecycle methods on the SDL thread. Borrow event and renderer arguments only during the call. Reset invalidates dependent resources. Stop producers and join workers before releasing storage on close. A worker may request a coalesced redraw through the wake API. Keep application state and Chez callbacks on their owning thread.
 

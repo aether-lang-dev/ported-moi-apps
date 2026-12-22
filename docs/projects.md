@@ -143,7 +143,7 @@ Older projects inherit the framework value for each omitted version setting. Whe
 
 For Android, substitute the serial shown by `moi doctor`. If a phone appears as `unauthorized`, unlock it and accept the USB debugging prompt. With several devices connected, use `--serial` to select one.
 
-Pass the project directory, `main.moi` or a legacy `main.ss` to `check`, `build`, `run` or `dev`. Omitting the path builds or runs the [mascot demo](../examples/hello.moi). Running `moi test` without a path runs the framework tests.
+Pass the project directory, `main.moi` or a Chez `main.ss` to `check`, `build`, `run` or `dev`. Omitting the path builds or runs the [mascot demo](../examples/hello.moi). Running `moi test` without a path runs the framework tests.
 
 ### Single-file experiments
 
@@ -153,7 +153,7 @@ moi check Sketch.moi
 moi build Sketch.moi
 ```
 
-Use `.moi` for the [single-file counter](../examples/minimal.moi). A destination ending in `.ss`, `.scm` or `.sps` creates a copy of the [legacy Scheme template](../tools/templates/minimal.ss). The generator leaves existing files and directories untouched. A standalone script uses the demo identity `org.moi.scheme` and skips project assets. Use a project directory when you need a separate app ID or bundled files.
+Use `.moi` for the [single-file counter](../examples/minimal.moi). A destination ending in `.ss`, `.scm` or `.sps` creates a copy of the [Chez Scheme template](../tools/templates/minimal.ss). The generator leaves existing files and directories untouched. A standalone script uses the demo identity `org.moi.scheme` and skips project assets. Use a project directory when you need a separate app ID or bundled files.
 
 ## Build outputs
 

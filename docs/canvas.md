@@ -6,7 +6,7 @@ In `.moi`, import `moi/canvas` and `moi/layout`. In Scheme, import `(prefix (moi
 
 A desktop app can request an initial size in logical units with `(canvas/window-size! 1024 740)` in its `start` handler. This centers a responsive Windows window and limits it to the usable display. Windows shows the window after the first successful frame, so intermediate startup sizes stay hidden. It returns `#f` on Android or when resizing is unavailable. Continue using the reported viewport as the user resizes the window.
 
-Use `(canvas/viewport)` for backgrounds and `(canvas/safe-area)` for interactive content. Both return layout rectangles. Query them again when drawing or hit testing. Resize, scale, safe-area and renderer changes request a fresh frame. Tap events use the current logical coordinates. `(canvas/display-scale)` gives the pixel scale in responsive mode and 1 on the compatibility canvas.
+Use `(canvas/viewport)` for backgrounds and `(canvas/safe-area)` for interactive content. Both return layout rectangles. Query them again when drawing or hit testing. Resize, scale, safe-area and renderer changes request a fresh frame. Tap events use the current logical coordinates. `(canvas/display-scale)` gives the pixel scale in responsive mode and 1 on the fixed canvas.
 
 SDL selects its rendering backend at startup. `(canvas/backend)` returns its name. `(canvas/accelerated?)` distinguishes SDL's accelerated backends from its software renderer. A driver or emulator may implement a graphics API in software. `(canvas/texture-limit)` returns the reported maximum texture dimension, or zero when unknown.
 

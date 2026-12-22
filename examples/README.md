@@ -1,10 +1,10 @@
 # Examples
 
-[SDK 2.0.0-rc.1](../docs/sdk-upgrades.md#moving-to-20) can restore all examples. Daybreak, Folio, Palette, Relay, Sona and Tally use external packages. Run `moi deps examples/sona --target windows` with that SDK before opening Sona. For SDK 1.1.0 use the [matching examples](https://github.com/moi-meta/moi/tree/v1.1.0/examples).
+[SDK 2.0.0](../docs/sdk-upgrades.md#moving-to-20) can restore all examples. Daybreak, Folio, Palette, Relay, Sona and Tally use external packages. Run `moi deps examples/sona --target windows` with that SDK before opening Sona. For SDK 1.1.0 use the [matching examples](https://github.com/moi-meta/moi/tree/v1.1.0/examples).
 
 For an editable practice project, run `moi new Travel --template checklist --pin`, then `moi test Travel`. Compare its keyboard test with [Tasks](tasks/), which builds the same control with two UI APIs. Look up `moi api search --filter ui/checkbox` to see which properties the control accepts. To include package APIs, restore a project’s dependencies and run `moi api search --project examples/daybreak --filter moi-forms/validate-fields` from the SDK checkout.
 
-The [Native tiles integration example](../tests/fixtures/distributions/README.md) builds a shared app with two Android providers and a desktop fallback. It requires moi 0.60.0 or later.
+The [Native tiles integration example](../tests/fixtures/distributions/README.md) builds a shared app with two Android providers and a desktop fallback. It uses moi 2.0.0.
 
 For [record syntax](../docs/language.md#immutable-records), start with [Tasks](tasks/tasks/card.moi), then compare the guarded worker result in [Characters](characters/characters/model.moi) with the timer and media handlers in [Sona](sona/sona/app.moi). [Daybreak](daybreak/day/model.moi) combines named construction with positional restoration of saved tasks.
 

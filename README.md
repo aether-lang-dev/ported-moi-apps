@@ -6,11 +6,11 @@
 
 **Build native apps with Chez Scheme and SDL3.** Describe a screen, send events to an update function and let moi draw the result. Edit a running app, jump from a control to its source, then package the saved program with the same CLI.
 
-[Install](#installation) · [First project](#create-a-project) · [Guides](docs/README.md) · [API reference](https://moi-meta.github.io/moi/v1.1.0/) · [Packages](https://moi-meta.github.io/moi-registry/) · [Stable downloads](https://github.com/moi-meta/moi/releases/latest) · [Release notes](CHANGELOG.md)
+[Install](#installation) · [First project](#create-a-project) · [Guides](docs/README.md) · [API reference](https://moi-meta.github.io/moi/v2.0.0/) · [Packages](https://moi-meta.github.io/moi-registry/) · [Stable downloads](https://github.com/moi-meta/moi/releases/latest) · [Release notes](CHANGELOG.md)
 
-**[2.0.0-rc.1](docs/sdk-upgrades.md#moving-to-20)** freezes the public API for 2.0. All 24 packages use the same pins as beta.1. [Browse the RC1 API](https://moi-meta.github.io/moi/v2.0.0-rc.1/) or [compare package versions](docs/sdk-upgrades.md#package-migration-table). Set `MOI_VERSION` to `2.0.0-rc.1` for the installer and select that version in `.moi-version`. The default installer and stable API links still target 1.1.0.
+**[moi 2.0.0](docs/sdk-upgrades.md#moving-to-20)** supports Windows x64, Linux x64 and Android. macOS remains in preview on Apple silicon and Intel.
 
-**[moi 1.1.0](docs/sdk-upgrades.md)** supports Windows x64, Linux x64 and Android. macOS remains in preview on Apple silicon and Intel. See the [1.x compatibility policy](docs/api-stability.md).
+Upgrading a 1.x project? Follow the [migration guide](docs/sdk-upgrades.md#moving-to-20) and [update the package pins together](docs/sdk-upgrades.md#package-migration-table). All 24 packages use the same versions as beta.1 and RC1.
 
 <p align="center">
   <img src="docs/daybreak.png" width="240" alt="Daybreak task list at sunrise with a hot air balloon above the mountains">
@@ -254,6 +254,6 @@ moi follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), st
 - **Before 1.0.0**, compatible fixes increment the patch number. Features, deprecations and breaking changes increment the minor number and reset the patch to zero. The [release notes](CHANGELOG.md) identify breaking changes.
 - **From 1.0.0**, incompatible changes require a major release, compatible features and deprecations require a minor release, and compatible fixes require a patch release.
 
-The [API stability guide](docs/api-stability.md) classifies all 42 SDK libraries in RC1. Follow the [upgrade guide](docs/sdk-upgrades.md) to move a project and its packages together.
+The [API stability guide](docs/api-stability.md) classifies all 42 SDK libraries in 2.0. Follow the [upgrade guide](docs/sdk-upgrades.md) to move a project and its packages together.
 
 The public API covers the documented CLI commands, project settings, [runtime behavior](docs/runtime.md) and [Scheme procedures and macros](docs/runtime.md#public-libraries). Libraries under `(moi private …)` are internal. See the [roadmap](PLAN.md) for milestone status.

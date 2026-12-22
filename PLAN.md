@@ -35,6 +35,7 @@ RC1 uses the [same package pins as beta.1](docs/sdk-upgrades.md#package-migratio
 
 ### 2.0.0 · Stable SDK
 
+- [x] Cache filtered thumbnails at device scale without changing the source size or pixel limit. Test repeated draws, zoom, full-resolution crops and renderer reset. Compare upload counts and frame times on a 10,000-row list.
 - [ ] Repeat the clean install, upgrade, full package and editor matrix against the final SDK. Review all failures, including queued or cancelled preview jobs, and investigate artwork cache pressure before signing off.
 - [ ] Audit the final SDK tree, all package repositories and extracted archives again. Remove any remaining obsolete entry points, adapters, generated clutter and unused files. Keep rejection tests, actionable diagnostics, live OS support, user data migrations and immutable release history.
 - [ ] Publish the verified SDK, signed checksums, versioned reference and migration guide. Promote the stable installer only after validating the release candidate and the package matrix. Preserve signed 1.x releases.
