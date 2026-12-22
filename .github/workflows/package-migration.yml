@@ -2,6 +2,11 @@ name: Check package migration
 on:
   workflow_dispatch:
     inputs:
+      platform:
+        description: Target for a focused rerun
+        type: choice
+        options: [all, android, linux, macos]
+        default: all
       clean:
         description: Use a clean SDK installation instead of the checkout
         type: boolean
@@ -11,6 +16,7 @@ permissions:
 
 jobs:
   macos:
+    if: inputs.platform == 'all' || inputs.platform == 'macos'
     strategy:
       fail-fast: false
       matrix:
@@ -60,6 +66,7 @@ jobs:
         run: ./moi test --suite compat-release
 
   linux:
+    if: inputs.platform == 'all' || inputs.platform == 'linux'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -90,7 +97,7 @@ jobs:
         run: dbus-run-session -- xvfb-run -a ./moi test --suite compat-release
 
   android:
-    if: inputs.clean
+    if: inputs.platform == 'android' || (inputs.clean && inputs.platform == 'all')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -110,7 +117,17 @@ jobs:
           ./moi doctor --target x86_64
           ./moi new "$RUNNER_TEMP/Counter" --pin --id org.moi.validation.counter
           ./moi test "$RUNNER_TEMP/Counter"
-          ./moi build "$RUNNER_TEMP/Counter" --target x86_64 --release
+          # Fresh runners can share a Maven Central rate limit. Retry only
+          # that failure, retaining Gradle's verified downloads on this VM.
+          set -o pipefail
+          for delay in 0 60 180; do
+            sleep "$delay"
+            if ./moi build "$RUNNER_TEMP/Counter" --target x86_64 --release 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+              break
+            fi
+            grep -q 'repo.maven.apache.org/.*Received status code 429' "$RUNNER_TEMP/build.log" || exit 1
+            if [ "$delay" = 180 ]; then exit 1; fi
+          done
           mkdir "$RUNNER_TEMP/device"
           cp build/release/org.moi.validation.counter/*-x86_64-unsigned.apk "$RUNNER_TEMP/device/counter.apk"
           cd "$RUNNER_TEMP/device"
