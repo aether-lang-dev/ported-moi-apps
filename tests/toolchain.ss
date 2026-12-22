@@ -445,6 +445,14 @@
 
 (load "tools/cli/distribute.ss")
 (load "tools/cli/examples.ss")
+(test "source archives exclude local caches, bytecode, signing keys and build output"
+  (define (check p) (check-source-inventory "2.0.0" (list (cat "moi-2.0.0/" p))))
+  (check "tests/workloads/build.ss")
+  (check "tools/cli/build.ss")
+  (reject! (lambda () (check-source-inventory "2.0.0" '("wrong/VERSION"))))
+  (for-each (lambda (name) (reject! (lambda () (check name))))
+    '("tests/__pycache__/" "tests/file.PYC" "tests/task.py" "editors/test/node_modules/pkg/"
+      "editors/zed/target/lib" "dist/v1/file" "build/tmp/a" "folder/../secret" "app/secret.p12")))
 (test "SDK releases reject stale demo and collection downloads"
   (expect (find-at (guide "1.0.0-rc.2+test.3" #f) "MOI_VERSION=1.0.0-rc.2+test.3"))
   (expect (find-at (guide "1.0.0-rc.1" #f) "/blob/v1.0.0-rc.1/docs/sdk-upgrades.md"))

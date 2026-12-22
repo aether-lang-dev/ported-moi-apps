@@ -458,6 +458,8 @@ Release packaging regenerates the reference and checks it against the bundled in
 
 ### Sign the downloads
 
+The guide checks the source ZIP for a single versioned root and rejects local build outputs, Python scripts and bytecode, dependency caches and signing keys. Generate it from the tested tree with `git archive`.
+
 For a regular SDK release, run the following from the tested commit. For an explicitly requested release with apps, stage all six collections and standalone demos alongside the SDK files and add `--with-examples` to `release-guide`.
 
 ```powershell

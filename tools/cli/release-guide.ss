@@ -31,6 +31,22 @@
   (check-inventory key configs (split (tar "-tf") "\n"))
   (ensure (equal? (tar "-xOf" "README.txt") (collection-readme key configs))
           "Incorrect version or inventory in ~a" archive))
+;; Audit what will actually ship. An ignored cache in a maintainer's
+;; checkout must never travel in a repackaged source distribution.
+(define (check-source-inventory version files)
+  (define prefix (cat "moi-" version "/"))
+  (for-each
+    (lambda (entry)
+      (ensure (starts? entry prefix) "Unexpected source root ~a" entry)
+      (let* ([file (string-downcase (drop entry (len prefix)))]
+             [parts (split file "/")])
+        (ensure (not (or (exists (lambda (p)
+                                   (member p '(".." ".git" "__pycache__" "node_modules" ".gradle" ".ds_store" "thumbs.db")))
+                                 parts)
+                         (member (ext file) '("py" "pyc" "pyo" "bak" "orig" "rej" "apk" "aab" "jks" "p12"))
+                         (exists (lambda (s) (starts? file s)) '("build/" "dist/" "editors/zed/target/"))))
+                "Unexpected source artifact ~a" entry)))
+    files))
 (define (release-guide dir)
   (define version (sdk-version root))
   (define src (absolute (option 'source)))
@@ -50,6 +66,7 @@
       (ensure (equal? v version) "Expected moi ~a in ~a, found ~s" version (car p) v)))
     (list (cons "moi-source.zip" (cat "moi-" version "/VERSION"))
           (cons "moi-sdk-windows-x64.zip" "VERSION")))
+  (check-source-inventory version (map car (zip-index (bytes (path src "moi-source.zip")))))
   (when configs (for-each (lambda (key) (check-collection src key configs)) platforms))
   (for-each (lambda (n)
     (ensure (equal? (bytes (path src (leaf n))) (bytes n)) "Stale copy of ~a" n))
