@@ -57,7 +57,7 @@ jobs:
           ./moi test --suite compat-release
       - name: Reproduce the staged archives and exercise their providers together
         if: ${{ !inputs.published }}
-        run: ./moi test --suite compat-release --source tests/fixtures/packages-085.json
+        run: ./moi test --suite compat-release --source tests/fixtures/packages-110.json
 
   linux:
     runs-on: ubuntu-24.04
@@ -87,7 +87,7 @@ jobs:
           dbus-run-session -- xvfb-run -a ./moi test --suite compat-release
       - name: Run the staged release probe
         if: ${{ !inputs.published }}
-        run: dbus-run-session -- xvfb-run -a ./moi test --suite compat-release --source tests/fixtures/packages-085.json
+        run: dbus-run-session -- xvfb-run -a ./moi test --suite compat-release --source tests/fixtures/packages-110.json
 
   android:
     if: inputs.published

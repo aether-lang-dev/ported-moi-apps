@@ -2363,7 +2363,7 @@
       "repository": "https://github.com/moi-meta/moi-cafebazaar-billing",
       "documentation": "https://github.com/moi-meta/moi-cafebazaar-billing/blob/v0.2.0/README.md",
       "source": "https://github.com/moi-meta/moi-cafebazaar-billing/releases/download/v0.2.0/moi-cafebazaar-billing-0.2.0.zip",
-      "sha256": "ee7958bf18ecb023a317c341e06af53aceb9da57a71f7177b6eb8b39fc73c3d1",
+      "sha256": "e3946ddfb39a0e1d5def982a2d2d3b26fd41042dca416b20aad8c307f39058a4",
       "sdk": {
         "min": "1.1.0",
         "before": "2.0.0"
