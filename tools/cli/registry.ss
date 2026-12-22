@@ -16,11 +16,9 @@
   (validate-keys range '("min" "before" "candidates") "SDK range")
   (ensure (and (semver? (ref range "min")) (semver? (ref range "before"))
                (version<? (ref range "min") (ref range "before"))) "Invalid SDK range")
-  ;; Named candidates never widen the numeric range. Keep them separate
-  ;; from the older triplet-wide opt-in via a prerelease bound.
+  ;; Candidate opt-ins never widen numeric bounds.
   (when (has? range "candidates")
-    (ensure (and (stable? (ref range "min")) (stable? (ref range "before"))
-                 (vector? (ref range "candidates"))) "Expected stable bounds and an array of candidates")
+    (ensure (vector? (ref range "candidates")) "Expected an array of candidates")
     (let ([versions (array range "candidates")])
       (ensure (and (pair? versions)
                    (for-all (lambda (v)
@@ -34,9 +32,8 @@
 (define (admits-candidate? range v)
   (or (not (prerelease v))
       (and (member (core-version v) (array range "candidates")) #t)
-      (exists (lambda (bound)
-        (and (prerelease bound) (equal? (release-triplet bound) (release-triplet v))))
-        (list (ref range "min") (ref range "before")))))
+      ;; A prerelease minimum admits just that build, never its siblings.
+      (equal? (core-version v) (core-version (ref range "min")))))
 (define (in-sdk-range? range v)
   (and (not (version<? v (ref range "min"))) (version<? v (ref range "before"))
        (admits-candidate? range v)))
@@ -45,14 +42,12 @@
   (and (not (version<? (ref advertised "min") (ref bounds "min")))
        (not (version<? (ref bounds "before") (ref advertised "before")))
        (for-all (lambda (v) (in-sdk-range? bounds v)) (array advertised "candidates"))
-       ;; One exact opt-in cannot stand in for all RCs with the same triplet.
-       (for-all (lambda (v) (admits-candidate? (without bounds "candidates") v))
-                (list (ref advertised "min") (ref advertised "before")))))
+       (in-sdk-range? bounds (ref advertised "min"))))
 (define (check-sdk! range label)
   (unless (compatible? range)
     (fail "Incompatible moi SDK for ~a. Requires >= ~a and < ~a, running ~a.~a Select a compatible package version or restore the project's .moi-version."
           label (ref range "min") (ref range "before") (sdk-version root)
-          (if (admits-candidate? range (sdk-version root)) "" " This candidate needs an explicit prerelease bound or candidate entry."))))
+          (if (admits-candidate? range (sdk-version root)) "" " This candidate needs a matching prerelease minimum or candidate entry."))))
 (define (supports? entry key)
   (and (compatible? (ref entry "sdk")) (or (not key) (member key (array entry "targets")))))
 (define (requirements! requires)
@@ -97,7 +92,7 @@
         (parse (absolute loc))))
   (define seen '())
   (validate-keys index '("schema" "packages") "registry")
-  (ensure (and (memv (ref index "schema") '(1 2)) (vector? (ref index "packages"))) "Expected registry schema 1 or 2")
+  (ensure (and (eqv? (ref index "schema") 2) (vector? (ref index "packages"))) "Expected registry schema 2")
   (map (lambda (e)
     (validate-keys e '("name" "version" "summary" "source" "sha256" "license" "documentation" "repository"
                       "sdk" "targets" "requires") "registry entry")
@@ -112,8 +107,6 @@
         '("summary" "license"))
       (https! (ref e "repository")) (https! (ref e "documentation"))
       (bounds! (ref e "sdk") (array e "targets"))
-      (ensure (or (= 2 (ref index "schema")) (not (has? (ref e "sdk") "candidates")))
-              "Named candidates require registry schema 2")
       (requirements! (ref e "requires"))
       (ensure (and (hex? sha 64) (equal? sha (string-downcase sha))) "Invalid SHA-256 for ~a" n)
       (cond [(and (not remote?) (equal? src (cat n "-" v ".zip"))) (with e "source" (path (parent (absolute loc)) src))]

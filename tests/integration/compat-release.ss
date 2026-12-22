@@ -1,6 +1,12 @@
 ;; Combine every six-target package in a single release consumer. Read
 ;; reviewed pins from the staged catalog or the installed SDK snapshot.
 (load "tests/probe-release.ss")
+(when (and (not (option 'source)) (not location) (equal? (sdk-version root) "2.0.0-alpha.1"))
+  (load "tests/alpha-packages.ss")
+  (set! location (stage-alpha-packages!
+    (map (lambda (item) (ref item "name"))
+         (filter (lambda (item) (= 6 (length (array item "targets"))))
+                 (array (read-json "tests/fixtures/packages-110.json") "packages"))))))
 (define catalog (registry))
 (define key (platform platform-name))
 (define portable

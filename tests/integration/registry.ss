@@ -12,7 +12,7 @@
   (with-env "MOI_REGISTRY" (tmp "deleted.json") (lambda ()
     (moi (if (option 'build) "build" "check") (path app entry) "--target" test-target))))
 (define (write-index items)
-  (write-json index-file (obj '("schema" . 1) (cons "packages" (list->vector items)))))
+  (write-json index-file (obj '("schema" . 2) (cons "packages" (list->vector items)))))
 (define (spec name version . deps)
   (let* ([stem (cat name "-" version)] [dir (tmp stem)] [source (cat stem ".zip")]
          [requires (apply obj deps)])
@@ -34,10 +34,12 @@
 (define catalog (array (read-json "registry/registry-v2.json") "packages"))
 (moi "new" app)
 ;; A cached release is trusted only after its archive digest matches.
-(let* ([entry (find (lambda (item) (compatible? (ref item "sdk"))) catalog)] [hash (ref entry "sha256")]
+(let* ([entry (find (lambda (item) (equal? (coordinate item) "moi-csv@0.3.0")) catalog)]
+       [hash (ref entry "sha256")]
        [pin (apply obj (map (lambda (k) (cons k (ref entry k))) '("source" "version" "sha256")))]
        [file (path sdk "moi-cache/libraries" (cat hash ".zip"))]
        [isolated (tmp "cached.zip")] [url "https://example.invalid/offline.zip"])
+  (expect (compatible? (ref entry "sdk")) => #f)
   (expect (ref (check-package (package-entries app pin) #f) "name") => (ref entry "name"))
   (copy file isolated)
   (expect (verified-download url isolated hash (* 9 mib)) => (bytes file))
@@ -62,32 +64,29 @@
            (moi "add" (coordinate e) "--project" app)))
      (unpin (ref e "name"))])
   (expect (keys (pins)) => '())) catalog)
-(define old-compatible?
-  (compatible? (ref (find (lambda (e) (equal? (coordinate e) "moi-swatches@4.1.0")) catalog) "sdk")))
-(expect (map coordinate (vector->list (json:parse (moi "search" "color" "--target" test-target "--json")))) =>
-  (if old-compatible?
-      '("moi-spectrum@4.0.0" "moi-spectrum@2.2.0" "moi-swatches@6.0.0" "moi-swatches@4.1.0")
-      '("moi-spectrum@4.0.0" "moi-swatches@6.0.0")))
-(if old-compatible?
-    (expect (at (json:parse (moi "info" "moi-swatches@4.1.0" "--json")) "requires" "moi-spectrum") => "2.2.0")
-    (bad "No compatible release" "info" "moi-swatches@4.1.0"))
+;; Historical pins remain indexed but are not advertised by this SDK.
+(expect (json:parse (moi "search" "color" "--target" test-target "--json")) => '#())
+(bad "No compatible release" "info" "moi-swatches@4.1.0")
 ;; Refuse an obsolete descriptor even in a local ZIP outside the current catalog.
 (let* ([old (tmp "obsolete-1.0.0.zip")]
        [manifest "{\"name\":\"obsolete\",\"version\":\"1.0.0\",\"native\":{\"abi\":1}}"])
   (save old (make-zip (list (cons "moi-package.json" (string->utf8 manifest))) #t))
   (apply rollback "Unsupported native ABI 1 for obsolete@1.0.0" "add" old flags))
+(load "tests/alpha-packages.ss")
+(stage-alpha-packages! '("moi-spectrum" "moi-swatches"))
 (apply moi "add" "moi-swatches" flags)
 (let* ([main (path app "main.moi")] [starter (bytes main)])
   (save main "(import moi/view moi-swatches:swatches)\n(def colors (swatches/ramp 165))\n(display colors)\n")
   (expect (pin "moi-spectrum" "indirect") => #t)
-  (expect (pin "moi-spectrum" "version") => "4.0.0")
-  (expect (pin "moi-swatches" "version") => "6.0.0")
+  (expect (pin "moi-spectrum" "version") => "4.0.0+alpha-probe")
+  (expect (pin "moi-swatches" "version") => "6.0.0+alpha-probe")
   (offline "main.moi")
   (save main starter))
 (moi "add" "moi-spectrum" "--project" app)
 (unpin "moi-swatches")
 (expect (pin "moi-spectrum" "indirect") => #f)
 (unpin "moi-spectrum")
+(putenv "MOI_REGISTRY" "")
 (define fixtures
   (list (spec "words" "1.0.0") (spec "words" "1.1.0")
         (spec "story" "1.0.0" '("words" . "1.0.0")) (spec "story" "1.1.0" '("words" . "1.1.0"))
@@ -165,6 +164,8 @@
 (accept "add" "words@1.0.0")
 (deny "requires words" "add" "story")
 (unpin "words")
+(write-json index-file (obj '("schema" . 1) '("packages" . #())))
+(deny "Expected registry schema 2" "add" "story")
 (write-index (cons (car fixtures) fixtures))
 (deny "Duplicate registry release" "add" "story")
 (change 1 "source" "sdk:words")

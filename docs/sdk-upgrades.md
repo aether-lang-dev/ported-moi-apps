@@ -1,4 +1,24 @@
-# Upgrade to moi 1.1.0
+# Upgrade moi
+
+## Moving to 2.0
+
+**2.0.0-alpha.1 is an SDK preview.** Keep projects using published 1.1 packages pinned to 1.1.0. All 24 current package ranges exclude this alpha. The beta milestone covers their migration. Historical API documentation remains searchable and is marked archived. A documentation result does not imply the package can be installed.
+
+Install the alpha alongside stable by setting `MOI_VERSION` to `2.0.0-alpha.1` for the [installer](../README.md#installation) only. In an isolated project, put that version on the first line of `.moi-version`, run `moi docs` and restart the editor server. Use the launcher from the new checkout for a source installation. Return to your saved source, lock files and previous pin to roll back.
+
+| Old spelling or behavior | Migration |
+| --- | --- |
+| `define-model`, `moi/model` | Use `(defstruct Counter {.count 0})` and `(Counter-new {})`. In [Chez](syntax.md#reducers-in-chez-scheme) import `defstruct` and use bracketed defaults. Replace higher-order constructor references with a thunk such as `(lambda () (counter-new))`. Rename any field called `new`. |
+| `event-case` | Use `defevent` for a reducer or `match` for an expression. Keep a final fallback. |
+| `moi/container` | Use `moi/view` for hosting and `moi/ui` for declarative controls. |
+| `moi/container/tree` or `moi/ui/tree` | Use `moi/view/tree`. |
+| `moi/playback` | Declare playback and metadata dependencies separately and choose a provider. Stay on 1.1 until suitable package versions are available. |
+| `run-app` | Use `moi/run` or `view/run`. Handle taps in the reducer. Return a changed model on each timer event that should repaint. A draw return value no longer schedules a frame. |
+| Headerless Scheme program | Write an explicit `(import (chezscheme) (moi) ...)`. The raw Scheme and live-reload paths remain available. |
+| Historical converters and scripts | Run source conversions with [1.1.0](https://github.com/moi-meta/moi/blob/v1.1.0/docs/language.md#migrate-a-scheme-app) first. Use `moi.cmd` or `./moi`, with options such as `--target` and `--host-only`. |
+| Package authoring | Use [registry schema 2](libraries.md#sdk-ranges) and [editor schema 2](extensions.md). A prerelease minimum admits that exact candidate. Name other tested candidates explicitly. Native plugin ABI 2 and service revisions are unchanged. |
+
+## Upgrading to stable 1.1.0
 
 The application language and native plugin ABI are unchanged. The new [public reference](https://moi-meta.github.io/moi/v1.1.0/) includes every registered release. Package pins for moi 1.0.x end before 1.1.0. Update shared dependencies first, then each flavor. Use the [1.0.1 instructions](https://github.com/moi-meta/moi/blob/v1.0.1/docs/sdk-upgrades.md) for Back navigation and the [0.85 migration](#move-a-working-checkout) for older applications.
 
@@ -107,7 +127,7 @@ All six means Windows x64, Linux x64, macOS ARM64 and x64, and Android ARM64 and
 
 ## Validation
 
-Run `moi test --suite upgrade` for synthetic conflicts and historical resolver fixtures. Run `moi test --suite package-upgrade` for the published bytes. The latter uses the current CLI with temporary 0.84.0, 0.85.0, 1.0.0-rc.1, 1.0.0-rc.2, 1.0.0 and 1.0.1 identities. The stable SDK accepts all 24 current releases without modifying any published archive. It checks all 114 advertised package and target pairs, restores the graph without a registry, rejects rollback with incompatible pins and then restores the old project. It also runs the current SDK directly for read-only shared and store upgrade previews and offline restores on both Android ABIs. SDK identities other than the running version are resolver simulations.
+Run `moi test --suite upgrade` for resolver conflicts and launcher rollback. On 2.0.0-alpha.1, `moi test --suite package-upgrade` verifies that the SDK rejects all 24 existing pins. It then builds [disposable package fixtures](testing.md#package-migration), verifies both Android ABIs offline and checks that an unsuccessful downgrade preserves the project. Run the 1.1.0 SDK’s suite to reproduce its historical migration matrix.
 
 On 1.0.0, the combined 16-package release ran on Windows x64 and a physical Galaxy A34. See the [release evidence](testing.md#stable-release-coverage) for upgrade, input and rendering coverage.
 

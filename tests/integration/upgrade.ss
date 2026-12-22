@@ -26,7 +26,7 @@
         (fixture "story" v bounds #f (obj (cons "words" v)))
         (fixture "store" v bounds bounds empty)))
 (define (catalog items)
-  (write-json index-file (obj '("schema" . 1) (cons "packages" (list->vector items)))))
+  (write-json index-file (obj '("schema" . 2) (cons "packages" (list->vector items)))))
 (define (verify-pins v)
   (let ([c (read-json file)])
     (expect (at c "dependencies" "story" "version") => v)

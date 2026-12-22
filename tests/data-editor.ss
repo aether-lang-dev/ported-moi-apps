@@ -35,7 +35,9 @@
 (let ([help (get (hover b (pos b "crypto/seal")) "contents" "value")])
   (for-each (lambda (phrase) (expect (includes? help phrase)))
     '("**Parameters**" "context (bytevector, default empty bytevector)"
-      "**Errors**" "**See also**" "(crypto/seal key plaintext)" "moi-crypto%400.3.0/seal")))
+      "**Errors**" "**See also**" "(crypto/seal key plaintext)"))
+  ;; Locally staged packages must never claim a published permalink.
+  (expect (not (includes? help "moi-crypto%400.3.0/seal"))))
 (for-each
   (lambda (name phrase)
     (let ([use (pos b name)])

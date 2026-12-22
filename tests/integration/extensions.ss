@@ -10,7 +10,7 @@
 (put "author/LICENSE" "Test fixture")
 (put "author/README.md" "Test fixture")
 (define guide
-  "{\"schema\":1,\"libraries\":{\"third-party\":{\"blocks\":{\"summary\":\"Read ordered fields.\",\"returns\":\"A list.\",\"example\":\"(@ Name [id 1])\",\"syntax\":{\"layout\":\"rows\",\"header\":1,\"minItems\":2,\"maxItems\":3,\"unique\":true}}}}}")
+  "{\"schema\":2,\"libraries\":{\"third-party\":{\"blocks\":{\"summary\":\"Read ordered fields.\",\"returns\":\"A list.\",\"example\":\"(@ Name [id 1])\",\"syntax\":{\"layout\":\"rows\",\"header\":1,\"minItems\":2,\"maxItems\":3,\"unique\":true}}}}}")
 (for-each
   (lambda (before after message)
     (save metadata (replace guide before after))
@@ -23,7 +23,9 @@
 (bad "maxItems" "publish" lib "--output" app)
 (save metadata (make-string 262145 #\x))
 (bad "256 KiB" "publish" lib "--output" app)
-(let ([v2 (replace guide "\"schema\":1" "\"schema\":2")])
+(save metadata (replace guide "\"schema\":2" "\"schema\":1"))
+(bad "Expected editor schema 2" "publish" lib "--output" app)
+(let ([v2 guide])
   (save metadata (replace v2 "\"blocks\"" "\"ghost\""))
   (bad "Stale documentation" "publish" lib "--output" app)
   (save metadata (replace v2 "(@ Name [id 1])" "(@ Name"))
@@ -90,13 +92,16 @@
       (moi "fmt" "Contact")
       (moi "lint" "Contact" "--check")
       (has (moi "test" "Contact") "PASS The caller keeps its own result binding"))))
+(load "tests/alpha-packages.ss")
+(stage-alpha-packages! '("moi-forms" "moi-channels" "moi-settings" "moi-crypto" "moi-secure-storage"
+                         "moi-csv" "moi-datetime" "moi-pdf"))
 ;; Independent clients using the real published syntax, including a rename.
 (for-each
   (lambda (name alias)
     (let ([dir (tmp name)])
       (moi "new" dir)
-      (moi "add" "moi-forms@0.5.0" "--project" dir)
-      (moi "add" "moi-channels@0.3.0" "--project" dir)
+      (moi "add" "moi-forms@0.5.0+alpha-probe" "--project" dir)
+      (moi "add" "moi-channels@0.3.0+alpha-probe" "--project" dir)
       (save (path dir "tests/extension.moi")
         (format "(import (open moi/test) moi-forms:~a moi-channels:jobs)
 (test \"field errors are ordered and hygienic\"
@@ -122,7 +127,7 @@
 ;; Real schema rules and native package hovers work without loading their code.
 (let ([dir (tmp "Preferences")])
   (moi "new" dir)
-  (for-each (lambda (name) (moi "add" (cat name "@0.3.0") "--project" dir))
+  (for-each (lambda (name) (moi "add" (cat name "@0.3.0+alpha-probe") "--project" dir))
             '("moi-settings" "moi-crypto" "moi-secure-storage" "moi-csv" "moi-datetime" "moi-pdf"))
   (save (path dir "main.moi")
     "(import moi-crypto:crypto)

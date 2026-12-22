@@ -1,3 +1,6 @@
+(load "tests/alpha-packages.ss")
+(unless (or (option 'source) (option 'registry))
+  (stage-alpha-packages! '("moi-forms" "moi-icons" "moi-i18n" "moi-charts" "moi-markdown")))
 (with-project (app "Reader")
   (define (install name)
     (let* ([v (case (string->symbol name)
@@ -5,7 +8,7 @@
                 [(moi-charts) "0.1.0-preview.4"]
                 [(moi-forms moi-i18n) "0.5.0"]
                 [else "0.4.0"])]
-           [src (if (option 'source) (path (absolute (option 'source)) (cat name "-" v ".zip")) (cat name "@" v))])
+           [src (if (option 'source) (path (absolute (option 'source)) (cat name "-" v ".zip")) (cat name "@" v (if (option 'registry) "" "+alpha-probe")))])
       (apply moi "add" src "--project" app
         (if (option 'registry) (list "--registry" (option 'registry)) '()))))
   (define (verify platform)

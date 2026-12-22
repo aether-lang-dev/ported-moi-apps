@@ -30,6 +30,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   const packages=new Map(data.packages.map(p=>[pkgID(p),p]))
   const preferred=new Map()
   for(const p of data.packages)if(p.current&&!preferred.has(p.name))preferred.set(p.name,p)
+  // Catalog order is newest first. Keep archived documentation discoverable.
+  for(const p of data.packages)if(!preferred.has(p.name))preferred.set(p.name,p)
   const results=$('results'),nav=document.querySelector('nav'),query=$('query'),status=document.querySelector('output')
   $('home').prepend($('mascot').content.cloneNode(true))
   $('guides').href=sdk+'docs/README.md'
@@ -115,7 +117,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     results.append(el('h2','Explore the SDK'),grid)
     if(sorted.length){
       const cards=el('div',null,'grid')
-      for(const p of sorted)tile(cards,p.name,p.summary,pkgID(p))
+      for(const p of sorted)tile(cards,p.name,(p.current?'':'Archived · ')+p.summary,pkgID(p))
       results.append(el('h2','Packages'),cards)
     }
   }
@@ -151,7 +153,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       select.onchange=()=>{location.hash=anchor(select.value)}
       results.append(row(heading,select),el('p',p.summary),
         row(...p.targets.map(t=>el('span',t,'tag'))),
-        el('p','SDK ≥ '+p.sdk.min+' and < '+p.sdk.before,'muted'),
+        el('p',(p.current?'':'Archived for this SDK · ')+'SDK ≥ '+p.sdk.min+' and < '+p.sdk.before,'muted'),
         row(link('Package guide ↗',p.documentation),link('Registry ↗','https://moi-meta.github.io/moi-registry/?package='+encodeURIComponent(pkgID(p)))))
       if(!hit){
         const mods=[...new Set(p.entries.map(e=>e.module))]

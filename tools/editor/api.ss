@@ -55,6 +55,7 @@
         (and (<= i limit)
              (or (string=? q (substring s i (+ i n))) (loop (+ i 1)))))))
   (define (print-entry entry)
+    (when (get entry "archived") (display "[archived] "))
     (printf "~a   ~a\n" (or (get entry "release") (get entry "module")) (get entry "signature"))
     (unless (zero? n) (printf "~a\n\n" (get entry "documentation"))))
   (let* ([exact (filter (lambda (e) (string-ci=? (get e "name") q)) entries)]

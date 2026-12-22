@@ -2,8 +2,8 @@ name: Check package migration
 on:
   workflow_dispatch:
     inputs:
-      published:
-        description: Install a clean SDK and use published packages instead of staged sources
+      clean:
+        description: Use a clean SDK installation instead of the checkout
         type: boolean
         default: true
 permissions:
@@ -29,12 +29,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        if: ${{ !inputs.published }}
+        if: ${{ !inputs.clean }}
         with:
           path: ~/.moi/sdk
           key: macos-desktop-v1-${{ matrix.os }}-${{ hashFiles('tools/packages.json', 'tools/cli/host.c') }}
       - name: Install from the candidate archive without restoring an SDK cache
-        if: inputs.published
+        if: inputs.clean
         run: |
           MOI_SDK="$HOME/.moi/sdk" sh tests/install.sh
           cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
@@ -50,14 +50,14 @@ jobs:
               break
             fi
           done
-      - name: Restore published packages and launch the release
-        if: inputs.published
+      - name: Stage verified package fixtures and launch the release
+        if: inputs.clean
         run: |
           cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
           ./moi test --suite compat-release
-      - name: Reproduce the staged archives and exercise their providers together
-        if: ${{ !inputs.published }}
-        run: ./moi test --suite compat-release --source tests/fixtures/packages-110.json
+      - name: Test the providers together from the checkout
+        if: ${{ !inputs.clean }}
+        run: ./moi test --suite compat-release
 
   linux:
     runs-on: ubuntu-24.04
@@ -75,22 +75,22 @@ jobs:
             libdecor-0-dev libdrm-dev libgbm-dev libegl-dev libgl-dev libasound2-dev libpulse-dev glslc \
             fonts-dejavu-core fonts-noto-color-emoji libgl1-mesa-dri mesa-vulkan-drivers weston xvfb xauth xdotool at-spi2-core libatspi2.0-dev dbus-x11
       - name: Install from the candidate archive without restoring an SDK cache
-        if: inputs.published
+        if: inputs.clean
         run: |
           MOI_SDK="$HOME/.moi/sdk" sh tests/install.sh
           cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
           ./moi tools api-manifest
-      - name: Restore published packages and launch the release
-        if: inputs.published
+      - name: Stage verified package fixtures and launch the release
+        if: inputs.clean
         run: |
           cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
           dbus-run-session -- xvfb-run -a ./moi test --suite compat-release
       - name: Run the staged release probe
-        if: ${{ !inputs.published }}
-        run: dbus-run-session -- xvfb-run -a ./moi test --suite compat-release --source tests/fixtures/packages-110.json
+        if: ${{ !inputs.clean }}
+        run: dbus-run-session -- xvfb-run -a ./moi test --suite compat-release
 
   android:
-    if: inputs.published
+    if: inputs.clean
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -98,7 +98,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install from the candidate archive without restoring an SDK cache
-        if: inputs.published
+        if: inputs.clean
         run: |
           MOI_SDK="$HOME/.moi/sdk" sh tests/install.sh
           cd "$HOME/.moi/sdk/moi/$(cat VERSION)"

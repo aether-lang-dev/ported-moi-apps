@@ -68,7 +68,7 @@
     (string-append (versioned pkg) (substring module (string-length (get pkg "name")) (string-length module))))
   (define (attach pkg entry)
     (apply json:object
-      (cons* (cons "release" (route pkg (get entry "module"))) (cons "summary" (get pkg "summary"))
+      (cons* (cons "archived" (not (get pkg "current"))) (cons "release" (route pkg (get entry "module"))) (cons "summary" (get pkg "summary"))
              (json:members entry))))
   (define (pinned e)
     (let* ([mod (get e "module")] [key (find (lambda (k) (belongs? k mod)) pins)]
@@ -80,14 +80,16 @@
   (define (catalog xs)
     (if (null? xs) '()
         (let* ([pkg (car xs)] [n (get pkg "name")])
-          (if (and (not selected) (or (member n seen) (not (get pkg "current"))))
+          (if (and (not selected) (member n seen))
               (catalog (cdr xs))
               (begin (set! seen (cons n seen))
                 (append (map (lambda (e) (attach pkg e)) (vector->list (get pkg "entries")))
                         (catalog (cdr xs))))))))
   (define all
     (if selected (catalog (list selected))
-        (append (map pinned entries) (catalog records))))
+        (append (map pinned entries)
+          (catalog (append (filter (lambda (p) (get p "current")) records)
+                           (filter (lambda (p) (not (get p "current"))) records))))))
   (define (full e) (string-append (get e "module") "/" (get e "symbol")))
   (define (key e) (or (get e "release") (get e "module")))
   (define (id e) (string-append (key e) "/" (get e "symbol")))

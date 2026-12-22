@@ -90,7 +90,7 @@
   (check (<= (bytevector-length bytes) 262144) "Maximum size is 256 KiB")
   (let ([doc (json:parse (utf8->string bytes))])
     (keys doc '("schema" "libraries"))
-    (check (memv (json:ref doc "schema" #f) '(1 2)) "Expected schema 1 or 2")
+    (check (eqv? (json:ref doc "schema" #f) 2) "Expected editor schema 2")
     (let ([libs (json:ref doc "libraries" #f)])
       (each libs (lambda (key entries)
                    (check (library? key) "Missing package library" key)

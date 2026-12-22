@@ -1,14 +1,6 @@
 ;; Metadata travels with the exact source archive selected by the resolver.
 ;; A different package version, alias or local lookalike cannot claim a guide.
 (include "tools/editor/metadata.ss")
-(define legacy-guides
-  (delay
-    (let ([path (path+ sdk-root "registry/legacy-editor.json")])
-      (if (file-regular? path) (vector->list (json:parse (source-text path))) '()))))
-(define (legacy-metadata sha)
-  (let ([group (find (lambda (item) (member sha (vector->list (json:ref item "archives"))))
-                     (force legacy-guides))])
-    (and group (json:ref group "libraries"))))
 (define metadata-cache (make-hashtable string-hash string=?))
 (define (archive-metadata sha)
   (let* ([root (path+ archive-prefix sha)] [file (path+ root "moi-editor.json")])
@@ -24,7 +16,7 @@
                     (read-editor-metadata (get-bytevector-n p 262145) (lambda (id) #t)))))])
          (hashtable-set! metadata-cache sha libraries)
          libraries)]
-      [else (legacy-metadata sha)])))
+      [else #f])))
 (define (package-entry d)
   (let ([path (and d (origin d))])
     (and path (decl-original d) (starts? path archive-prefix)

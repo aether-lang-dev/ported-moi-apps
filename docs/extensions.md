@@ -46,7 +46,7 @@ Place `moi-editor.json` beside the manifest.
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "libraries": {
     "attempt": {
       "when-found": {
@@ -88,7 +88,7 @@ Run `moi fmt Contact` and `moi lint Contact --check`. Try `(find/when-found row 
 
 ## Metadata reference
 
-Schema 1 accepts UTF-8 JSON up to 256 KiB. Put each library under its source path without `src/` or `.sls`. For example, `(attempt query)` uses `attempt/query`. Entries use the definition's original exported name. Restore verified packages with `moi deps .` after cloning. The editor reads the source and metadata selected by the exact archive checksum. It neither downloads packages nor runs their transformers. Use the same SDK and restore pins before formatting in CI.
+Schema 2 accepts UTF-8 JSON up to 256 KiB. Put each library under its source path without `src/` or `.sls`. For example, `(attempt query)` uses `attempt/query`. Entries use the definition's original exported name. Restore verified packages with `moi deps .` after cloning. The editor reads the source and metadata selected by the exact archive checksum. It neither downloads packages nor runs their transformers. Use the same SDK and restore pins before formatting in CI.
 
 - Every entry needs `summary`, `returns` and `example`. Use short plain text and avoid triple backticks, which would close a code fence. The example substitutes `@` with the current name and `%` with its namespace, including the slash. These substitutions apply to every occurrence.
 - `signatures` is optional. Supply a list of argument lists, one per arity. For a zero-argument call, pair `[[]]` with an example like `(@)`. For a value like `dt/utc`, use `[]` and the bare example `@`. Omit it to use inferred arguments. A trailing `...` denotes rest arguments. A declaration accepts up to 32 signatures of up to 64 parameters each. Text fields hold up to 4,096 characters.
@@ -136,8 +136,8 @@ Inherit procedure signatures from source. For macros or indirect calls, use `sig
 
 Optional text fields include `platforms` for host differences, `lifecycle` for thread and cleanup rules, `since` for the first supported version and `deprecated` for the replacement and migration. `related` lists sibling exports. `examples` and `related` each allow up to 16 entries. Use `@` for this binding and `%` before a sibling name so examples follow the import alias. Package prose stays plain text. Links to the trusted public reference come from the SDK and the verified release identity.
 
-Run `moi publish my-format --output out` with SDK 1.1 or later. Schema 2 adds publication checks for missing or stale help, arity, procedure parameters, sibling names and readable examples. Run complete snippets in a consumer test as well. The reference generator reads library declarations as data and never executes untrusted examples or package code. Schema 1 remains readable for older releases. Use a new version and set the SDK minimum to 1.1.0 for schema 2.
+Run `moi publish my-format --output out`. Schema 2 checks missing or stale help, arity, procedure parameters, sibling names and readable examples. Run complete snippets in a consumer test as well. Only the historical documentation builder reads schema 1.
 
 The same validation runs on local packaging, publishing and dependency restore. Run `moi test --suite extensions` from the SDK checkout to exercise authoring, two consumer projects and both editors' shared server. Keep tests for syntax errors, single evaluation, hygiene and equivalence to ordinary procedures in your own package too.
 
-[Publish a new immutable archive](plugins.md) with an SDK minimum of 0.71.0 or later in the registry. Older SDKs reject the extra file. A metadata change needs a new package version and hash. Existing pins stay unchanged. SDK 0.71.0 retains help for older catalog archives by checksum. The metadata is tooling input and is excluded from app releases. Review package code before building because the compiler can run arbitrary Scheme at expansion time.
+[Publish a new immutable archive](plugins.md) after changing metadata. Verify the SDK range and the new digest. The metadata is excluded from app releases. Review package code before building because the compiler can run arbitrary Scheme at expansion time.

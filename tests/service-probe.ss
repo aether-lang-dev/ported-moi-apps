@@ -48,6 +48,16 @@
   (write-json (path dir "moi.json") (obj (cons "id" id) (cons "name" (cat "moi " service " test")) (cons "executable" service)))
   (when probe? (putenv "MOI_SERVICE_PROBE" "1"))
   (when (service? "cinema") (asset "cinema.mkv"))
+  (when (member service '("provider" "metadata" "playback" "cinema"))
+    (load "tests/alpha-packages.ss")
+    (stage-alpha-packages!
+      (cond [(service? "metadata") '("moi-metadata")]
+            [(service? "provider") '("moi-playback" "moi-metadata")]
+            [(or provider-media? (service? "cinema")) '("moi-playback" "moi-mpv")]
+            [else '("moi-playback")])))
+  (when (service? "provider")
+    (for-each (lambda (package) (moi "add" package "--project" dir "--target" platform-name))
+              '("moi-playback" "moi-metadata")))
   (when (service? "playback")
     (asset "playback.mp4")
     (unless provider-media? (moi "add" "moi-playback" "--project" dir "--target" platform-name)))

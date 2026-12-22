@@ -43,17 +43,13 @@ If a flavor needs another version of a shared dependency, select a release that 
 
 ### SDK ranges
 
-`min` is inclusive and `before` is exclusive. A prerelease SDK needs an explicit opt-in. Registry schema 2 adds an optional `candidates` list to the SDK range in entries, native manifests and project pins. Use stable bounds with this list. Each candidate must be a unique prerelease inside the bounds without build metadata.
+`min` is inclusive and `before` is exclusive. Registry schema 2 is required. A prerelease SDK must match the prerelease minimum or a named entry in `candidates`. Build metadata is ignored for this comparison. Candidates must be unique prereleases inside the range.
 
 ```json
-{"min":"0.85.0","before":"1.1.0","candidates":["1.0.0-rc.1","1.0.0-rc.2"]}
+{"min":"2.0.0-alpha.1","before":"3.0.0","candidates":["2.0.0-beta.1"]}
 ```
 
-This admits those two candidates, including local builds with a `+suffix`. It excludes betas and later release candidates. Use `moi info PACKAGE` to see the list. Older SDKs can still use the [frozen schema 1 catalog](https://moi-meta.github.io/moi-registry/registry-v1.json). SDK 0.85 reads both schemas.
-
-Ranges without a list can opt into a prerelease triplet using a prerelease bound with the same major, minor and patch. For example, `0.71.0` to `1.0.0` excludes both `1.0.0-rc.1` and `1.0.0`. A tested range from `1.0.0-rc.1` to `2.0.0` includes later 1.0.0 candidates and 1.x stable releases. It excludes `1.0.1-rc.1`. The registry may narrow a native manifest’s range and targets. It cannot expand either.
-
-Legacy `(moi playback)` honors explicit pins. Missing media packages come only from the bundled snapshot. The SDK prefers the historical versions when compatible and otherwise selects a compatible stable, self-contained release for the target. For reproducible upgrades, pin `moi-playback` and `moi-metadata` explicitly.
+This example admits alpha.1, beta.1 and stable 2.x versions. It excludes alpha.2, other prereleases and 3.0.0. Only list versions you have tested. A registry entry may narrow a native manifest’s range and targets. It cannot expand either.
 
 ## Create a library
 
@@ -257,7 +253,7 @@ Since SDK 0.46.0, playback and metadata are independent packages. The SDK includ
 
 For Scheme libraries, use `(prefix (moi-playback) playback/)` and `(prefix (moi-metadata) metadata/)`. Change the prefix on `display-name`, `directory-entries`, `media-tags`, `cover-art` and `cover-rgba` to `metadata/`. Keep file and folder selection, playback and video calls under `playback/`. Keep playlist and subtitle policy in the application. See [Sona](../examples/sona).
 
-Existing `moi/playback` and `(moi playback)` imports still work. When no explicit pin exists, the CLI stages `moi-playback` and `moi-metadata` from the bundled snapshot. The CLI selects the newest compatible stable release for the target in that snapshot. Linux and macOS also require a playback provider. For the six-target configuration, see [Sona’s project manifest](../examples/sona/moi.json). The first build needs network access or the corresponding SHA-256 verified ZIPs in the SDK cache. No registry lookup or project edit is required. Add explicit dependencies when migrating so the lock data travels with your app.
+Add explicit dependencies for `moi-playback` and `moi-metadata` as needed. Linux and macOS also require a playback provider. [Sona](../examples/sona/moi.json) shows the 1.1 package layout. Keep package-based projects pinned to 1.1.0 until compatible versions appear in the registry.
 
 Use `moi add moi-mpv@5.0.0` for the [moi-mpv package](https://github.com/moi-meta/moi-mpv) with moi 1.1. Use 4.0.0 on moi 0.85 and 1.0. Keep 3.2.2 on SDKs 0.71–0.84 and moi-mpv 3.2.0 on SDKs 0.54–0.70. Use moi-mpv 3.0.0 on SDKs 0.46–0.53. It depends on moi-playback and works without moi-metadata. Restart the development host after changing native packages.
 

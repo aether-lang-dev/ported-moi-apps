@@ -27,6 +27,7 @@ async function test(browser){
   await page.keyboard.type('encryption')
   await page.getByRole('link',{name:'moi-crypto/unseal',exact:true}).click()
   await page.waitForSelector('article details[open]')
+  assert.match(await page.locator('main').innerText(),/Archived for this SDK/)
   assert.match(await page.locator('article').innerText(),/empty bytevector/)
   assert.match(await page.locator('article').innerText(),/Authentication failed/)
   assert.match(await page.getByText('View source ↗').getAttribute('href'),/moi-crypto\/blob\/v0.3.0\/src\/moi-crypto.sls#L/)
