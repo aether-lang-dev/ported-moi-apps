@@ -82,6 +82,8 @@
   (when (equal? name "gallery")
     (for-each (lambda (n) (copy "assets/moi.png" (path proj "assets" (format "~a.png" n)))) (iota 8)))
   (when (equal? name "video")
+    (load "tests/alpha-packages.ss")
+    (stage-alpha-packages! '("moi-playback"))
     (copy "tests/services/playback.mp4" (path proj "assets/playback.mp4"))
     (moi "add" "moi-playback" "--project" proj "--target" (if phone? abi "windows")))
   (when (option 'battery) (patch src "(m:with-effects s (m:after 'open .35))" "s"))

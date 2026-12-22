@@ -1,7 +1,8 @@
 ;; Exercise the 1.1 source on a new SDK without changing published pins or
 ;; claiming compatibility in the public registry. Use only disposable apps.
 (define (stage-alpha-packages! names)
-  (define staged (tmp "alpha-packages"))
+  (stage-alpha-packages-at! (tmp "alpha-packages") names))
+(define (stage-alpha-packages-at! staged names)
   (define pins (array (read-json "tests/fixtures/packages-110.json") "packages"))
   (define (version v) (cat v "+alpha-probe"))
   (define range (obj (cons "min" (sdk-version root)) (cons "before" "2.0.0")))
