@@ -112,12 +112,36 @@ The `core-scaling` suite builds a disposable release app. Windows CI uses SDL’
 
 Each CPU measurement uses the median of seven warmed samples with collection before timing. The two sizes alternate first position in each pair and each sample processes 16,000 inputs. This reduces bias from changing CPU clocks and sample length. Pass `--runs 5` to test five independent launches. Each must pass. Increasing distinct inputs from 500 to 4,000 or stack children from 400 to 3,200 must cost at most 24 times the smaller measurement, with a 0.2 ms floor on the limit for fast machines. This leaves room for allocation and scheduling noise while catching a return to quadratic growth. The suite also rejects an edit without changing the model and checks the focused editor on the next paint. These timings exclude presentation and GPU work.
 
-To measure the same 10,000-row gallery on two SDKs, run the commands below from the candidate checkout. Verify the signed 1.1.0 checksum list first. Both runs inject the same recorder and synthetic workload into disposable SDK copies. Only the gallery accepts a baseline archive. Keep the desktop visible, record the backend and refresh rate, and repeat in reverse order if results diverge. Run `moi test --suite workload-summary --source DIRECTORY` on each printed directory. Each column reports the median of the per-run measurements.
+### Paired gallery benchmark
+
+For a paired Windows comparison, verify the [1.1.0 signature and checksums](https://github.com/moi-meta/moi/releases/tag/v1.1.0), then run the command below from the candidate checkout. Only the synthetic 10,000-row gallery accepts a source archive. Both SDKs build before timing starts. Each pair alternates which SDK launches first. Use an even run count, keep the desktop visible and record the backend and refresh rate.
 
 ```powershell
-.\moi.cmd test --suite workloads --target windows --app gallery --runs 5 --source dist/v1.1.0/moi-source.zip
-.\moi.cmd test --suite workloads --target windows --app gallery --runs 5
+.\moi.cmd test --suite workloads --target windows --app gallery --runs 6 --source dist/v1.1.0/moi-source.zip
 ```
+
+The suite prints both summaries and saves each run. The results directory contains the candidate measurements and a `baseline/` directory with 1.1.0 measurements. Run `moi test --suite workload-summary --source DIRECTORY` to reproduce either summary. Each column reports the median of the per-run measurements. A supplied budget applies to the candidate.
+
+### Release comparison for 2.0 RC1
+
+Windows x64, Xeon E-2176M, Direct3D 11, 60 Hz. Six alternating pairs of release launches used identical recorder code and the same gallery. Values are the workload summary's nearest-rank 50th percentile of each set of six measurements. Frame times are per-run 95th percentiles. The idle period includes one deliberate wake.
+
+| Measurement | 1.1.0 | 2.0.0-rc.1 |
+| --- | ---: | ---: |
+| Process to visible window | 395 ms | 402 ms |
+| Idle working set | 71.012 MiB | 71.031 MiB |
+| Idle frames in four seconds | 1 | 1 |
+| Wake to dispatch | 0.132 ms | 0.130 ms |
+| Open / dismiss | 16.98 / 17.02 ms | 17.12 / 16.82 ms |
+| Text scroll | 17.03 ms | 17.04 ms |
+| Text scroll allocation | 45.69 KiB/frame | 45.69 KiB/frame |
+| Artwork scroll | 34.92 ms | 37.65 ms |
+| Artwork allocation | 50.97 KiB/frame | 50.97 KiB/frame |
+| Swipe with artwork | 35.03 ms | 35.05 ms |
+
+The artwork phase exceeded a 60 Hz frame budget on both versions. Two separate five-run batches in each order also showed a higher RC1 summary for artwork. In the paired test RC1 was faster in five of six pairs, with overlapping ranges (28.25–39.56 ms on RC1 and 32.34–42.79 ms on 1.1.0). Both recorded roughly 1,350 texture uploads per run. Recheck texture churn before stable. These desktop measurements cannot predict phone performance.
+
+### Additional workloads
 
 For a release workload, start with `moi test --suite workloads --target windows --app gallery,video --runs 1`.
 See [performance](performance.md#release-workloads) for comparisons and trace analysis.

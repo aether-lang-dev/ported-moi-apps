@@ -1,14 +1,13 @@
 ;; Instrument a disposable copy of tracked sources. Keep local edits, and
 ;; never add the recorder, signing keys or fixture media to an app checkout.
-(define clone (tmp (if prior-zip (cat "moi-" prior-sdk) "sdk")))
 (define (patch file from to)
   (let ([s (text file)]) (ensure (find-at s from) "Missing fixture anchor ~s in ~a" from file)
     (save file (replace s from to))))
-(define (instrument)
+(define (instrument clone archive)
   (define main (path clone "platforms/shared/runtime/main.c"))
   (define java-dir (path clone "platforms/android/app/src/main/java/org/moi/scheme"))
-  (if prior-zip
-      (unzip prior-zip (parent clone))
+  (if archive
+      (unzip archive (parent clone))
       (let ([files (ok "git" "ls-files" "-z" "--" "platforms" "scheme" "tools" "registry" "assets"
                        "VERSION" "LICENSE" "UNICODE-LICENSE.txt" "moi" "moi.cmd")])
         (for-each (lambda (f) (copy (under root f) (under clone f))) (filter nonempty? (split files "\x0;")))))
@@ -66,8 +65,7 @@
            "super.onCreate(state); new IdleSampler(this);")
     (patch main "static void moi_wait(int ms) {"
            "#include <jni.h>\nstatic SDL_AtomicInt cap, waits;\nJNIEXPORT jint JNICALL Java_org_moi_scheme_IdleSampler_waitLimit(JNIEnv *env, jclass cls, jint limit) {\n    (void)env; (void)cls;\n    if (limit) {\n        SDL_SetAtomicInt(&cap, limit);\n        SDL_SetAtomicInt(&waits, 0);\n    }\n    return SDL_GetAtomicInt(&waits);\n}\nstatic void moi_wait(int ms) {\n    int limit = SDL_GetAtomicInt(&cap);\n    if (limit) ms = SDL_min(ms, limit);\n    SDL_AddAtomicInt(&waits, 1);")))
-(define (prepare-app name)
-  (define proj (tmp name))
+(define (prepare-app name clone proj results)
   (define example (path root "examples" name))
   (define src (path proj "main.ss"))
   (define fixture? (member name '("gallery" "video")))
