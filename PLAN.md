@@ -2,9 +2,35 @@
 
 [SDK 1.0.0](https://github.com/moi-meta/moi/releases/tag/v1.0.0) starts the 1.x compatibility commitment. See the [API inventory](docs/api-stability.md), [upgrade instructions](docs/sdk-upgrades.md), [validation evidence](docs/testing.md#stable-release-coverage) and [release notes](CHANGELOG.md). Unchecked items are planned work.
 
+## moi 2.0
+
+Keep [1.1.0](https://github.com/moi-meta/moi/releases/tag/v1.1.0) available for existing applications and source conversions. The 2.0 line makes a one-time exception to the 1.x deprecation waiting period. The current examples and packages already use the replacement APIs. Preserve immutable release records, app data, native plugin ABI 2 and operating system fallbacks.
+
+### 2.0.0-alpha.1 · Remove obsolete SDK interfaces
+
+- [ ] Replace define-model and event-case with defstruct and the shared event matcher. Remove moi/model, the three UI forwarding libraries, the combined playback import and implicit media package selection.
+- [ ] Remove run-app, the legacy draw scheduler and implicit Scheme imports. Preserve permission callbacks, idle wakeups and explicit Chez entry points.
+- [ ] Retire obsolete shell and Python launchers, historical source converters, old option spellings and legacy readers from active SDK paths. Keep hash verification and historical release data.
+- [ ] Review the new public contract, align compiler, CLI and editor diagnostics, update migration guidance and test the SDK without depending on unpublished packages.
+
+### 2.0.0-beta.1 · Package migration
+
+- [ ] Verify and publish new versions of all 24 packages. Update SDK ranges and native manifests, publishing moi-spectrum before moi-swatches and moi-playback before moi-mpv. Test named candidate bounds and exact dependencies in a staged registry.
+- [ ] Update the registry, offline reference, package READMEs, both editors and project pins together. Verify clean and offline installs and keep earlier versions resolvable by the corresponding SDK.
+- [ ] Exercise media provider isolation, banner lifecycle and billing callback conformance. Share helpers only where behavior agrees.
+
+### 2.0.0-rc.1 · Release validation
+
+- [ ] Run release, upgrade, integrity, editor and lifecycle checks across Windows, Android, Linux and both preview Mac architectures. Compare launch, idle, rendering and allocation benchmarks against 1.1.0. Keep example builds manual.
+- [ ] Freeze the reviewed public API and check documentation, package installation and supported target coverage on fresh machines.
+
+### 2.0.0 · Stable SDK
+
+- [ ] Publish the verified SDK, signed checksums, versioned reference and migration guide. Promote the stable installer only after validating the release candidate and the package matrix. Preserve signed 1.x releases.
+
 ## After 1.0
 
-Maintain Windows x64, Android and [Linux x64](docs/linux.md) as stable targets. Keep [macOS](docs/macos.md) in preview until distribution and native desktop validation are complete. Preserve the reviewed 1.0 application language, public interfaces and plugin ABI 2. Use [application validation](#application-validation) to prioritize fixes and compatible additions. See also [deferred work](#work-deferred-beyond-10).
+Maintain Windows x64, Android and [Linux x64](docs/linux.md) as stable targets. Keep [macOS](docs/macos.md) in preview until distribution and native desktop validation are complete. On the 1.x line preserve the reviewed 1.0 application language, public interfaces and plugin ABI 2. Use [application validation](#application-validation) to prioritize fixes and compatible additions. See also [deferred work](#work-deferred-beyond-10).
 
 ### 1.1.0 · Documentation and API discovery
 
