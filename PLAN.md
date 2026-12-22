@@ -8,13 +8,13 @@ Maintain Windows x64, Android and [Linux x64](docs/linux.md) as stable targets. 
 
 ### 1.1.0 · Documentation and API discovery
 
-Developers should be able to choose a library and understand its public interface before installing it. A package version, its source and the help shown in the editor must agree.
+Developers should be able to choose a library and understand its public interface before installing it. The [published reference](https://moi-meta.github.io/moi/v1.1.0/) covers 1,053 SDK entries and 190 current package exports. The [registry](https://moi-meta.github.io/moi-registry/) matches each overview to its version and archive digest.
 
-- [ ] Generate a searchable GitHub Pages reference and offline HTML from public SDK declarations and verified package archives. Include permanent symbol links, version selection, platform support, guides and examples.
-- [ ] Extend the shared reference used by VS Code, Zed and the CLI with parameter types, defaults, errors, lifecycle, platform notes, related declarations, source links and version history. Keep older metadata readable.
-- [ ] Add offline package discovery and exact lookups with `moi api list`, `show`, `search` and `open`. Prefer restored project pins over the bundled catalog.
-- [ ] Migrate all 24 packages and the examples that pin them. Keep earlier archives and checksums intact. Show version-specific exports in the registry and link each README to its reference.
-- [ ] Check coverage, signatures, examples, escaping, repeatable generation, installation and migration. Give third-party authors the same publication checks.
+- [x] Generate a searchable GitHub Pages reference and offline HTML from public SDK declarations and verified package archives. Include permanent symbol links, version selection, platform support, guides and examples.
+- [x] Extend the shared reference used by VS Code, Zed and the CLI with parameter types, defaults, errors, lifecycle, platform notes, related declarations, source links and version history. Keep older metadata readable.
+- [x] Add offline package discovery and exact lookups with `moi api list`, `show`, `search` and `open`. Prefer restored project pins over the bundled catalog.
+- [x] Migrate all 24 packages and the examples that pin them. Keep earlier archives and checksums intact. Show version-specific exports in the registry and link each README to its reference.
+- [x] Check coverage, signatures, examples, escaping, repeatable generation, installation and migration. Give third-party authors the same publication checks.
 
 ### Android navigation
 
