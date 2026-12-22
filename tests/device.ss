@@ -60,6 +60,22 @@
     (let ([s (read-log)])
       (lacks s "Unhandled Scheme error" "FATAL EXCEPTION")
       (and (for-all (lambda (m) (find-at s m)) markers) s)))))
+(define (check-apk-lifecycle id file)
+  (define (resumes pid)
+    (let ([log (app-log pid)])
+      (lacks log "Unhandled Scheme error" "FATAL EXCEPTION")
+      (length (split log "moi: resumed"))))
+  (with-apk id file
+    (lambda ()
+      (let ([pid (launch id)])
+        (await-log (lambda () (app-log pid)) "moi: first frame")
+        (input! "keyevent" "HOME")
+        (await-log (lambda () (app-log pid)) "moi: paused")
+        ;; A startup resume cannot satisfy the post-Home assertion.
+        (let ([before (resumes pid)])
+          (expect (launch id) => pid)
+          (eventually 25000 "resume after Home"
+            (lambda () (pause 300) (> (resumes pid) before))))))))
 (define (capture-screen file)
   (expect (execute (device "exec-out" "screencap" "-p") file "" #f) => 0)
   (must-exist file))

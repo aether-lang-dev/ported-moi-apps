@@ -118,11 +118,4 @@
     (write-json cfg original)
     (apply moi args)
     (lacks (text rules) "\n-dontobfuscate" "\n-dontoptimize")))
-(when serial
-  (with-apk id signed (lambda ()
-    (let ([pid (launch id)])
-      (await-log (lambda () (app-log pid)) "moi: first frame")
-      (input! "keyevent" "HOME")
-      (await-log (lambda () (app-log pid)) "moi: paused")
-      (expect (launch id) => pid)
-      (await-log (lambda () (app-log pid)) "moi: resumed")))))
+(when serial (check-apk-lifecycle id signed))

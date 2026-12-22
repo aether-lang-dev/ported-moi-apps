@@ -449,6 +449,8 @@ Run `moi tools api-manifest` to compare the SDK against the [reviewed baseline](
 
 Run `moi test --suite compat-release` to restore all sixteen cross-platform packages, verify their pins with the registry unavailable and run one release consumer on the current desktop. For Android add `--target arm64-v8a` or `--target x86_64`. A dedicated emulator selected with `--serial` enables runtime checks. The [package migration workflow](../.github/workflows/package-migration.yml) installs a fresh SDK on Linux and both Macs by default. Its Android job builds a pinned starter and saves the unsigned x86_64 APK and checksum for one day for separate emulator validation.
 
+Download the `android-counter` artifact from the trusted run, then pass the extracted directory to `moi test --suite installed-counter --source DIRECTORY --serial emulator-5554`. The test checks the digest and package identity, signs a disposable copy, verifies the first frame and lifecycle logs, then removes the fixture. The serial must name a dedicated x86-64 moi emulator. The checksum travels with the APK and cannot establish the identity of the publisher.
+
 Clear the workflow’s **clean** option to run from the checkout. Pass `--source tests/fixtures/packages-200-beta1.json` to `compat-release` to reproduce new package archives from trusted commits. Use the 1.1.0 SDK for the historical `tests/fixtures/packages-110.json` manifest.
 
 ## Report packages
