@@ -25,11 +25,18 @@ The [SDK 2 index](https://moi-meta.github.io/moi-registry/registry-sdk2.json) re
 
 ### 2.0.0-rc.1 · Release validation
 
-- [ ] Run release, upgrade, integrity, editor and lifecycle checks across Windows, Android, Linux and both preview Mac architectures. Compare launch, idle, rendering and allocation benchmarks against 1.1.0. Keep example builds manual.
-- [ ] Freeze the reviewed public API and check documentation, package installation and supported target coverage on fresh machines.
+- [x] Freeze [1,080 contract rows](api/2.0.0.scm) and document the only switch removal since beta. Check drift in the compiler, CLI, packages and both editor clients. Keep the stable installer on 1.1.0.
+- [x] Audit the SDK and 24 package checkouts for retired modules, old plugin interfaces and stray outputs. Reproduce each package ZIP from its signed revision. Check the version and digest for all 24 active API pages. Keep the 105 earlier pins immutable.
+- [x] Remove the schema 1 documentation converter, superseded inventories and old mascot signing switch. Reuse archived reference entries by exact identity. Reject release ZIPs containing local caches, bytecode, signing files or build artifacts.
+- [x] Check [Windows and Android release upgrades](docs/testing.md#production-validation), package isolation and foreground repaint. Run Linux and both preview Mac desktop suites on GitHub runners. Exercise the clean Windows installer and a GitHub-built Android starter on an API 35 emulator. Keep example builds manual.
+- [x] Compare launch, idle, rendering and allocations with [six paired release runs](docs/testing.md#release-comparison-for-20-rc1). Text scrolling stayed near 60 FPS. Both versions missed the frame budget on the artwork stress test.
+
+RC1 uses the [same package pins as beta.1](docs/sdk-upgrades.md#package-migration-table). The [Windows and Android](https://github.com/moi-meta/moi/actions/runs/51024454545), [Linux](https://github.com/moi-meta/moi/actions/runs/51026340193), [macOS](https://github.com/moi-meta/moi/actions/runs/51024454356) and [clean install](https://github.com/moi-meta/moi/actions/runs/51024456262) checks exercise separate parts of the candidate. A [clean Android rerun](https://github.com/moi-meta/moi/actions/runs/51026596975) recovered from a Maven Central rate limit. Physical Android performance remains unmeasured for RC1.
 
 ### 2.0.0 · Stable SDK
 
+- [ ] Repeat the clean install, upgrade, full package and editor matrix against the final SDK. Review all failures, including queued or cancelled preview jobs, and investigate artwork cache pressure before signing off.
+- [ ] Audit the final SDK tree, all package repositories and extracted archives again. Remove any remaining obsolete entry points, adapters, generated clutter and unused files. Keep rejection tests, actionable diagnostics, live OS support, user data migrations and immutable release history.
 - [ ] Publish the verified SDK, signed checksums, versioned reference and migration guide. Promote the stable installer only after validating the release candidate and the package matrix. Preserve signed 1.x releases.
 
 ## After 1.0

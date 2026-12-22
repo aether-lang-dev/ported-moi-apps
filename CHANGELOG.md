@@ -1,5 +1,13 @@
 # Release notes
 
+## 2.0.0-rc.1 · Release validation
+
+- **Opt-in release candidate.** Follow the [upgrade guide](https://github.com/moi-meta/moi/blob/v2.0.0-rc.1/docs/sdk-upgrades.md#moving-to-20). Projects on beta.1 can keep all package versions. The stable installer stays on 1.1.0.
+- Freeze 42 public Scheme libraries and native plugin ABI 2. Retire the old `verify-apks --legacy` switch for historical mascot certificates. Use the matching SDK tag to inspect archived upgrades.
+- Reproduce all 24 current package archives and validate their API pages. VS Code and Zed 0.52.0 link to the [RC1 reference](https://moi-meta.github.io/moi/v2.0.0-rc.1/). Preserve archived help without accepting obsolete metadata for current packages.
+- Check packaged upgrades from 1.1.0 and verify Android redraw after Home. Compare [release performance](https://github.com/moi-meta/moi/blob/v2.0.0-rc.1/docs/testing.md#release-comparison-for-20-rc1) with paired gallery launches. Artwork-heavy scrolling still exceeds a 60 Hz frame budget on the tested Windows laptop.
+- Keep generated files out of SDK archives. The source release check rejects bytecode, local build and dependency directories, and signing artifacts.
+
 ## 2.0.0-beta.1 · Package migration
 
 - **Opt-in prerelease.** [Upgrade a project](https://github.com/moi-meta/moi/blob/v2.0.0-beta.1/docs/sdk-upgrades.md#moving-to-20) or keep the stable SDK and 1.1 pins together. The public SDK contract and native ABI 2 are unchanged from alpha.1.
@@ -539,7 +547,7 @@ Rebuild existing apps with 0.56.1 to pick up the runtime fixes. No source migrat
 ## 0.22.0 · Opt-in Scheme syntax and Mona
 
 - Import [`(moi syntax)`](docs/syntax.md) to use `def`, `defn`, `fn`, nested patterns and pipelines. `doc` reads documentation from a binding in the REPL. The standard Chez reader and existing imports are unchanged.
-- Define immutable records, models, event handlers and keyed views with `defstruct`, `defmodel`, `defevent` and `defview`. Use an explicit `case` for multiple arities and `fields` for lexical field bindings. [Compare the two styles](docs/syntax.md#one-reducer-two-spellings).
+- Define immutable records, models, event handlers and keyed views with `defstruct`, `defmodel`, `defevent` and `defview`. Use an explicit `case` for multiple arities and `fields` for lexical field bindings. [Compare the two styles](https://github.com/moi-meta/moi/blob/v0.22.0/docs/syntax.md#one-reducer-two-spellings).
 - Try [Mona](https://github.com/moi-meta/moi/tree/v0.22.0/examples/mona), a standalone rewrite of [Sona](examples/sona) with its own app ID and preferences. Both players use SDL_GPU and optional libmpv. Open local media or an M3U playlist to get started.
 - Android version code advances to 26. Install the standard mascot demo for a new installation or use the matching `moi-legacy-*.apk` to upgrade an existing legacy installation.
 
@@ -717,7 +725,7 @@ No breaking API changes. Existing elements keep their immediate layout behavior 
 - [`(moi ui)`](docs/ui.md) adds keyed, composable views, buttons, labels, checkboxes and single-line fields. Your update function still owns the model. Reordering siblings preserves the identity and focus of surviving controls.
 - Use touch, mouse, Tab, Shift+Tab, Enter and Space for interaction. Gesture handlers receive taps, long presses, drags and cancellations. Custom painters can replace a control's drawing while keeping its input and semantics.
 - Android exposes virtual accessibility nodes. Windows exposes Microsoft Active Accessibility children. Both can request focus and activation. The Android UI accommodates the reported software keyboard area.
-- [`(moi ui tree)`](scheme/moi/ui/tree.sls) runs without SDL for headless tests. The generated counter and mascot demo use declarative views. Try the [editable form](https://github.com/moi-meta/moi/blob/v0.4.0/examples/form.ss) with `./moi.ps1 run examples/form.ss -Target windows`.
+- [`(moi ui tree)`](https://github.com/moi-meta/moi/blob/v0.4.0/scheme/moi/ui/tree.sls) runs without SDL for headless tests. The generated counter and mascot demo use declarative views. Try the [editable form](https://github.com/moi-meta/moi/blob/v0.4.0/examples/form.ss) with `./moi.ps1 run examples/form.ss -Target windows`.
 
 ### Upgrading from 0.3.0
 
