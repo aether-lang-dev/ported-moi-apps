@@ -36,7 +36,7 @@
   (for-each (lambda (phrase) (expect (includes? help phrase)))
     '("**Parameters**" "context (bytevector, default empty bytevector)"
       "**Errors**" "**See also**" "(crypto/seal key plaintext)"))
-  ;; Locally staged packages must never claim a published permalink.
+  (expect (includes? help "moi-crypto%400.4.0/seal"))
   (expect (not (includes? help "moi-crypto%400.3.0/seal"))))
 (for-each
   (lambda (name phrase)

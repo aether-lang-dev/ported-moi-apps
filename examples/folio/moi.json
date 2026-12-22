@@ -4,13 +4,16 @@
   "linkScheme": "moi-folio",
   "dependencies": {
     "moi-i18n": {
-      "version": "0.5.0",
-      "source": "https://github.com/moi-meta/moi-i18n/releases/download/v0.5.0/moi-i18n-0.5.0.zip",
-      "sha256": "84813e68892b0c55d07e278a71ffe1c44e1e4b183a68b2cba3e61595f3169571",
+      "version": "0.6.0",
+      "source": "https://github.com/moi-meta/moi-i18n/releases/download/v0.6.0/moi-i18n-0.6.0.zip",
+      "sha256": "6aeb6819cf7f25b9ef088feaec98c6ee9338d728ef3b05954d71421a0ddaf58e",
       "constraints": {
         "sdk": {
-          "min": "1.1.0",
-          "before": "2.0.0"
+          "min": "2.0.0-beta.1",
+          "before": "3.0.0",
+          "candidates": [
+            "2.0.0-rc.1"
+          ]
         },
         "targets": [
           "windows-x64",

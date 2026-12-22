@@ -26,8 +26,6 @@
                  " (prefix (moi websocket) ws:) (prefix (moi http) http:)") ""))))
 (save entry (with-live-imports (text entry)))
 (when (option 'cinema)
-  (load "tests/alpha-packages.ss")
-  (stage-alpha-packages! '("moi-playback" "moi-mpv"))
   (moi "add" "moi-mpv" "--project" project-dir))
 (when (option 'library)
   (put "addon/moi-package.json" "{\"name\":\"addon\",\"version\":\"1.0.0\"}")

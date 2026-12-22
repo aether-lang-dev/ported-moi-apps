@@ -92,16 +92,13 @@
       (moi "fmt" "Contact")
       (moi "lint" "Contact" "--check")
       (has (moi "test" "Contact") "PASS The caller keeps its own result binding"))))
-(load "tests/alpha-packages.ss")
-(stage-alpha-packages! '("moi-forms" "moi-channels" "moi-settings" "moi-crypto" "moi-secure-storage"
-                         "moi-csv" "moi-datetime" "moi-pdf"))
 ;; Independent clients using the real published syntax, including a rename.
 (for-each
   (lambda (name alias)
     (let ([dir (tmp name)])
       (moi "new" dir)
-      (moi "add" "moi-forms@0.5.0+alpha-probe" "--project" dir)
-      (moi "add" "moi-channels@0.3.0+alpha-probe" "--project" dir)
+      (moi "add" "moi-forms@0.6.0" "--project" dir)
+      (moi "add" "moi-channels@0.4.0" "--project" dir)
       (save (path dir "tests/extension.moi")
         (format "(import (open moi/test) moi-forms:~a moi-channels:jobs)
 (test \"field errors are ordered and hygienic\"
@@ -127,7 +124,7 @@
 ;; Real schema rules and native package hovers work without loading their code.
 (let ([dir (tmp "Preferences")])
   (moi "new" dir)
-  (for-each (lambda (name) (moi "add" (cat name "@0.3.0+alpha-probe") "--project" dir))
+  (for-each (lambda (name) (moi "add" (cat name "@0.4.0") "--project" dir))
             '("moi-settings" "moi-crypto" "moi-secure-storage" "moi-csv" "moi-datetime" "moi-pdf"))
   (save (path dir "main.moi")
     "(import moi-crypto:crypto)

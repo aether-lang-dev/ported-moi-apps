@@ -1,14 +1,11 @@
-(load "tests/alpha-packages.ss")
-(unless (or (option 'source) (option 'registry))
-  (stage-alpha-packages! '("moi-csv" "moi-datetime" "moi-pdf")))
 ;; Measure the complete cost of each pin, including its license notice.
 (load "tests/probe-release.ss")
 (define packages '("moi-csv" "moi-datetime" "moi-pdf"))
 (define original (text (path app "moi.json")))
 (define (install name)
   (moi "add" (if (option 'source)
-                 (absolute (path (option 'source) (cat name "-0.3.0.zip")))
-                 (cat name "@0.3.0" (if (option 'registry) "" "+alpha-probe")))
+                 (absolute (path (option 'source) (cat name "-0.4.0.zip")))
+                 (cat name "@0.4.0"))
        "--project" app "--target" platform-name))
 
 (define (program selected)

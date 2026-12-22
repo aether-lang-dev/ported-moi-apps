@@ -50,7 +50,7 @@ jobs:
               break
             fi
           done
-      - name: Stage verified package fixtures and launch the release
+      - name: Restore published packages and launch the release
         if: inputs.clean
         run: |
           cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
@@ -80,7 +80,7 @@ jobs:
           MOI_SDK="$HOME/.moi/sdk" sh tests/install.sh
           cd "$HOME/.moi/sdk/moi/$(cat VERSION)"
           ./moi tools api-manifest
-      - name: Stage verified package fixtures and launch the release
+      - name: Restore published packages and launch the release
         if: inputs.clean
         run: |
           cd "$HOME/.moi/sdk/moi/$(cat VERSION)"

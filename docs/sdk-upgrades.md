@@ -2,9 +2,12 @@
 
 ## Moving to 2.0
 
-**2.0.0-alpha.1 is an SDK preview.** Keep projects using published 1.1 packages pinned to 1.1.0. All 24 current package ranges exclude this alpha. The beta milestone covers their migration. Historical API documentation remains searchable and is marked archived. A documentation result does not imply the package can be installed.
+**2.0.0-beta.1 is an SDK preview.** All 24 packages have [new versions](#package-migration-table). The default installer stays on 1.1.0. For a 1.x application, keep the 1.1 SDK and its package pins together until you can migrate the whole project.
 
-Install the alpha alongside stable by setting `MOI_VERSION` to `2.0.0-alpha.1` for the [installer](../README.md#installation) only. In an isolated project, put that version on the first line of `.moi-version`, run `moi docs` and restart the editor server. Use the launcher from the new checkout for a source installation. Return to your saved source, lock files and previous pin to roll back.
+1. Save your sources, package pins and Android locks. If Charts or Markdown shares a graph with other packages, remove those preview pins using `moi remove NAME` with the old SDK first. Batch updates skip previews and reject mixed SDK ranges. Set `MOI_VERSION` to `2.0.0-beta.1` only for the [installer](../README.md#installation). An existing default launcher stays in place.
+2. Run `upgrade --dry-run --project . --target windows` with the installed beta executable, for example `& "$HOME/.moi/sdk/moi/2.0.0-beta.1/moi.cmd" upgrade --dry-run --project . --target windows` in PowerShell. On Unix use the corresponding `moi` launcher and target. Review the indirect pins for Playback and Spectrum.
+3. Put `2.0.0-beta.1` in [`.moi-version`](projects.md#pin-a-project-to-an-sdk), confirm with `moi docs` and apply the source changes below. Use `moi update` for shared packages and `moi update --flavor NAME --target arm64-v8a` for each Android flavor. Restore removed previews with `moi add moi-charts@0.1.0-preview.5` or `moi add moi-markdown@0.1.0-preview.6`, preserving flavor and `--dev` flags. For a single existing preview pin use `moi update NAME@VERSION`.
+4. Review the pins, run `moi deps .`, restart the editor server, then run `moi check .` and `moi test .`. Repeat restore with `--offline` for each target. Review Android lock changes before shipping. To roll back, restore the saved files and prior SDK pin together.
 
 | Old spelling or behavior | Migration |
 | --- | --- |
@@ -12,7 +15,7 @@ Install the alpha alongside stable by setting `MOI_VERSION` to `2.0.0-alpha.1` f
 | `event-case` | Use `defevent` for a reducer or `match` for an expression. Keep a final fallback. |
 | `moi/container` | Use `moi/view` for hosting and `moi/ui` for declarative controls. |
 | `moi/container/tree` or `moi/ui/tree` | Use `moi/view/tree`. |
-| `moi/playback` | Declare playback and metadata dependencies separately and choose a provider. Stay on 1.1 until suitable package versions are available. |
+| `moi/playback` | Declare playback and metadata dependencies separately and choose a provider. See [Sona’s manifest](../examples/sona/moi.json) for the mpv provider. |
 | `run-app` | Use `moi/run` or `view/run`. Handle taps in the reducer. Return a changed model on each timer event that should repaint. A draw return value no longer schedules a frame. |
 | Headerless Scheme program | Write an explicit `(import (chezscheme) (moi) ...)`. The raw Scheme and live-reload paths remain available. |
 | Historical converters and scripts | Run source conversions with [1.1.0](https://github.com/moi-meta/moi/blob/v1.1.0/docs/language.md#migrate-a-scheme-app) first. Use `moi.cmd` or `./moi`, with options such as `--target` and `--host-only`. |
@@ -45,7 +48,7 @@ If your app uses Charts or Markdown previews, remove those pins with the previou
 Use `--target macos` on a Mac. Preview shared dependencies before updating store flavors. Review the [package migration table](#package-migration-table). The dry run leaves project files untouched.
 
 4. Put the single line `1.1.0` in [`.moi-version`](projects.md#pin-a-project-to-an-sdk) next to `moi.json`. Run `moi docs` at the project root and check the version. Restart the [editor language server](editors.md#use-the-project-sdk).
-5. Run `moi update` from the app root. For each Android flavor, preview with `moi upgrade --dry-run --project . --flavor NAME --target arm64-v8a`, then run `moi update --flavor NAME --target arm64-v8a`. Restore any preview dependencies using the exact versions below. Check the diff and verify each shipping target. For example, on Windows run
+5. Run `moi update` from the app root. For each Android flavor, preview with `moi upgrade --dry-run --project . --flavor NAME --target arm64-v8a`, then run `moi update --flavor NAME --target arm64-v8a`. Restore any preview dependencies using the exact versions in the SDK 1.1 column. Check the diff and verify each shipping target. For example, on Windows run
 
 ```sh
 moi deps . --target windows
@@ -94,40 +97,40 @@ moi deps . --target windows --offline
 
 ## Package migration table
 
-The [catalog](../registry/registry-v2.json) keeps all 81 prior pins and adds 24 releases for stable SDKs from 1.1.0 up to 2.0.0 exclusive. The previous column covers 1.0.1. Preview packages require an exact version.
+The [catalog](../registry/registry-v2.json) keeps all 105 earlier pins. Each of the 24 additions admits 2.0.0-beta.1 and stable 2.x. It also names 2.0.0-rc.1 for upcoming release checks. Other prereleases need a separate opt-in. Preview packages require an exact version.
 
-| Package | Previous | New | Targets | Exact requirement |
+| Package | SDK 1.1 | SDK 2.0 beta | Targets | Exact requirement |
 | --- | --- | --- | --- | --- |
-| [moi-adivery](https://moi-meta.github.io/moi/v1.1.0/#moi-adivery@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
-| [moi-channels](https://moi-meta.github.io/moi/v1.1.0/#moi-channels@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
-| [moi-charts](https://moi-meta.github.io/moi/v1.1.0/#moi-charts@0.1.0-preview.4) | 0.1.0-preview.3 | 0.1.0-preview.4 | Windows and Android | — |
-| [moi-crypto](https://moi-meta.github.io/moi/v1.1.0/#moi-crypto@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
-| [moi-csv](https://moi-meta.github.io/moi/v1.1.0/#moi-csv@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
-| [moi-datetime](https://moi-meta.github.io/moi/v1.1.0/#moi-datetime@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
-| [moi-forms](https://moi-meta.github.io/moi/v1.1.0/#moi-forms@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
-| [moi-google-ads](https://moi-meta.github.io/moi/v1.1.0/#moi-google-ads@0.3.0) | 0.2.0 | 0.3.0 | Android | — |
-| [moi-google-billing](https://moi-meta.github.io/moi/v1.1.0/#moi-google-billing@0.3.0) | 0.2.0 | 0.3.0 | Android | — |
-| [moi-i18n](https://moi-meta.github.io/moi/v1.1.0/#moi-i18n@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
-| [moi-icons](https://moi-meta.github.io/moi/v1.1.0/#moi-icons@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-markdown](https://moi-meta.github.io/moi/v1.1.0/#moi-markdown@0.1.0-preview.5) | 0.1.0-preview.4 | 0.1.0-preview.5 | Windows and Android | — |
-| [moi-metadata](https://moi-meta.github.io/moi/v1.1.0/#moi-metadata@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
-| [moi-mpv](https://moi-meta.github.io/moi/v1.1.0/#moi-mpv@5.0.0) | 4.0.0 | 5.0.0 | All six | moi-playback@0.5.0 |
-| [moi-myket-billing](https://moi-meta.github.io/moi/v1.1.0/#moi-myket-billing@0.3.0) | 0.2.0 | 0.3.0 | Android | — |
-| [moi-pdf](https://moi-meta.github.io/moi/v1.1.0/#moi-pdf@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
-| [moi-playback](https://moi-meta.github.io/moi/v1.1.0/#moi-playback@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
-| [moi-secure-storage](https://moi-meta.github.io/moi/v1.1.0/#moi-secure-storage@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
-| [moi-settings](https://moi-meta.github.io/moi/v1.1.0/#moi-settings@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
-| [moi-sound](https://moi-meta.github.io/moi/v1.1.0/#moi-sound@0.3.0) | 0.2.0 | 0.3.0 | All six | — |
-| [moi-spectrum](https://moi-meta.github.io/moi/v1.1.0/#moi-spectrum@4.0.0) | 3.0.0 | 4.0.0 | All six | — |
-| [moi-swatches](https://moi-meta.github.io/moi/v1.1.0/#moi-swatches@6.0.0) | 5.0.0 | 6.0.0 | All six | moi-spectrum@4.0.0 |
-| [moi-tapsell](https://moi-meta.github.io/moi/v1.1.0/#moi-tapsell@0.3.0) | 0.2.0 | 0.3.0 | Android | — |
-| [moi-cafebazaar-billing](https://moi-meta.github.io/moi/v1.1.0/#moi-cafebazaar-billing@0.2.0) | 0.1.0 | 0.2.0 | Android | — |
+| [moi-adivery](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-adivery@0.5.0) | 0.4.0 | 0.5.0 | Android | — |
+| [moi-channels](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-channels@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-charts](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-charts@0.1.0-preview.5) | 0.1.0-preview.4 | 0.1.0-preview.5 | Windows and Android | — |
+| [moi-crypto](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-crypto@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-csv](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-csv@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-datetime](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-datetime@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-forms](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-forms@0.6.0) | 0.5.0 | 0.6.0 | All six | — |
+| [moi-google-ads](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-google-ads@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
+| [moi-google-billing](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-google-billing@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
+| [moi-i18n](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-i18n@0.6.0) | 0.5.0 | 0.6.0 | All six | — |
+| [moi-icons](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-icons@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
+| [moi-markdown](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-markdown@0.1.0-preview.6) | 0.1.0-preview.5 | 0.1.0-preview.6 | Windows and Android | — |
+| [moi-metadata](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-metadata@0.5.0) | 0.4.0 | 0.5.0 | All six | — |
+| [moi-mpv](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-mpv@6.0.0) | 5.0.0 | 6.0.0 | All six | moi-playback@0.6.0 |
+| [moi-myket-billing](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-myket-billing@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
+| [moi-pdf](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-pdf@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-playback](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-playback@0.6.0) | 0.5.0 | 0.6.0 | All six | — |
+| [moi-secure-storage](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-secure-storage@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-settings](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-settings@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-sound](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-sound@0.4.0) | 0.3.0 | 0.4.0 | All six | — |
+| [moi-spectrum](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-spectrum@5.0.0) | 4.0.0 | 5.0.0 | All six | — |
+| [moi-swatches](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-swatches@7.0.0) | 6.0.0 | 7.0.0 | All six | moi-spectrum@5.0.0 |
+| [moi-tapsell](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-tapsell@0.4.0) | 0.3.0 | 0.4.0 | Android | — |
+| [moi-cafebazaar-billing](https://moi-meta.github.io/moi/v2.0.0-beta.1/#moi-cafebazaar-billing@0.3.0) | 0.2.0 | 0.3.0 | Android | — |
 
 All six means Windows x64, Linux x64, macOS ARM64 and x64, and Android ARM64 and x86-64. Both Android ABIs are included wherever Android appears. Package releases retain their own [licenses and support policies](libraries.md). macOS remains in preview.
 
 ## Validation
 
-Run `moi test --suite upgrade` for resolver conflicts and launcher rollback. On 2.0.0-alpha.1, `moi test --suite package-upgrade` verifies that the SDK rejects all 24 existing pins. It then builds [disposable package fixtures](testing.md#package-migration), verifies both Android ABIs offline and checks that an unsuccessful downgrade preserves the project. Run the 1.1.0 SDK’s suite to reproduce its historical migration matrix.
+Run `moi test --suite upgrade` for resolver conflicts and launcher rollback. Run `moi test --suite package-upgrade` for the [real package and offline restore checks](testing.md#package-migration). Use the 1.1.0 SDK to reproduce its historical migration matrix.
 
 On 1.0.0, the combined 16-package release ran on Windows x64 and a physical Galaxy A34. See the [release evidence](testing.md#stable-release-coverage) for upgrade, input and rendering coverage.
 

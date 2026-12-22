@@ -54,10 +54,4 @@
               (expect-raises condition? (tar-member file "header.h" 1)))
             (lambda () (delete-file alias)))
           (printf "PASS bounded tar.gz selection and rejected links\n"))
-        (begin
-          (unless (equal? input "test-network")
-            (load "tests/alpha-packages.ss")
-            (stage-alpha-packages-at! (path d "alpha-packages")
-              (if (equal? input "test-provider")
-                  '("moi-playback" "moi-metadata") '("moi-spectrum" "moi-swatches"))))
-          (desktop-probe (path d "app") (drop input 5))))))
+        (desktop-probe d (drop input 5)))))

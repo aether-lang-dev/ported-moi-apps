@@ -1,6 +1,6 @@
 # Examples
 
-For the [2.0 alpha](../docs/sdk-upgrades.md#moving-to-20), start with [Tasks](tasks/) or the signal counter. Daybreak, Folio, Palette, Relay, Sona and Tally use external packages. Keep these six projects on 1.1.0 until the beta migration. Run `moi deps examples/sona --target windows` with that SDK before opening Sona.
+[SDK 2.0.0-beta.1](../docs/sdk-upgrades.md#moving-to-20) can restore all examples. Daybreak, Folio, Palette, Relay, Sona and Tally use external packages. Run `moi deps examples/sona --target windows` with that SDK before opening Sona. For SDK 1.1.0 use the [matching examples](https://github.com/moi-meta/moi/tree/v1.1.0/examples).
 
 For an editable practice project, run `moi new Travel --template checklist --pin`, then `moi test Travel`. Compare its keyboard test with [Tasks](tasks/), which builds the same control with two UI APIs. Look up `moi api search --filter ui/checkbox` to see which properties the control accepts. To include package APIs, restore a project’s dependencies and run `moi api search --project examples/daybreak --filter moi-forms/validate-fields` from the SDK checkout.
 

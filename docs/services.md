@@ -30,7 +30,7 @@ Run `moi test --suite native-services --service files --target windows` or subst
 
 ### Recoverable settings
 
-For ordinary preferences install `moi add moi-settings@0.3.0`. A declaration gives the defaults and validators in one place. Reading a field tracks just that field. Each session belongs to its creating thread.
+For ordinary preferences install `moi add moi-settings@0.4.0`. A declaration gives the defaults and validators in one place. Reading a field tracks just that field. Each session belongs to its creating thread.
 
 ```scheme
 (import
@@ -54,7 +54,7 @@ For ordinary preferences install `moi add moi-settings@0.3.0`. A declaration giv
 
 Read with `(prefs/get preferences :theme)`. Return the effect from `change-theme` in update and handle worker failures. The setter changes memory only. The effect captures a detached snapshot before starting I/O. Use a distinct worker key per file, debounce frequent input and flush on shutdown. Restore once during startup or send validated ordinary entries from a worker.
 
-The [settings package](https://github.com/moi-meta/moi-settings/tree/v0.3.0) stores a versioned plaintext association list. `prefs/versioned` takes the schema, current positive revision and a migration procedure accepting the old revision and payload. Revision zero covers older untagged files. Return all fields, including new defaults. Loading never writes. A newer revision raises even when the previous file is readable. On unrecoverable errors, use a temporary session and leave both files alone. [Sona](../examples/sona/sona/settings.moi) migrates two legacy layouts and uses the lower-level `store/save!` on its existing worker.
+The [settings package](https://github.com/moi-meta/moi-settings/tree/v0.4.0) stores a versioned plaintext association list. `prefs/versioned` takes the schema, current positive revision and a migration procedure accepting the old revision and payload. Revision zero covers older untagged files. Return all fields, including new defaults. Loading never writes. A newer revision raises even when the previous file is readable. On unrecoverable errors, use a temporary session and leave both files alone. [Sona](../examples/sona/sona/settings.moi) migrates two legacy layouts and uses the lower-level `store/save!` on its existing worker.
 
 #### Custom snapshot formats
 
@@ -80,14 +80,14 @@ A write validates the candidate, copies a valid current file to the backup and t
 
 ### Credentials and encrypted data
 
-SDK 0.85.0 and 1.0.0 support two independent packages. Neither changes networking, package verification or default app permissions. Each supports Windows x64, Android ARM64 and x86-64, Linux x64 and both Mac architectures. Add only the package you need.
+SDK 2.0.0-beta.1 supports two independent packages. Neither changes networking, package verification or default app permissions. Each supports Windows x64, Android ARM64 and x86-64, Linux x64 and both Mac architectures. Add only the package you need.
 
 | Task | Package | Contract |
 | --- | --- | --- |
-| Store a token or a small key | [moi-secure-storage](https://github.com/moi-meta/moi-secure-storage/tree/v0.3.0) | 1–2048 bytes per record. Keep the reverse DNS app ID and record name stable, lowercase and public. |
-| Encrypt a record or compute a digest | [moi-crypto](https://github.com/moi-meta/moi-crypto/tree/v0.3.0) | Binary messages up to 16 MiB. Fresh OS randomness, BLAKE2b-256 and XChaCha20-Poly1305. |
+| Store a token or a small key | [moi-secure-storage](https://github.com/moi-meta/moi-secure-storage/tree/v0.4.0) | 1–2048 bytes per record. Keep the reverse DNS app ID and record name stable, lowercase and public. |
+| Encrypt a record or compute a digest | [moi-crypto](https://github.com/moi-meta/moi-crypto/tree/v0.4.0) | Binary messages up to 16 MiB. Fresh OS randomness, BLAKE2b-256 and XChaCha20-Poly1305. |
 
-After `moi add moi-secure-storage@0.3.0`, consume credentials on a worker. Supply a synchronous procedure that uses the borrowed bytes before returning. The result of that procedure is discarded. Its errors become a generic failure in the effect.
+After `moi add moi-secure-storage@0.4.0`, consume credentials on a worker. Supply a synchronous procedure that uses the borrowed bytes before returning. The result of that procedure is discarded. Its errors become a generic failure in the effect.
 
 ```scheme
 (import moi-secure-storage:vault)
@@ -111,7 +111,7 @@ Return these effects from update. On a worker, `(vault/put! app name bytes)` cre
 | macOS | [Keychain](https://developer.apple.com/documentation/security/adding-a-password-to-the-keychain) | User prompts and access depend on signing identity and Keychain policy. Explicit cancellation and access denial have distinct statuses. |
 | Linux | [Secret Service via libsecret](https://gnome.pages.gitlab.gnome.org/libsecret/func.password_lookup_sync.html) | Needs a session service and libsecret. A locked or dismissed store can appear unavailable. Missing means no accessible matching item. |
 
-After `moi add moi-crypto@0.3.0`, use `crypto/generate-key` for a 32-byte key. Bind record identity with context bytes, passed separately. The following worker helper returns a boolean and clears the decrypted copy.
+After `moi add moi-crypto@0.4.0`, use `crypto/generate-key` for a 32-byte key. Bind record identity with context bytes, passed separately. The following worker helper returns a boolean and clears the decrypted copy.
 
 ```scheme
 (import moi-crypto:crypto)

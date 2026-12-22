@@ -4,7 +4,7 @@ A package can teach VS Code and Zed how to explain and format its own macros. Sh
 
 ## Try a published form
 
-From your project directory, run `moi add moi-forms@0.5.0`. Try this in a `.moi` file.
+From your project directory, run `moi add moi-forms@0.6.0`. Try this in a `.moi` file.
 
 ```scheme
 (import moi-forms:forms)
@@ -17,7 +17,7 @@ From your project directory, run `moi add moi-forms@0.5.0`. Try this in a `.moi`
 
 `(errors-for "" "1234567")` returns `((title . "Enter a title") (code . "Use six characters or fewer"))`. Each row starts with a literal identifier, followed by a value and at least one rule. Values and rule expressions run once, left to right. The first failing rule determines the message for each field.
 
-Hover over `forms/validate-fields`, jump to its definition or repeat `title` as the second key. The diagnostic points to the duplicate. Change the alias to `check` and the example on hover will use `check/required`. See the [package source](https://github.com/moi-meta/moi-forms/blob/v0.5.0/src/moi-forms.sls), [Daybreak](../examples/daybreak/day/model.moi) and the [report app](../tests/ecosystem/main.moi).
+Hover over `forms/validate-fields`, jump to its definition or repeat `title` as the second key. The diagnostic points to the duplicate. Change the alias to `check` and the example on hover will use `check/required`. See the [package source](https://github.com/moi-meta/moi-forms/blob/v0.6.0/src/moi-forms.sls), [Daybreak](../examples/daybreak/day/model.moi) and the [report app](../tests/ecosystem/main.moi).
 
 ## Write a small extension
 
@@ -102,7 +102,7 @@ Schema 2 accepts UTF-8 JSON up to 256 KiB. Put each library under its source pat
 
 Since SDK 0.82.0 a rows rule can include `"header":1` to leave a schema name on the first line and `"maxItems":3` to allow a field, default and optional validator. Both editor clients and `moi lint` skip the header when checking duplicate fields. The maximum must be at least the minimum. Older SDKs reject these additions, so set the package SDK minimum accordingly.
 
-Positions start at one. Omit `bind` or use zero for no binding. Counts are integers up to 64. `minItems` starts at one. `unique` and `last` default to false. Unknown keys and missing library paths are rejected. The compiler remains authoritative for types, semantics and complex grammar. See [channel forms](https://github.com/moi-meta/moi-channels/blob/v0.3.0/moi-editor.json) for all three channel macros.
+Positions start at one. Omit `bind` or use zero for no binding. Counts are integers up to 64. `minItems` starts at one. `unique` and `last` default to false. Unknown keys and missing library paths are rejected. The compiler remains authoritative for types, semantics and complex grammar. See [channel forms](https://github.com/moi-meta/moi-channels/blob/v0.4.0/moi-editor.json) for all three channel macros.
 
 ## Publish and upgrade
 

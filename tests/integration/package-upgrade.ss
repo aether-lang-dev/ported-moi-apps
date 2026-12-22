@@ -1,6 +1,4 @@
-;; Verify every signed 1.1 pin and rehearse a new project with distinct,
-;; temporary versions. No published archive opts in to this alpha.
-(load "tests/alpha-packages.ss")
+;; Keep the historical 1.1 coordinates intact and exercise real beta archives.
 (define prior (array (read-json "tests/fixtures/packages-110.json") "packages"))
 (define historical (registry))
 (define app (tmp "Reader"))
@@ -34,6 +32,49 @@
     (expect (length (keys store)) => (length (filter android? pins)))
     (expect (length (keys direct)) => 18)))
 
+(define next (array (read-json "tests/fixtures/packages-200-beta1.json") "packages"))
+(define (names-of pins) (sorted (map (lambda (p) (ref p "name")) pins)))
+(expect (names-of next) => (names-of prior))
+(expect (length (unique (names-of next))) => 24)
+(for-each
+  (lambda (pin)
+    (let* ([entry (select-release historical (coordinate pin))]
+           [range (ref entry "sdk")])
+      (for-each (lambda (k) (expect (json:stringify (ref entry k)) => (json:stringify (ref pin k))))
+                '("version" "sha256" "source" "targets" "requires" "sdk"))
+      (for-each (lambda (v) (expect (in-sdk-range? range v)))
+                '("2.0.0-beta.1" "2.0.0-beta.1+local" "2.0.0-rc.1" "2.0.0"))
+      (for-each (lambda (v) (expect (not (in-sdk-range? range v))))
+                '("1.1.0" "2.0.0-alpha.1" "2.0.0-beta.2" "2.0.0-rc.2" "3.0.0"))))
+  next)
+
+;; The preview leaves the 1.1 project untouched. After an explicit SDK
+;; switch both indirect providers move together and retain their scope.
+(define (old-pin n)
+  (let* ([e (find (lambda (entry) (equal? n (ref entry "name"))) prior)]
+         [p (obj (cons "version" (ref e "version")) (cons "source" (ref e "source"))
+                 (cons "sha256" (ref e "sha256"))
+                 (cons "constraints" (obj (cons "sdk" (ref e "sdk")) (cons "targets" (ref e "targets")))))])
+    (cons n (if (member n '("moi-playback" "moi-spectrum")) (with p "indirect" #t) p))))
+(define original (read-json file))
+(define sdk-pin (path app ".moi-version"))
+(define providers '("moi-mpv" "moi-playback" "moi-swatches" "moi-spectrum"))
+(save sdk-pin "1.1.0")
+(write-json file (with original "dependencies" (apply obj (map old-pin providers))))
+(unchanged sdk-pin (lambda ()
+  (unchanged file (lambda ()
+    (has (change "upgrade" "--dry-run") "moi-playback" "moi-spectrum" "1.1.0 ->")))))
+(save sdk-pin (sdk-version root))
+(unchanged sdk-pin (lambda () (change "update")))
+(let ([project (read-json file)])
+  (expect (ref project "versionCode") => 27)
+  (for-each (lambda (n)
+    (let ([pin (at project "dependencies" n)])
+      (expect (ref pin "sha256") => (ref (select-release historical n) "sha256"))
+      (expect (and (ref pin "indirect") #t) => (and (member n '("moi-playback" "moi-spectrum")) #t))))
+    providers))
+(remove-file sdk-pin)
+(write-json file original)
 (expect (length prior) => 24)
 (for-each (lambda (e)
   (let ([entry (find (lambda (old) (equal? (coordinate e) (coordinate old))) historical)])
@@ -42,8 +83,6 @@
     (expect (compatible? (ref entry "sdk")) => #f)
     (unchanged file (lambda ()
       (apply bad "No compatible release" "add" (coordinate e) (append flags (scope e))))))) prior)
-(define staged (stage-alpha-packages! (map (lambda (e) (ref e "name")) prior)))
-(define next (array (read-json staged) "packages"))
 (for-each (lambda (e)
   (let ([n (ref e "name")])
     (unless (member n '("moi-playback" "moi-spectrum"))
@@ -58,3 +97,32 @@
          (append flags (list "--registry" (path root "registry/registry-v2.json"))))))
 (check-pins next)
 (restore)
+
+;; Only load store sources after checking each registered digest.
+(define src (tmp "store-src"))
+(for-each
+  (lambda (pin)
+    (for-each (lambda (entry)
+      (when (starts? (car entry) "src/")
+        (save (under src (drop (car entry) 4)) (cdr entry))))
+      (archive-entries root (ref pin "source") (ref pin "sha256"))))
+  (filter android? next))
+(has (ok scheme "--libdirs" (cat src sep "scheme") "--script" "tests/store-contracts.ss")
+     "PASS store contracts")
+
+;; Check every example dependency without compiling applications.
+(for-each
+  (lambda (name)
+    (let* ([dir (path root "examples" name)] [manifest (path dir "moi.json")])
+      (when (file? manifest)
+        (let ([deps (ref (read-json manifest) "dependencies")])
+          (when deps
+            (for-each (lambda (n)
+              (let ([pin (ref deps n)] [entry (select-release historical n)])
+                (for-each (lambda (field) (expect (ref pin field) => (ref entry field)))
+                          '("version" "source" "sha256"))))
+              (keys deps))
+            (unchanged manifest (lambda ()
+              (for-each (lambda (target) (has (moi "deps" dir "--offline" "--target" target) "Verified"))
+                        '("windows" "arm64-v8a" "x86_64")))))))))
+  (names (path root "examples")))
