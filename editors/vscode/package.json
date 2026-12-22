@@ -4,7 +4,7 @@
   "icon": "moi.png",
   "description": "moi language support with hover help, project SDK selection, local rename, import fixes and diagnostics.",
   "publisher": "Borderliner",
-  "version": "0.52.0",
+  "version": "0.53.0",
   "license": "MIT",
   "repository": {
     "type": "git",
