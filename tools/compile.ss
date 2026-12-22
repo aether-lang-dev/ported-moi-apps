@@ -37,7 +37,6 @@
   (call-with-output-file (output "modules.txt")
     (lambda (p)
       (write-plugin-imports p)
-      (when (member '(moi playback) (library-list)) (display "playback\n" p))
       (when (member '(moi notifications) (library-list)) (display "notifications\n" p))
       (when (member '(moi media-session) (library-list))
         (display "session\n" p))

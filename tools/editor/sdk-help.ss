@@ -111,15 +111,9 @@
    (describe (("cell")) "Inspect the cell's identity, name, kind, version, run count, timing and input IDs."
     "An association list." "(@ twice)")))
 
-(document! "model"
- '((define-model (("name" "[field default] ...")) "Declare an immutable model in a Scheme library. In a .moi file use `defstruct`."
-    "A constructor with defaults, predicate, accessors and updater." "(@ Counter [count 0])")))
 (document! "state"
  '((event-fn (("tag" "fixed ...")) "Capture a symbol and any fixed arguments. Pass the result to a control that supplies one value."
     "A unary procedure that builds a message without dispatching it." "((@ :field 2) \"Tea\")  ; (field 2 \"Tea\")")
-   (event-case (("message" "[(tag arg ...) body ...] ..." "[else fallback]"))
-    "Match an event list by tag and exact payload length. The final else clause handles unknown or malformed events."
-    "The result of the matching clause." "(@ event [(add n) (+ count n)] [else count])")
    (effects (("model" "[guard effect] ...")) "Evaluate guards in order. Only construct effects whose guard succeeds."
     "Two values, the next model and the enabled effects." "(@ model [changed? (%after :save 0.3)])")
    (with-effects "Return an update result with commands for the runtime to perform after committing the model."
@@ -140,8 +134,6 @@
 (document! "private/loop"
  '((run "Start the drawing loop. The update function takes the model and event. The view draws the model directly. An optional error handler receives a failure."
     "Registers the application entry point." "(@ initial update draw)")
-   (run-app "Start the legacy loop. Draw receives a time and returns the delay until the next redraw. Tap receives x and y."
-    "Registers the application entry point." "(@ draw (fn [x y] (display x)))")
    (failure? (("value")) "Test whether a value is a runtime failure." "A boolean." "(@ issue)")
    (failure-phase (("failure")) "Identify the phase that failed, such as `:update` or `:view`." "A symbol." "(@ issue)")
    (failure-event (("failure")) "Inspect the message associated with a failure." "The event or `#f`." "(@ issue)")

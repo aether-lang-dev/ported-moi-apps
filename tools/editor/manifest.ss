@@ -91,6 +91,6 @@
   (environment lib)
   (unless (equal? (map car entries) (list-sort string<? (map symbol->string (library-exports lib))))
     (error 'manifest "Editor and Chez disagree on exports" module))
-  (emit 'library module tier (replacement lib))
+  (emit 'library module tier #f)
   (for-each (lambda (entry) (describe module entry)) entries))
 (for-each describe-file (force sdk-libraries))

@@ -71,39 +71,14 @@
             (apply append (map entry names entries))
             '("    return NULL;" "}"))))
 
-;; Old (moi playback) combined both libraries. Resolve only that import
-;; against the SDK snapshot, respecting explicit pins and the normal hash
-;; checks. Never write these implicit dependencies into the user's project.
-(define (media-pin items name key)
-  (define choices
-    (filter (lambda (e) (and (equal? (ref e "name") name) (stable? (ref e "version"))
-                             (supports? e key) (null? (keys (ref e "requires" empty))))) items))
-  (define item (and (pair? choices) (car (list-sort release-order? choices))))
-  (ensure item "No compatible legacy (moi playback) dependency ~a for moi ~a on ~a. Pin tested versions of moi-playback and moi-metadata explicitly."
-          name (sdk-version root) key)
-  (obj (cons "version" (ref item "version")) (cons "source" (ref item "source"))
-       (cons "sha256" (ref item "sha256"))
-       (cons "constraints" (obj (cons "sdk" (ref item "sdk")) (cons "targets" (ref item "targets"))))))
 (define (stage-plugins!)
-  (define ns (append (selected "plugin:") (array config "plugins")))
-  (define (stage!)
-    (for-each (lambda (n) (ensure (and libs (ref (plugin-spec libs n) "native"))
-                                   "Expected native plugin ~a" n)) (array config "plugins"))
-    (when (module? "playback")
-      (let ([items (array (read-json (path root "registry/registry-v2.json")) "packages")])
-        (for-each
-          (lambda (name)
-            (unless (file? (path libs (cat name ".moi-package.json")))
-              (expand-libraries (or project libs)
-                (obj (cons name (media-pin items name (platform target)))) libs))
-            (set! ns (cons name ns)))
-          '("moi-playback" "moi-metadata"))))
-    (stage-selected! (sorted (unique ns)))
-    (write-notices!))
-  (if (and (module? "playback") (not libs))
-      (scratch (under root "build/packages")
-        (lambda (d) (set! libs d) (stage!) (set! libs #f)))
-      (stage!)))
+  (define explicit (array config "plugins"))
+  (for-each (lambda (n)
+              (ensure (and libs (ref (plugin-spec libs n) "native"))
+                      "Expected native plugin ~a" n))
+            explicit)
+  (stage-selected! (sorted (unique (append (selected "plugin:") explicit))))
+  (write-notices!))
 
 (define (stage-selected! ns)
   (define key (platform target))

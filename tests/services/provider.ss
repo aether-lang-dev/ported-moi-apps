@@ -1,8 +1,9 @@
-(import (chezscheme) (only (moi test) expect) (probe) (test-provider) (prefix (moi playback) playback/))
+(import (chezscheme) (only (moi test) expect) (probe) (test-provider) (prefix (moi-playback) playback/)
+        (prefix (moi-metadata) metadata/))
 (run-probe
   (lambda ()
     (expect (= 0 (check)))
-    (expect (playback/display-name "clips/test.mp4") => "test.mp4")
+    (expect (metadata/display-name "clips/test.mp4") => "test.mp4")
     (expect (foreign-entry? "moi_player_cover"))
     (expect (playback/load-asset! "clip.bin"))
     (expect (eq? 'paused (playback/status)))

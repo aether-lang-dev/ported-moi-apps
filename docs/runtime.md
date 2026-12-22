@@ -21,7 +21,7 @@ The runtime owns one model per app. Use a number, list or immutable record. The 
 
 ## Immutable models
 
-Use `defstruct` in a `.moi` program when a record has defaults and updates usually replace only a few fields. The corresponding macro in an ordinary Scheme library is `define-model` from `(moi model)`.
+Use `defstruct` in a `.moi` program when a record has defaults and updates usually replace only a few fields. In a Scheme library, import `(only (moi syntax) defstruct)` and use `(defstruct Counter [count 0])`.
 
 ```scheme
 (import)
@@ -67,7 +67,7 @@ For numeric controls, `(layout/clamp value low high)` limits the value to the in
 
 Each `on` matches an event tag and its payload. The first matching pattern with a true guard wins. Write `when` only when a condition is needed. After `=>`, expressions run in order and the last one returns the next state or the state and effects. Unknown or malformed events reach `(else => fallback)`.
 
-Match symbols with `:name`, bind names directly and discard values with `_`. Duplicate bindings and patterns hidden by broader unguarded clauses are errors. Scheme libraries can use [the lower-level `event-case`](syntax.md#one-reducer-two-spellings). See [matching values](language.md#match-a-value).
+Match symbols with `:name`, bind names directly and discard values with `_`. Duplicate bindings and patterns hidden by broader unguarded clauses are errors. Scheme libraries can use [`defevent`](syntax.md#reducers-in-chez-scheme). See [matching values](language.md#match-a-value).
 
 ```scheme
 (defevent update [count event]
@@ -203,7 +203,6 @@ The following procedures are exported by [`(moi)`](../scheme/moi.sls). The drawi
 | Procedure | Contract |
 | --- | --- |
 | `(run initial update view [on-error])` | Own the model, deliver events and redraw on change. |
-| `(run-app draw tap)` | Call `(draw elapsed-seconds)` for a frame and `(tap x y)` for a press. The draw callback returns the redraw interval in seconds. |
 | `(clear rgb)`, `(rect x y width height rgb)` | Clear the canvas or fill a rectangle using a packed RGB integer. |
 | `(text x y scale rgb label)`, `(center y scale rgb label)` | Draw ASCII text at a position or center it on the default canvas. For Unicode use [canvas labels](canvas.md#unicode-labels). |
 | `(seconds)`, `(log-line message)` | Read elapsed seconds or send a string to the application log. |

@@ -1,6 +1,6 @@
 (library (moi private language)
   (export moi-source moi-form)
-  (import (chezscheme) (moi private braces) (moi fields) (only (moi private instrument) preserve-form) (only (moi state) define-model event-case)
+  (import (chezscheme) (moi private braces) (moi fields) (only (moi private instrument) preserve-form)
           (only (moi view tree) define-component) (only (moi reactive) get))
 
   ;; Retain the reader's original annotations, including those on nested
@@ -29,14 +29,18 @@
                       (loop next (cons (datum->syntax context (application-form x text)) forms))))))
             (lambda () (close-port p)))))
       (syntax-case form ()
-        [(k path)
+        [(k path retired)
          (with-syntax ([(body ...) (read-body (syntax->datum #'path) #'k)])
-           #'(begin (moi-form body) ...))])))
+           #'(begin (moi-form body retired) ...))])))
 
   ;; Check handwritten syntax before expansion. A macro in an imported
   ;; library remains free to implement a view with define or lambda.
   (define-syntax moi-form
     (lambda (form)
+      (define retired
+        (syntax-case form ()
+          [(_ input bindings) (syntax->datum #'bindings)]
+          [_ '()]))
       (define forbidden
         (list (cons #'define "def or defn") (cons #'lambda "fn")
               (cons #'case-lambda "fn case or defn case")
@@ -58,6 +62,8 @@
         (syntax-violation 'moi (format "~a: ~a" (location x) message) x))
       (define (check! id)
         (let ([name (syntax->datum id)])
+          (let ([entry (assq name retired)])
+            (when entry (fail id (format "use ~a in place of ~a" (cadr entry) name))))
           (when (eq? name 'defmodel) (fail id "use defstruct in place of defmodel and Type-new in place of make-Type"))
           (for-each
             (lambda (entry)
@@ -107,4 +113,4 @@
           [id (and (= depth 0) (identifier? #'id)) (identifier #'id)]
           [_ x]))
       (syntax-case form ()
-        [(_ input) (walk-form #'input 0 #t)]))))
+        [(_ input . _) (walk-form #'input 0 #t)]))))

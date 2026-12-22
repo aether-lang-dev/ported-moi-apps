@@ -60,8 +60,6 @@
         (call-with-output-file (file "plugins.txt") write-plugin-imports)
         (when (member '(moi private network) (library-list))
           (call-with-output-file (file "network") (lambda (_) (void))))
-        (when (member '(moi playback) (library-list))
-          (call-with-output-file (file "playback") (lambda (_) (void))))
         (when (member '(moi notifications) (library-list))
           (call-with-output-file (file "notifications") (lambda (_) (void))))
         (when (member '(moi media-session) (library-list))

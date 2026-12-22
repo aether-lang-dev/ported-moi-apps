@@ -1,16 +1,19 @@
 ;; Test APK only. Ask the OS for a result without accessing activity data.
 (import (chezscheme) (moi) (prefix (moi android) android:) (test-plugin))
-(define status 'ready)
-(define (draw time)
+(define (draw status)
   (clear #x111b25)
   (center 264 2 #x9bf1c9 "Permission test")
-  (center 320 2 #xeff8f6 (symbol->string status))
-  0.1)
-(define (tap x y)
-  (set! status 'pending)
+  (center 320 2 #xeff8f6 (symbol->string status)))
+(define (request send!)
   (log-line "permission requested")
   (android:request-permission "android.permission.ACTIVITY_RECOGNITION"
     (lambda (answer)
-      (set! status answer)
-      (log-line (format "permission result: ~a" answer)))))
-(run-app draw tap)
+      (log-line (format "permission result: ~a" answer))
+      (send! (list 'permission answer)))))
+(run 'ready
+  (lambda (state event)
+    (case (car event)
+      [(tap) (with-effects 'pending request)]
+      [(permission) (cadr event)]
+      [else state]))
+  draw)

@@ -79,14 +79,13 @@
   (let ([xs (children f)])
     (case (head f)
       [(defstruct) (filter-map (lambda (a) (if (id a) a (nth (children a) 0))) (cddr xs))]
-      [(define-model) (filter-map (lambda (a) (nth (children a) 0)) (cddr xs))]
       [(define-record-type)
        (let ([fields (find (lambda (a) (eq? (head a) 'fields)) (cddr xs))])
          (and fields (map (lambda (a) (if (id a) a (nth (children a) 1))) (cdr (children fields)))))]
       [else #f])))
 (define (definition b a)
   (and (memq (head a) '(def defn defstruct defview defevent defsignal defcomputed defmemo define
-                       define-component define-control define-painter define-syntax define-model define-record-type))
+                       define-component define-control define-painter define-syntax define-record-type))
        (let* ([xs (children a)] [target (nth xs 1)]
               ;; A dotted rest parameter makes the signature an improper
               ;; list. Preserve the annotated head for navigation.
@@ -118,8 +117,7 @@
                         (if name (list (cons name d)) '()))]
                      [else
                       (cons (generated (string-append key "?") (decl-token d) #f)
-                        (list (generated (if (eq? (head (decl-form d)) 'defstruct)
-                                             (string-append key "-new") (string-append "make-" key))
+                        (list (generated (string-append key "-new")
                                   (decl-token d) (decl-fields d))
                               (generated (string-append key "-update") (decl-token d) (decl-fields d))))])
                    (filter-map

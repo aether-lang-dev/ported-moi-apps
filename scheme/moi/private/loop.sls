@@ -1,5 +1,5 @@
 (library (moi private loop)
-  (export run run-app run-ui failure? failure-phase failure-event failure-condition)
+  (export run run-ui failure? failure-phase failure-event failure-condition)
   (import (chezscheme) (prefix (moi private trace) trace:) (moi private diagnostics) (moi private native) (moi private permissions)
           (prefix (moi private media-events) media:)
           (only (moi private preferences) preferences-changed?)
@@ -30,7 +30,7 @@
 
   ;; Each invocation owns its model, queue and timers. Effects may enqueue
   ;; messages, but only the SDL thread enters update and view.
-  (define (drive args initial update view on-error legacy? input)
+  (define (drive args initial update view on-error input)
     (define failed? #f)
     (define (fail! issue)
       (set! failed? #t)
@@ -45,8 +45,8 @@
                (if failed?
                    (begin (secondary! 'cleanup e) 1)
                    (fail! (make-failure 'cleanup '(stop) e)))])
-      (with-workers (lambda () (drive* args initial update view fail! legacy? input)) wake-event)))
-  (define (drive* args initial update view fail! legacy? input)
+      (with-workers (lambda () (drive* args initial update view fail! input)) wake-event)))
+  (define (drive* args initial update view fail! input)
     (define model initial)
     (define dirty? #t)
     (define last-change (epoch))
@@ -168,7 +168,7 @@
         (when previous (set! now (+ now (max 0 (- time previous)))))
         (set! previous time)
         (set! phase 'permission)
-        (when (and (deliver-permission) legacy?) (set! dirty? #t))
+        (deliver-permission)
         (when (preferences-changed? time (= code 4))
           (set! dirty? #t)
           (handle '(system-changed)))
@@ -200,10 +200,9 @@
           (set! last-change (epoch))
           (set! dirty? #t))
         (cond
-          [(or dirty? (= code 5) (>= now redraw) (and legacy? (= code 2)))
+          [(or dirty? (= code 5) (>= now redraw))
            (set! phase 'view)
            (cond
-             [legacy? (set! redraw (+ now (trace:measure 'draw (view time))))]
              [input
               (let ([interval (view (session:visible model) now)])
                 (set! redraw (if interval (+ now interval) +inf.0)))]
@@ -263,20 +262,13 @@
              (loop)])))))
 
   (define (run-ui initial update view on-error input)
-    (scheme-start (lambda args (drive args initial update view on-error #f input))))
+    (scheme-start (lambda args (drive args initial update view on-error input))))
 
   (define (start initial update view on-error mode)
-    (scheme-start (lambda args (drive args initial update view on-error (eq? mode 'legacy) #f))))
+    (scheme-start (lambda args (drive args initial update view on-error #f))))
 
   (define run
     (case-lambda
       [(initial update view) (run initial update view #f)]
       [(initial update view on-error)
-       (session:attach start initial update view on-error 'canvas)]))
-
-  ;; Compatibility adapter for 0.1 applications that return a redraw interval.
-  (define (run-app draw tap)
-    (define (update model event)
-      (when (eq? (car event) 'tap) (apply tap (cdr event)))
-      model)
-    (session:attach start #f update draw #f 'legacy)))
+       (session:attach start initial update view on-error 'canvas)])))

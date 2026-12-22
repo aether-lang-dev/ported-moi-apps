@@ -6,3 +6,5 @@
 (bad "Use --option" "doctor" "-HostOnly")
 (bad "Unknown option" "doctor" "--hostonly")
 (has (moi "-h") "moi check")
+(put "bare.ss" "(display 1)")
+(bad "explicit (import" "check" (tmp "bare.ss"))

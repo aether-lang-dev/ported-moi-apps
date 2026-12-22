@@ -18,13 +18,13 @@
   (format "(import
   (open moi/test)
   moi
-  moi/container
+  moi/view
   probe/contracts~a)
 
 (contracts/check-platform '~a '~s '~s)
 ~a~a
 (moi/log-line \"PASS native capabilities ~a ~s\")
-(container/run 0 (fn [model event] model) (fn [model] (container/label :title \"Probe\")))
+(view/run 0 (fn [model event] model) (fn [model] (view/label :title \"Probe\")))
 " (if optional? (cat "\n  moi/files\n  moi/gamepad\n  moi/database"
       (cond [mac? "\n  moi/camera"] [mobile? "\n  moi/media-session"] [else ""])) "")
   os modules rows

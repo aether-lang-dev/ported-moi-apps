@@ -1,30 +1,30 @@
-(import (chezscheme) (only (moi test) expect) (prefix (moi) moi:) (only (moi private native) mock!)
+(import (chezscheme) (only (moi private patterns) match-message) (only (moi syntax) defstruct) (only (moi test) expect) (prefix (moi) moi:) (only (moi private native) mock!)
         (prefix (test counter) test:))
 
 (define (syntax-error? form)
   (guard (e [(syntax-violation? e) #t])
-    (expand form (environment '(chezscheme) '(moi state)))
+    (expand form (environment '(chezscheme) '(moi state) '(only (moi private patterns) match-message) '(only (moi syntax) defstruct)))
     #f))
 (define calls 0)
 (define (handle input)
-  (moi:event-case (begin (set! calls (+ calls 1)) input)
-    [(start) 'ready]
-    [(rename message payload) (list payload message)]
-    [(timer key dt) (values key dt)]
-    [else 'ignored]))
+  (match-message (begin (set! calls (+ calls 1)) input)
+    [on (start) => 'ready]
+    [on (rename message payload) => (list payload message)]
+    [on (timer key dt) => (values key dt)]
+    [else => 'ignored]))
 (expect (handle '(rename 7 "tea")) => '("tea" 7))
 (expect (= calls 1))
-(expect (= 4 (moi:event-case '(add 4)
-               [(add n) :when (positive? n) n]
-               [else 0])))
+(expect (= 4 (match-message '(add 4)
+               (on (add n) when (positive? n) => n)
+               [else => 0])))
 (expect (eq? (handle '(start)) 'ready))
 (let-values ([(key dt) (handle '(timer rest .5))])
   (expect (and (eq? key 'rest) (= dt .5))))
 (for-each (lambda (ev) (expect (eq? (handle ev) 'ignored)))
   '(#f () (stop) (rename) (rename 2) (rename 1 2 3) (rename 1 . 2) (start bad)))
-(expect (syntax-error? '(event-case msg [(a x x) x] [else 0])))
-(expect (syntax-error? '(event-case msg [(a y) 1] [(a x) x] [else 0])))
-(expect (syntax-error? '(event-case msg [(start) 1])))
+(expect (syntax-error? '(match-message msg [on (a x x) => x] [else => 0])))
+(expect (syntax-error? '(match-message msg [on (a y) => 1] [on (a x) => x] [else => 0])))
+(expect (syntax-error? '(match-message msg [on (start) => 1])))
 
 (define history '())
 (define (record v) (set! history (cons v history)) v)
@@ -42,10 +42,10 @@
   (expect (and (eq? next 'idle) (null? actions))))
 (display "PASS event patterns and conditional effects\n")
 
-(moi:define-model planner
+(defstruct planner
   [tasks (record 'tasks)] [day (record 'day)] [night? #f])
 (set! history '())
-(define p (make-planner))
+(define p (planner-new))
 (define q (planner-update (begin (record 'source) p)
             [night? (record #t)] [tasks (record '(1 2))]))
 (expect (reverse history) => '(tasks day source #t (1 2)))
@@ -55,12 +55,12 @@
 (expect (eq? (planner-update q) q))
 (expect (guard (e [(assertion-violation? e) #t])
           (planner-update 7 [night? #f] [day 1] [tasks '()]) #f))
-(expect (syntax-error? '(define-model bad [a 1] [a 2])))
-(expect (not (syntax-error? '(let () (define-model row [title ""]) (row-update (make-row) [title 1])))))
-(expect (syntax-error? '(let () (define-model row [title ""]) (row-update (make-row) [titel 1]))))
-(expect (syntax-error? '(let () (define-model row [x 1]) (row-update (make-row) [x 1] [x 2]))))
+(expect (syntax-error? '(defstruct bad [a 1] [a 2])))
+(expect (not (syntax-error? '(let () (defstruct row [title ""]) (row-update (row-new) [title 1])))))
+(expect (syntax-error? '(let () (defstruct row [title ""]) (row-update (row-new) [titel 1]))))
+(expect (syntax-error? '(let () (defstruct row [x 1]) (row-update (row-new) [x 1] [x 2]))))
 (let* ([original 5] [raw #f] [counter-count #f]
-       [a (test:make-counter)] [b (test:counter-update a [count original])])
+       [a (test:counter-new)] [b (test:counter-update a [count original])])
   (expect (and (= 0 (test:counter-count a)) (= 5 (test:counter-count b))))
   (expect (eq? (test:counter-label b) 'ready)))
 (display "PASS immutable model generation and field validation\n")

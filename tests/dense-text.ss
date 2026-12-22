@@ -30,7 +30,7 @@
     (do ([j 0 (+ j 1)]) ((= j 7))
       (label (+ 360 (* j 82)) (+ 37 (* i 36))
              (vector-ref data (+ (* 11 (+ row i)) j))))))
-(define (draw time)
+(define (draw model)
   (m:clear #x202832)
   (case frame
     [(0) (c:responsive!) (c:window-size! 980 800)]
@@ -57,6 +57,11 @@
     (table (cond [(< frame 25) 0] [(< frame 145) (- frame 24)] [else 120]))
     (when (>= frame 145)
       (c:image (list-ref images (mod frame 10)) (l:bounds 64 690 72 72))))
-  (set! frame (+ frame 1))
-  0)
-(m:run-app draw void)
+  (set! frame (+ frame 1)))
+(m:run 0
+  (lambda (state event)
+    (case (car event)
+      [(start) (m:with-effects state (m:every 'frame 0.001))]
+      [(timer) (+ state 1)]
+      [else state]))
+  draw)

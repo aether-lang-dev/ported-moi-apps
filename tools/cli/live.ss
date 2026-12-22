@@ -37,8 +37,8 @@
           (fail "Compilation failed. ~a" (replace (text log) (path d "overlay/") (cat (parent source) "/")))))
       (let* ([imports (lines (path d "plugins.txt"))]
              [features (filter (lambda (s)
-               (and (or (not desktop?) (equal? s "playback") (and (not windows?) (equal? s "network")))
-                    (file? (path d s)))) '("camera" "network" "playback" "session" "notifications"))])
+               (and (or (not desktop?) (and (not windows?) (equal? s "network")))
+                    (file? (path d s)))) '("camera" "network" "session" "notifications"))])
         (if stage
             (write-lines (path stage "modules.txt") (append '("database") (opt (equal? target "windows") "network") imports features))
             (begin

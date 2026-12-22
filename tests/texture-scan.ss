@@ -10,8 +10,14 @@
             (error 'scan "Unexpected test artwork"))))
       ids)))
 (define tested? #f)
-(m:run-app
-  (lambda (time)
+;; Smoke mode exits after three presents. Request each frame explicitly.
+(m:run 0
+  (lambda (frame event)
+    (case (car event)
+      [(start) (m:with-effects frame (m:every 'frame 0.01))]
+      [(timer) (+ frame 1)]
+      [else frame]))
+  (lambda (state)
     (m:clear #xffffff)
     (unless tested?
       ;; Three 768-square images fit. Four must evict at least once per pass.
@@ -23,5 +29,4 @@
       (unless (zero? (scan '(4 5 6) 3)) (error 'scan "Stale images monopolized the cache"))
       (m:log-line "PNG scan passed")
       (set! tested? #t))
-    0)
-  (lambda (x y) (void)))
+    (void)))

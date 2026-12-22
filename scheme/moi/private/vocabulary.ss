@@ -6,6 +6,36 @@
     (moi syntax)
     (only (moi private language) moi-source moi-form)))
 
+;; Share retirement diagnostics across builds, previews and editor requests.
+;; No package code is loaded to interpret a header.
+(define retired-imports
+  '(((moi container) . "moi/view") ((moi views) . "moi/ui")
+    ((moi container tree) . "moi/view/tree") ((moi ui tree) . "moi/view/tree")
+    ((moi playback) . "moi-playback and moi-metadata with explicit package pins")
+    ((moi model) . "defstruct without a model import")
+    ((moi-test) . "moi/test and moi/test/screen")))
+
+(define (retired-exports lib)
+  (cond [(equal? lib '(moi)) '((define-model "defstruct") (event-case "defevent") (run-app "moi/run or view/run"))]
+        [(equal? lib '(moi state)) '((define-model "defstruct") (event-case "defevent"))]
+        [else '()]))
+
+;; Follow qualified SDK imports only. An unrelated library may export a
+;; procedure with a historical name. Selectors on missing exports fail early.
+(define (retired-bindings sets)
+  (define (names spec)
+    (case (car spec)
+      [(prefix)
+       (map (lambda (entry)
+              (list (string->symbol (string-append (symbol->string (caddr spec))
+                                                   (symbol->string (car entry))))
+                    (cadr entry)))
+            (names (cadr spec)))]
+      [(only) '()]
+      [(except rename) (names (cadr spec))]
+      [else (retired-exports spec)]))
+  (apply append (map names sets)))
+
 (define (application-imports where imports)
   (define prefixes '())
   (define (bad message form)
@@ -67,10 +97,17 @@
        (visit (cadr spec))]
       [(only except rename)
        (when (null? (cdr spec)) (bad "missing import set" spec))
-       (visit (cadr spec))]
+       (visit (cadr spec))
+       (let ([retired (retired-bindings (list (cadr spec)))])
+         (for-each (lambda (item)
+                     (let ([entry (assq (if (pair? item) (car item) item) retired)])
+                       (when entry (bad (string-append "use " (cadr entry) " in place of " (symbol->string (car entry))) spec))))
+                   (cddr spec)))]
       [(chezscheme scheme rnrs for library)
        (bad "use the application prelude or import a .sls library" spec)]
       [else
+       (let ([entry (assoc spec retired-imports)])
+         (when entry (bad (string-append "Retired import. Use " (cdr entry) ".") spec)))
        (when (or (equal? spec '(moi syntax))
                  (and (eq? (car spec) 'moi) (pair? (cdr spec)) (eq? (cadr spec) 'private)))
          (bad "use the application prelude and public libraries" spec))]))

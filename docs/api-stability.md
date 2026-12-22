@@ -4,11 +4,11 @@ Use the status of the **import** to choose an interface. In VS Code or Zed, hove
 
 ## Library inventory
 
-The [reviewed contract](../api/0.85.0.scm) frozen in 0.85.0 is the 1.0.0 baseline. All 1,527 rows are unchanged. Of the 47 public SDK libraries, 40 are stable, three are experimental and four remain for compatibility. See [how to compare a proposed change](#review-a-change).
+The [2.0 alpha contract](../api/2.0.0-alpha.1.scm) inventories 42 SDK libraries. The table covers 39 stable interfaces. Three remain experimental. The SDK itself is a prerelease.
 
 | Stable interfaces | Imports |
 | --- | --- |
-| Models and runtime | `moi`, `moi/async`, `moi/build`, `moi/model`, `moi/reactive`, `moi/state` |
+| Models and runtime | `moi`, `moi/async`, `moi/build`, `moi/reactive`, `moi/state` |
 | Views and controls | `moi/controls`, `moi/fields`, `moi/layout`, `moi/motion`, `moi/navigation`, `moi/navigation/ui`, `moi/theme`, `moi/ui`, `moi/view`, `moi/view/tree` |
 | Rendering and text | `moi/canvas`, `moi/draw`, `moi/text` |
 | Data and communication | `moi/database`, `moi/files`, `moi/http`, `moi/json`, `moi/storage`, `moi/websocket` |
@@ -17,10 +17,11 @@ The [reviewed contract](../api/0.85.0.scm) frozen in 0.85.0 is the 1.0.0 baselin
 
 Three **experimental** interfaces need more experience before we promise their complete behavior. Check [release notes](../CHANGELOG.md) when using the diagnostics payload in `moi/diagnostics`, the Android service lifecycle in `moi/media-session` or the explicit Scheme macro library `(moi syntax)`. The ordinary [.moi application grammar](language.md) is part of the stable surface. Importing the optional Scheme library and using the app language are separate choices.
 
-Four **compatibility-only** imports remain available to existing Scheme consumers. They receive fixes and no new features. The app frontend already diagnoses retired UI names. Prefer the replacement even when updating older libraries. No alias was removed in 0.85.0.
+These historical imports were removed in 2.0. See the [migration guide](sdk-upgrades.md#moving-to-20) for syntax and startup changes.
 
-| Existing library | Replacement |
+| Removed library | Replacement |
 | --- | --- |
+| `moi/model` | Use `defstruct` in a .moi file or import it from `(moi syntax)` in Chez. |
 | `moi/container` | Use `moi/view` for hosting, interaction and composition. Use `moi/ui` for declarative controls. |
 | `moi/container/tree`, `moi/ui/tree` | Import `moi/view/tree` for low-level nodes and routing. |
 | `moi/playback` | Pin [moi-playback and moi-metadata](libraries.md) explicitly. Use the former for playback and the latter for media tags and cover art. Choose a provider for the target. |
@@ -37,12 +38,12 @@ The [native contract](plugins.md#native-interface) stays at ABI 2. Package-owned
 
 ## Review a change
 
-The [1.1 contract](../api/1.1.0.scm) extends the metadata vocabulary and keeps the original Scheme and native interfaces. Use the baseline for the version under review. The previous snapshot remains available for historical comparisons.
+Compare the [2.0 alpha contract](../api/2.0.0-alpha.1.scm) against the [1.1 contract](../api/1.1.0.scm) to review removals.
 
 ```sh
 moi tools api-manifest
 moi tools api-manifest --output build/proposed.scm
-git diff --no-index api/1.1.0.scm build/proposed.scm
+git diff --no-index api/2.0.0-alpha.1.scm build/proposed.scm
 moi test --suite contract
 ```
 

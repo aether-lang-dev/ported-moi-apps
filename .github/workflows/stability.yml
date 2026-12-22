@@ -64,7 +64,7 @@ jobs:
         run: |
           ./moi.cmd test ${{ inputs.examples && '--with-examples' || '' }}
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($case in 'runner','testing','docs','api','contract','language','build-cache','lsp','upgrade','performance-regression','profile-regression','workload-regression','idle-regression','package-author') {
+          foreach ($case in 'runner','testing','docs','api','contract','language','entrypoints','build-cache','lsp','upgrade','performance-regression','profile-regression','workload-regression','idle-regression','package-author') {
             ./moi.cmd test --suite $case
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

@@ -3,12 +3,11 @@
         (prefix (moi storage) storage:) (prefix (moi private shaping) shape:)
         (prefix (moi private field) f:) (prefix (moi async) a:) (prefix (moi reactive) r:))
 
-;; Same small reducer in both styles, compiled by each native target.
-(moi:define-model counter [count 0])
-(define (step s msg)
-  (moi:event-case msg
-    [(add n) (counter-update s [count (+ (counter-count s) n)])]
-    [else s]))
+;; Compare accessor and pattern-based reducers, compiled by each native target.
+(defstruct counter [count 0])
+(defevent step [s msg]
+  (on (add n) => (counter-update s [count (+ (counter-count s) n)]))
+  (else => s))
 (defstruct Counter [count 0])
 (defevent advance [s msg]
   (on (add n)
@@ -21,7 +20,7 @@
 (defview result [s] (view/label 'value (-> s Counter-count number->string)))
 (define (check-syntax)
   (let* ([messages '((add 4) (add 3 2) (skip) (add 1))]
-         [a (fold-left step (make-counter) messages)]
+         [a (fold-left step (counter-new) messages)]
          [b (apply replay (Counter-new) messages)]
          [tree (view/make-tree)])
     (expect (doc replay) => "Apply a stream of events.")

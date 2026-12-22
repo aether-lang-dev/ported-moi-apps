@@ -12,22 +12,19 @@
   (define header (raw (imports b)))
   (define sets (if (and (list? header) (pair? header))
                    (application-imports "import" (cdr header)) '()))
-  (copy-environment
-    (apply environment
-      '(only (chezscheme) quote quasiquote unquote unquote-splicing
-             if cond case else => begin let let* letrec letrec* let-values let*-values
-             and or when unless set! do guard parameterize)
-      '(only (moi private language) moi-form)
-      '(moi syntax)
-      (filter trusted-macro-import? sets)) #t))
+  (cons (retired-bindings sets)
+    (copy-environment
+      (apply environment
+        '(only (chezscheme) quote quasiquote unquote unquote-splicing
+               if cond case else => begin let let* letrec letrec* let-values let*-values
+               and or when unless set! do guard parameterize)
+        '(only (moi private language) moi-form)
+        '(moi syntax)
+        (filter trusted-macro-import? sets)) #t)))
 
 (define (expand-source a env)
-  (expand (list 'moi-form a) env))
+  (expand (list 'moi-form a (car env)) (cdr env)))
 
-(define retired-imports
-  '(((moi container) . "moi/view") ((moi views) . "moi/ui")
-    ((moi container tree) . "moi/view/tree") ((moi ui tree) . "moi/view/tree")
-    ((moi-test) . "moi/test and moi/test/screen")))
 (define retired-libraries (map car retired-imports))
 
 (define (frontend-issues b)
@@ -35,15 +32,6 @@
   (define lib (library-form b))
   (define (problem a m)
     (if (annotation? a) (make-issue (start a) (end a) m) (make-issue 0 0 m)))
-  ;; Inspect only real imports after lowering aliases and nested selectors.
-  ;; Immutable Scheme packages may still load the historical re-exports.
-  (define (retired a)
-    (let unwrap ([lib (car (application-imports "import" (list (raw a))))])
-      (cond
-        [(memq (car lib) '(only except rename prefix)) (unwrap (cadr lib))]
-        [(assoc lib retired-imports)
-         => (lambda (entry) (problem a (string-append "Retired import. Use " (cdr entry) ".")))]
-        [else #f])))
   (define (diagnostic e fallback)
     (define (location x)
       (and x
@@ -69,8 +57,7 @@
     [else
      (guard (e [else (list (diagnostic e header))])
        (let ([env (editor-environment b)])
-         (append (filter-map retired (cdr (children header)))
-                 (filter-map
+         (append (filter-map
                    (lambda (a)
                      (guard (e [else (diagnostic e a)])
                        (expand-source a env)

@@ -247,7 +247,7 @@
             (string-append "\n\n**Optional" (if (eq? (ui-shape tag) 'group) " in `options`" " properties") "**  "
               (join (map (lambda (key) (format "`~a`" key)) options) ", ")))
         (case (decl-original d)
-          [(def defn defevent defview defstruct defsignal defcomputed defmemo define-component define-model
+          [(def defn defevent defview defstruct defsignal defcomputed defmemo define-component
             define define-record-type define-syntax) "\n\n**Defines**  "]
           [(import export library import-library export-rename open only except prefix rename for)
            (if (decl-source d) "\n\n**Returns**  " "\n\n**Effect**  ")]

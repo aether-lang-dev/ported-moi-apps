@@ -46,9 +46,12 @@
             "(import)\n(def data '((import (a) (b)) (export a b)))"
             "(import)\n(def x (list (import a b) (export x y)))"))
 (for-each (lambda (s) (expect (pair? (issues s))))
-  '("(import moi/container:old)" "(import (only moi/ui/tree label))"
+  '("(import moi/model)" "(import moi/playback)" "(import moi:old) (old/define-model X)"
+    "(import moi/state:s) (s/event-case event)" "(import moi) (moi/run-app draw tap)"
+    "(import (rename (only moi define-model) (define-model old)))"
+    "(import moi/container:old)" "(import (only moi/ui/tree label))"
     "(import (prefix (moi container tree) old/))" "(import (open moi-test))"))
-(expect (null? (issues "(import moi/view) (def names '(moi/container moi-test))")))
+(expect (null? (issues "(import moi) (def names '(moi/container moi-test moi/define-model moi/run-app))")))
 (expect (pair? (issues "(import) (defn x [a)")))
 (expect (pair? (issues "(import) (defsignal missing)")))
 (expect (pair? (issues "(import) (defcomputed bad 1 2)")))
@@ -273,13 +276,13 @@
       (and (<= i limit)
            (or (string=? part (substring s i (+ i (string-length part)))) (loop (+ i 1)))))))
 ;; The policy follows SDK imports across aliases. Local helpers have no badge.
-(let ([b (parse "(import moi/ui:widgets moi/playback moi/media-session) (widgets/text \"Hello\") (playback/play!) (media-session/end!)")])
-  (expect (contains-text? (hover-text b (string-length "(import moi/ui:widgets mo")) "Compatibility only"))
+(let ([b (parse "(import moi/ui:widgets moi/layout moi/media-session) (widgets/text \"Hello\") (layout/bounds) (media-session/end!)")])
+  (expect (contains-text? (hover-text b (string-length "(import moi/ui:widgets mo")) "Stable SDK interface"))
   (for-each (lambda (item)
     (let ([info (hover-text b (car (identifier-offsets b (car item))))])
       (expect (contains-text? info (cadr item)))))
     '(("widgets/text" "Stable SDK interface")
-      ("playback/play!" "moi-metadata") ("media-session/end!" "Experimental SDK interface"))))
+      ("layout/bounds" "Stable SDK interface") ("media-session/end!" "Experimental SDK interface"))))
 ;; Both clients use the same hover response for runtime behavior.
 (let ([b (parse "(import moi/async moi/view moi/layout moi/reactive)
                  (async/flush) (async/watch) (view/field)
@@ -390,12 +393,13 @@
     (let* ([key (json:ref entry "name")] [version (json:ref entry "version")]
            [root (join (list sdk-root "build/editor-packages" (json:ref entry "sha256")) "/")]
            [path (path+ root (string-append key ".sls"))])
-      (when (file-regular? path)
+      (when (and (file-regular? path)
+                 (file-regular? (path+ root "moi-editor.json"))
+                 (eqv? (json:ref (json:parse (source-text (path+ root "moi-editor.json"))) "schema") 2))
         (unless (archive-metadata (json:ref entry "sha256")) (error 'help "undocumented pin" key version))
         (for-each (lambda (file) (check-help root file)) (source-files root '("sls"))))))
   package-catalog)
-(expect (json:ref (legacy-metadata "c905a772cd1b08792db33aa37b73962d1d75980a392c3f5c5186b2f65233e36a") "moi-mpv"))
-(expect (not (legacy-metadata (make-string 64 #\0))))
+(expect (not (archive-metadata (make-string 64 #\0))))
 (let* ([view (exports-for sdk-root (module-path sdk-root '(moi view)))]
        [tree (lookup view "make-tree")] [direction (lookup view "node-direction")])
   (expect (detail "make-tree" tree) => "(make-tree)")

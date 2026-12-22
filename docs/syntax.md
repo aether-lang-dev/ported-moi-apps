@@ -8,40 +8,24 @@ Chez reads `[x y]` and `(x y)` as the same list. Use brackets to make parameters
 
 The examples below use Scheme source files. For the application spellings with dotted fields, flat bindings and `on :tag [arguments]`, see the [application language](language.md).
 
-## One reducer, two spellings
-
-These two snippets can live in the same file. Each takes a previous state and a message, validates the payload and produces a new immutable state.
+## Reducers in Chez Scheme
 
 ```scheme
-(import
-  (chezscheme)
-  (moi test)
-  (prefix (moi state) moi:)
-  (moi syntax))
+(import (chezscheme) (moi test) (moi syntax))
 
-(moi:define-model counter [count 0])
-(define (step s msg)
-  (moi:event-case msg
-    [(add n) (counter-update s [count (+ (counter-count s) n)])]
-    [else s]))
-```
-
-```scheme
 (defstruct Counter [count 0])
-(defevent advance [s msg]
+(defevent advance [state message]
   (on (add n)
-    => (bind ([(fields Counter count) s])
-         (Counter-update s [count (+ count n)])))
-  (else => s))
+    => (Counter-update state [count (+ (Counter-count state) n)]))
+  (else => state))
 
-(test "Both reducers add the payload"
-  (expect (counter-count (step (make-counter) '(add 3))) => 3)
+(test "Add the event payload"
   (expect (Counter-count (advance (Counter-new) '(add 3))) => 3))
 ```
 
-Use the same `defstruct` for state and data. `Counter-new` supplies omitted defaults, `Counter` takes every field positionally and `Counter-update` copies an existing value. Ordinary Scheme can still use [define-model](runtime.md#immutable-models). In Scheme files keep `(fields Counter count)` and quote literal symbols in patterns. In `.moi` applications bind the record to a parameter such as `counter` and read `counter.count`. See [records and matching](language.md#immutable-records).
+Use the same `defstruct` for state and data. `Counter-new` supplies omitted defaults, `Counter` takes every field positionally and `Counter-update` copies an existing value. In a .moi application read `state.count` and use [named fields](language.md#immutable-records).
 
-`defevent` defines a two-argument procedure with the same dispatch rules as [event-case](runtime.md#matching-messages). The second parameter is the message. Use `(on (tag args ...) when test => result)` with an optional guard. Keep the final `(else => result)` for unknown or malformed messages. An event body may return a state or the usual state and effects.
+`defevent` defines a two-argument procedure. The second parameter is the message. Use `(on (tag args ...) when test => result)` with an optional guard. Keep the final `(else => result)` for unknown or malformed messages. An event body may return a state or the usual state and effects.
 
 ## Functions and documentation
 

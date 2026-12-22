@@ -105,7 +105,7 @@ The application prelude supplies ordinary Chez expressions, data and procedures 
 | Pass a function | `(fn [x] (+ x 1))` | `(lambda (x) (+ x 1))` |
 | Multiple arities | `(fn case ([] 0) ([x] x))` | `(case-lambda [() 0] [(x) x])` |
 | Immutable record | `(defstruct Point {.x .y})` | `define-record-type` with immutable fields |
-| Model with defaults | `(defstruct Count {.n 0})` | `define-model` |
+| Model with defaults | `(defstruct Count {.n 0})` | `(defstruct Count [n 0])` from `(moi syntax)` |
 | Keyed view | `(defview title [s] ...)` | `define-component` |
 | Writable signal | `(defsignal clicks 0)` | `(define clicks (reactive/signal 0 'clicks))` |
 | Read a cell | `@clicks` | `(reactive/get clicks)` |

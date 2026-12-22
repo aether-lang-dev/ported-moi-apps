@@ -28,7 +28,7 @@
 ;; or evaluating defaults from the user's project.
 (define (record-guide d)
   (define form (decl-form d))
-  (and (memq (head form) '(defstruct define-model))
+  (and (eq? (head form) 'defstruct)
        (id (nth (children form) 1))
        (let* ([type (id (nth (children form) 1))]
               [name (and (decl-original d) (symbol->string (decl-original d)))]
@@ -55,8 +55,6 @@
            [(and (eq? (head form) 'defstruct) (equal? name type))
             (make-guide (list fields) "Construct a record with one value per field in declaration order."
               result (format "(~a)" (join (cons "@" fields) " ")))]
-           [(equal? name (string-append "make-" type))
-            (make-guide '(()) "Initialize all fields from their declared defaults." result "(@)")]
            [(equal? name (string-append type "-update"))
             (make-guide '(("record" "{.field value ...}"))
               (format "Copy a `~a` record. Supply each changed field once and keep the remaining values." type)

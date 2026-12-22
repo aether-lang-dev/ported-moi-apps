@@ -6,7 +6,7 @@
         '("executable" . "Devices") '("version" . "0.1.0") '("versionCode" . 1)))
 (for-each (lambda (module)
   (save (path app "main.moi")
-    (format "(import moi/container ~a)\n(container/run 0 (fn [model event] model) (fn [model] (container/label :title \"Probe\")))"
+    (format "(import moi/view ~a)\n(view/run 0 (fn [model event] model) (fn [model] (view/label :title \"Probe\")))"
             (if module (cat "moi/" module) "")))
   (let* ([file (built (moi "build" app "--target" platform-name "--release"))]
          [entry (if desktop "Devices.exe" (cat "lib/" platform-name "/libmain.so"))]

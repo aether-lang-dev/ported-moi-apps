@@ -1,4 +1,4 @@
-(import (chezscheme) (prefix (moi) moi:) (prefix (moi view) view/)
+(import (chezscheme) (only (moi syntax) defevent) (prefix (moi) moi:) (prefix (moi view) view/)
         (prefix (moi canvas) c:) (prefix (moi layout) l:)
         (day model) (day view))
 
@@ -10,10 +10,9 @@
 (define (transition n s event then)
   (mark n)
   (moi:with-effects (reduce s event) (moi:after then .85)))
-(define (update s event)
-  (moi:event-case event
-    [(start) (moi:with-effects s (moi:after 'intro .02) (moi:after 'open-calendar .95))]
-    [(timer key dt)
+(defevent update [s event]
+    [on (start) => (moi:with-effects s (moi:after 'intro .02) (moi:after 'open-calendar .95))]
+    [on (timer key dt) =>
      (case key
        [(intro) (plan-update (reduce s '(intro)) [wind 18] [awake #t])]
        [(open-calendar) (transition 0 s '(calendar) 'close-calendar)]
@@ -40,6 +39,6 @@
         (moi:with-effects (plan-update s [active #f]) (moi:after 'done .12))]
        [(done) (mark 7) s]
        [else (reduce s (list key))])]
-    [else s]))
+    [else => s])
 (suppress-greeting #t)
 (view/run-viewport (make-state (day-key 2026 12 13)) update view)

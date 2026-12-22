@@ -18,8 +18,8 @@
       (let ([log (string-downcase (bad #f "publish" (tmp "unused") "--output" temp))])
         (ensure (or (find-at log "asset path") (find-at log "executable base")) "Unexpected rejection ~a" log))))
     '("../outside.svg" "a\\bad.png" "aux.ttf" "bad.exe" "x:bad.ttf" ".hidden.svg" "empty//x.svg"))
-  (save (path app "main.moi") "(import (shapes) moi/container)
-(container/run 0 (fn [m e] m) (fn [m] (container/label :page caption)))")
+  (save (path app "main.moi") "(import (shapes) moi/view)
+(view/run 0 (fn [m e] m) (fn [m] (view/label :page caption)))")
   (let* ([file (built (moi "build" app "--release" "--target" dest))]
          [assets (filter (lambda (s) (find-at s "content/packages/")) (entries file))])
     (expect (length assets) => 2)

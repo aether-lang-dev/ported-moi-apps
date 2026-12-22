@@ -1,5 +1,5 @@
 (library (sample)
-  (export (rename (lambda anonymous) (define declare) (define-model schema))
+  (export (rename (lambda anonymous) (define declare) (define-record-type schema))
           twice point make-point point-x point-y value.with.dots)
   (import (chezscheme) (moi state))
   (define-record-type point (fields x y))

@@ -49,7 +49,7 @@
   (set! result #f)
   (request-permission "test" record)
   (set! pending 1)
-  (run-app #f #f)
+  (run #f (lambda (m e) m) void)
   (expect (zero? ((scheme-start))))
   (expect closed?)
   (expect (not result))

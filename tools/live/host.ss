@@ -7,15 +7,11 @@
         (prefix (moi share) share/)
         (prefix (moi notifications) notifications/)
         (prefix (moi media-session) media-session/)
-        (prefix (moi ui tree) legacy-tree:)
-        (prefix (moi container) legacy-container:)
-        (prefix (moi container tree) legacy-container-tree:)
         (prefix (moi private language) app:)
         (prefix (moi canvas) c:) (prefix (moi android) android:)
         (moi storage) (prefix (moi files) fs:)
         (prefix (moi clipboard) clip:) (prefix (moi gamepad) pad:)
         (prefix (moi camera) camera:) (prefix (moi database) db:) (prefix (moi http) http:)
-        (prefix (moi playback) player:)
         (prefix (moi navigation) nav:) (prefix (moi navigation ui) screen:)
         (prefix (moi controls) controls:) (prefix (moi diagnostics) diagnostics:)
         (prefix (moi reactive) r:) (prefix (moi syntax) syn:) (prefix (moi fields) fields:)
@@ -24,7 +20,7 @@
 
 ;; Reject a bad view on a disposable tree before handing it the running tree.
 (define (check mode view model)
-  (unless (memq mode '(canvas legacy))
+  (unless (eq? mode 'canvas)
     (let* ([screen (c:viewport)] [safe (c:safe-area)]
            [description (case mode
                           [(viewport) (view model screen safe)]
