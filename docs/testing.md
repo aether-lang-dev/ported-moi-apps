@@ -458,7 +458,7 @@ Release packaging regenerates the reference and checks it against the bundled in
 
 ### Sign the downloads
 
-For a regular SDK release, run the following from the tested commit. For an explicitly requested release with apps, stage all six collections, standalone demos and both legacy demo upgrades alongside the SDK files and add `--with-examples` to `release-guide`.
+For a regular SDK release, run the following from the tested commit. For an explicitly requested release with apps, stage all six collections and standalone demos alongside the SDK files and add `--with-examples` to `release-guide`.
 
 ```powershell
 .\moi.cmd tools release-guide --source dist/v1.1.0 --output build/release-notes.md
@@ -477,7 +477,7 @@ The packaging script stages the mascot as a project and runs the same `--release
 .\moi.cmd tools verify-demo --source build/distribution
 ```
 
-For the older signing key, use `moi tools verify-apks --source dist/v1.0.0 --legacy` with the two downloaded legacy APKs. Packaging and APK verification require no Python.
+For archived mascot upgrades signed with the original certificate, use the verification tools from the matching signed SDK tag. The 2.0 release guide lists one signing lineage per ABI.
 
 Stage the Windows ZIP and both APKs from `build/distribution/`. Other Windows builds can overwrite the convenience copy in `build/`. Pass `--source build/distribution` to `moi test --suite android` or `moi test --suite stability` to run the exact distribution builds. Android may reject a downgrade or an upgrade signed with another key. Use a fresh test AVD for incompatible installations.
 

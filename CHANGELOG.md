@@ -54,7 +54,7 @@
 ## 0.85.0 · API stabilization and ecosystem migration
 
 - Review the [47 SDK libraries](docs/api-stability.md) in VS Code and Zed 0.48.0. Hover over an import for its stability and replacement guidance. All existing compatibility libraries remain available to Scheme consumers.
-- Run `moi tools api-manifest` to check the [versioned SDK contract](api/0.85.0.scm). CI detects changes to declarations, settings, package schemas, native headers and platform guarantees.
+- Run `moi tools api-manifest` to check the [versioned SDK contract](https://github.com/moi-meta/moi/blob/v0.85.0/api/0.85.0.scm). CI detects changes to declarations, settings, package schemas, native headers and platform guarantees.
 - Follow the [upgrade guide](docs/sdk-upgrades.md) for all 23 new package versions. The schema 2 catalog retains 57 existing releases. Schema 1 stays available for older SDKs. Explicit candidate lists cover 1.0.0-rc.1 and 1.0.0-rc.2 without admitting arbitrary prereleases.
 - **Upgrade requirement**. New package pins require SDK 0.85.0 or a compatible 1.0 SDK. Keep the original pins when rolling back. Swatches 5.0.0 requires Spectrum 3.0.0 and mpv 4.0.0 requires playback 0.4.0. Select previews by exact version.
 - Existing projects can continue using compatible pins. Plugin ABI 2 stays unchanged. The feature freeze starts here. Actual candidate binaries and physical device validation come next.

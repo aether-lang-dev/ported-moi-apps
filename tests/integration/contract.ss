@@ -1,5 +1,5 @@
 ;; Compare whole snapshots, independently of the docs-only api export.
-(define baseline "api/2.0.0-alpha.1.scm")
+(define baseline "api/2.0.0.scm")
 (define copy (tmp "candidate.scm"))
 (define original (replace (text baseline) "\r" ""))
 (define (compare) (moi "tools" "api-manifest" "--source" copy))

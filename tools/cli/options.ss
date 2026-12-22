@@ -10,7 +10,7 @@
   '(service runs app baseline candidate metric percentile max-ratio pattern hertz budget))
 (define flags
   (append history-flags suite-flags '(pin check dry-run cache dev json release host-only pick reset disabled selected offline write-lock no-shrink
-                        restore scheme checkout publish warm-framework legacy prepare-only headless with-examples undo save edits)))
+                        restore scheme checkout publish warm-framework prepare-only headless with-examples undo save edits)))
 (define values-needed
   (append suite-values '(template previous certificate record rewind exclude suite registry kind project sha256 format target renderer seconds output serial name site flavor filter
                          editor expression replace speed width height theme radius font-size id source repository version)))
@@ -131,7 +131,7 @@
     '((write-lock build) (offline doctor upgrade check deps build run package test)
       (flavor release doctor upgrade check build run test deps package add update remove) (suite test) (headless emulator) (prepare-only emulator) (check fmt lint) (scheme repl) (dev add) (kind new) (template new) (pin new) (name new) (id new)
       (json history motion inspect search info) (registry upgrade search info add update test) (sha256 add update)
-      (previous release) (certificate release) (project api release doctor upgrade add remove update tools) (source api release tools test) (repository tools) (version tools) (publish tools) (checkout tools) (legacy tools) (warm-framework tools) (format package) (host-only setup doctor prepare) (release build prepare package)))
+      (previous release) (certificate release) (project api release doctor upgrade add remove update tools) (source api release tools test) (repository tools) (version tools) (publish tools) (checkout tools) (warm-framework tools) (format package) (host-only setup doctor prepare) (release build prepare package)))
   (when (option 'write-lock) (ensure (and input (not desktop?)) "Use --write-lock with an Android project build"))
   (when flavor
     (ensure (and (namespace? flavor) (<= (len flavor) 32) (not (option 'suite)) (not (equal? package-format "library")))

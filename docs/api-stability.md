@@ -4,7 +4,7 @@ Use the status of the **import** to choose an interface. In VS Code or Zed, hove
 
 ## Library inventory
 
-The beta preserves the [2.0 alpha contract](../api/2.0.0-alpha.1.scm) covering 42 SDK libraries. The table covers 39 stable interfaces. Three remain experimental. The SDK itself is a prerelease.
+RC1 freezes the [2.0 contract](../api/2.0.0.scm) covering 42 SDK libraries. The table covers 39 stable interfaces. Three remain experimental. The SDK itself is a prerelease.
 
 | Stable interfaces | Imports |
 | --- | --- |
@@ -38,12 +38,12 @@ The [native contract](plugins.md#native-interface) stays at ABI 2. Package-owned
 
 ## Review a change
 
-Compare the [2.0 alpha contract](../api/2.0.0-alpha.1.scm) against the [1.1 contract](../api/1.1.0.scm) to review removals.
+Compare the [2.0 contract](../api/2.0.0.scm) against the [1.1 contract](https://github.com/moi-meta/moi/blob/v1.1.0/api/1.1.0.scm) to review removals.
 
 ```sh
 moi tools api-manifest
 moi tools api-manifest --output build/proposed.scm
-git diff --no-index api/2.0.0-alpha.1.scm build/proposed.scm
+git diff --no-index api/2.0.0.scm build/proposed.scm
 moi test --suite contract
 ```
 

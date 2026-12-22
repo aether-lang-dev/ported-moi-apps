@@ -13,7 +13,7 @@ Keep [1.1.0](https://github.com/moi-meta/moi/releases/tag/v1.1.0) available for 
 - [x] Retire obsolete shell and Python launchers, historical source converters, old option spellings and legacy readers from active SDK paths. Keep hash verification and historical release data.
 - [x] Review the new public contract, align compiler, CLI and editor diagnostics, update migration guidance and test the SDK without depending on unpublished packages.
 
-The [reviewed contract](api/2.0.0-alpha.1.scm) has 42 public libraries and 781 export rows. The [migration guide](docs/sdk-upgrades.md#moving-to-20) covers replacement APIs and SDK selection. All 24 existing package pins exclude this alpha. The [alpha release probes](https://github.com/moi-meta/moi/blob/v2.0.0-alpha.1/docs/testing.md#package-migration) used separate archives to exercise offline restore without changing the catalog.
+The [reviewed contract](api/2.0.0.scm) has 42 public libraries and 781 export rows. The [migration guide](docs/sdk-upgrades.md#moving-to-20) covers replacement APIs and SDK selection. All 24 existing package pins exclude this alpha. The [alpha release probes](https://github.com/moi-meta/moi/blob/v2.0.0-alpha.1/docs/testing.md#package-migration) used separate archives to exercise offline restore without changing the catalog.
 
 ### 2.0.0-beta.1 · Package migration
 
@@ -760,7 +760,7 @@ The [release suite](tests/integration/reports.ss) streams a measurement from CSV
 
 ### 0.85.0 · API stabilization and ecosystem migration
 
-The [public API policy](README.md#versioning) now has a [reviewed baseline](api/0.85.0.scm). The planned 1.0 feature set is frozen. Candidate validation can still uncover necessary corrections.
+The [public API policy](README.md#versioning) now has a [reviewed baseline](https://github.com/moi-meta/moi/blob/v0.85.0/api/0.85.0.scm). The planned 1.0 feature set is frozen. Candidate validation can still uncover necessary corrections.
 
 - [x] Classify all 47 SDK libraries. Keep 40 stable interfaces, three experimental libraries and four compatibility imports. Retain the three old UI aliases with replacements in `moi/view` and `moi/view/tree`. Prefer explicit playback and metadata packages.
 - [x] Document [deprecation windows and migration](docs/api-stability.md). Retain plugin ABI 2 and revision 1 of the playback, host and metadata services. Review callback ownership, worker shutdown, target availability and fallback behavior.
@@ -772,7 +772,7 @@ The [public API policy](README.md#versioning) now has a [reviewed baseline](api/
 
 ### 1.0.0-rc.1 · Feature freeze
 
-- [x] Make [RC1](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.1) opt-in. The installer preserves an existing launcher. Select the candidate per project with [`.moi-version`](docs/sdk-upgrades.md#try-rc1). Compare all 1,527 public contract rows against [0.85.0](api/0.85.0.scm), including the grammar and plugin ABI 2. Accept only fixes and necessary compatibility corrections.
+- [x] Make [RC1](https://github.com/moi-meta/moi/releases/tag/v1.0.0-rc.1) opt-in. The installer preserves an existing launcher. Select the candidate per project with [`.moi-version`](docs/sdk-upgrades.md#try-rc1). Compare all 1,527 public contract rows against [0.85.0](https://github.com/moi-meta/moi/blob/v0.85.0/api/0.85.0.scm), including the grammar and plugin ABI 2. Accept only fixes and necessary compatibility corrections.
 - [x] Check the Windows installer with the source and prebuilt archives, the stable launcher, pinned CLI and language server, VS Code activation, Zed WebAssembly and both highlighters. [Clean runners](https://github.com/moi-meta/moi/actions/runs/50849081995) installed the SDK on Linux x64 and both Mac architectures. A fresh Android toolchain built a pinned counter that cold-started and preserved its count across Home and resume on the 16 KiB x86-64 emulator.
 - [x] Verify [23 published packages](docs/sdk-upgrades.md#validation) across 112 resolver combinations and check offline rollback. Launch the combined release on all four desktop targets and the emulator. Keep Gradle task history separate across concurrent releases. Check both Android ABIs, store isolation and preview packages. Android ARM64 is build-only for RC1.
 - [x] Check all 18 example sources for Windows and Android ARM64 and run 47 host tests across eight example projects. Use disposable fixtures for release checks. Keep example binaries manual and out of SDK downloads.
@@ -786,7 +786,7 @@ The [public API policy](README.md#versioning) now has a [reviewed baseline](api/
 
 ### 1.0.0 · Stable release
 
-The [1.x versioning rules](README.md#versioning) apply. The 1.0 release uses the [0.85.0 contract](api/0.85.0.scm) unchanged. See [production validation](docs/testing.md#stable-release-coverage) for the scope of the sign-off.
+The [1.x versioning rules](README.md#versioning) apply. The 1.0 release uses the [0.85.0 contract](https://github.com/moi-meta/moi/blob/v0.85.0/api/0.85.0.scm) unchanged. See [production validation](docs/testing.md#stable-release-coverage) for the scope of the sign-off.
 
 - [x] **Public contract.** Retain 1,527 checked contract rows, the application grammar and native plugin ABI 2. Protect the 40 stable libraries, document the three experimental libraries and retain four compatibility imports.
 - [x] **Ecosystem.** Check all 23 active package releases across 112 resolution combinations, combined runtime fixtures, offline restoration and rollback. Preserve earlier pins.

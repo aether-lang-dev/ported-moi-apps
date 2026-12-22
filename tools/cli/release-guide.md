@@ -14,11 +14,10 @@
 **Build your own app** with the [one-line SDK installer](@repo@/blob/v@version@/README.md#installation). It downloads the toolchain for your platform. For editor support, get [VS Code](@assets@/moi-language-@editor@.vsix) or [Zed](@assets@/moi-zed-@editor@.zip) and follow [editor setup](@repo@/blob/v@version@/docs/editors.md).
 
 <details>
-<summary>Legacy Android upgrades, installer files and checksums</summary>
+<summary>Installer files and checksums</summary>
 
 | File | When you need it |
 | --- | --- |
-| Legacy [ARM64](@assets@/moi-legacy-arm64-v8a.apk) · [x86-64](@assets@/moi-legacy-x86_64.apk) | Only for a robot demo originally installed with the 0.1.1–0.7.0 signing key. Choose the same architecture and key for upgrades. |
 | [moi-source.zip](@assets@/moi-source.zip) | Versioned SDK sources used by the installer. GitHub also generates two source archives automatically. |
 | [moi-sdk-windows-x64.zip](@assets@/moi-sdk-windows-x64.zip) | Prebuilt Chez toolchain and cache used by the Windows installer. |
 | [registry-v2.json](@assets@/registry-v2.json) | Package versions, supported targets and checksums used by the CLI. |

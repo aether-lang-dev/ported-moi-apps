@@ -6,7 +6,7 @@ The SDK includes these guides. Run `moi docs` for a topic list or `moi docs inde
 
 [Browse the SDK and package reference](https://moi-meta.github.io/moi/v2.0.0-beta.1/) for signatures, source, versions and examples. To find an API without an editor, try `moi api search --filter ui/button`. [Export an offline reference or compare signatures across SDKs](projects.md#search-and-compare-apis).
 
-See the [library stability policy](api-stability.md) and [checked API manifest](../api/2.0.0-alpha.1.scm) for the [2.0 beta](sdk-upgrades.md#moving-to-20). [Upgrade to 1.1.0](sdk-upgrades.md#upgrade-a-project) or review the [package migration table](sdk-upgrades.md#package-migration-table).
+See the [library stability policy](api-stability.md) and [checked API manifest](../api/2.0.0.scm) for the [2.0 candidate](sdk-upgrades.md#moving-to-20). [Upgrade to 1.1.0](sdk-upgrades.md#upgrade-a-project) or review the [package migration table](sdk-upgrades.md#package-migration-table).
 
 ## From a counter to an application
 

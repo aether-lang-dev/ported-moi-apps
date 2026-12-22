@@ -104,7 +104,7 @@
 (define (verify-release abi)
   (define desktop (equal? abi "windows"))
   (define file (path dist (if desktop "moi-windows-x64.zip"
-                             (cat (if (option 'legacy) "moi-legacy-" "moi-") abi ".apk"))))
+                             (cat "moi-" abi ".apk"))))
   (define data (bytes file))
   (define index (zip-index data))
   (define prefix (if desktop "" "assets/"))

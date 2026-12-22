@@ -450,6 +450,7 @@
       (expect (and (>= (length sources) 18) (member "hello.moi" sources) (member "sona" sources)))
       (expect (= (length ids) (length (unique ids))))
       (expect (member "org.moi.scheme" ids))
+      (expect (not (exists (lambda (name) (starts? name "moi-legacy-")) files)))
       (complete! files (reverse files))
       (reject! (lambda () (complete! files (cdr files))))
       (reject! (lambda () (complete! files (cons "unlisted.zip" files))))
