@@ -16,6 +16,9 @@
     => (begin (view/system-bars! #t #f) page))
   (on :toggle []
     => (Page-update page {.visible (not page.visible)}))
+  (on :back []
+    => (moi/log-line "Back with tile mounted")
+       (Page-update page {.visible #f}))
   (on :language []
     => (Page-update page {.rtl (not page.rtl)}))
   (on :theme []
@@ -36,7 +39,8 @@
 
 (defview screen [page]
   (let [settings (if page.night "night" "day")]
-    (view/themed (if page.night theme/night theme/day)
+    (view/with ([view/on-back (and page.visible (view/native-views?) '(back))]
+                [view/themed (if page.night theme/night theme/day)])
       (view/direction (if page.rtl 'rtl 'ltr)
         (view/stack :screen :center :start
           (view/inset :page 12
