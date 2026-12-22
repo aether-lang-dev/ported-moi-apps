@@ -1,5 +1,12 @@
 # Release notes
 
+## 2.0.0-alpha.1 · SDK cleanup
+
+- **Prerelease for projects without external dependencies.** [Migration guide](https://github.com/moi-meta/moi/blob/v2.0.0-alpha.1/docs/sdk-upgrades.md#moving-to-20). Keep package-based projects on 1.1.0 until the beta. The stable installer stays on 1.1.0.
+- Use `defstruct`, `defevent`, `moi/run` and `view/run`. Removed `define-model`, `event-case`, `run-app`, the model and UI forwarding imports, combined playback and automatic media staging. This major transition makes a one-time exception to the deprecation waiting period.
+- Use explicit Scheme imports, the standard launchers and double-dash CLI options. Run historical source conversions with 1.1.0. Use schema 2 for registry and editor data. A prerelease minimum no longer enables untested sibling candidates.
+- VS Code and Zed 0.50.0 share the updated SDK diagnostics and public reference. Archived documentation remains accessible. Native plugin ABI 2 and provider revisions are unchanged.
+
 ## 1.1.0 · Public API reference
 
 - [Explore the SDK and 24 packages](https://moi-meta.github.io/moi/v1.1.0/) before installing a dependency. Search declarations, compare package versions and share direct links to examples, signatures and source.

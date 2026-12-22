@@ -8,10 +8,12 @@ Keep [1.1.0](https://github.com/moi-meta/moi/releases/tag/v1.1.0) available for 
 
 ### 2.0.0-alpha.1 · Remove obsolete SDK interfaces
 
-- [ ] Replace define-model and event-case with defstruct and the shared event matcher. Remove moi/model, the three UI forwarding libraries, the combined playback import and implicit media package selection.
-- [ ] Remove run-app, the legacy draw scheduler and implicit Scheme imports. Preserve permission callbacks, idle wakeups and explicit Chez entry points.
-- [ ] Retire obsolete shell and Python launchers, historical source converters, old option spellings and legacy readers from active SDK paths. Keep hash verification and historical release data.
-- [ ] Review the new public contract, align compiler, CLI and editor diagnostics, update migration guidance and test the SDK without depending on unpublished packages.
+- [x] Replace define-model and event-case with defstruct and the shared event matcher. Remove moi/model, the three UI forwarding libraries, the combined playback import and implicit media package selection.
+- [x] Remove run-app, the legacy draw scheduler and implicit Scheme imports. Preserve permission callbacks, idle wakeups and explicit Chez entry points.
+- [x] Retire obsolete shell and Python launchers, historical source converters, old option spellings and legacy readers from active SDK paths. Keep hash verification and historical release data.
+- [x] Review the new public contract, align compiler, CLI and editor diagnostics, update migration guidance and test the SDK without depending on unpublished packages.
+
+The [reviewed contract](api/2.0.0-alpha.1.scm) has 42 public libraries and 781 export rows. The [migration guide](docs/sdk-upgrades.md#moving-to-20) covers replacement APIs and SDK selection. All 24 existing package pins exclude this alpha. [Release probes](docs/testing.md#package-migration) use separate archives and exercise offline restore without changing the catalog.
 
 ### 2.0.0-beta.1 · Package migration
 

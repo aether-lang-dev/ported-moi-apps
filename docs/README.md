@@ -4,9 +4,9 @@ Build a [first project](../README.md#create-a-project), then follow the path tha
 
 The SDK includes these guides. Run `moi docs` for a topic list or `moi docs index` to read this page offline. For project-specific instructions, see [coding assistants](projects.md#coding-assistants).
 
-[Browse the SDK and package reference](https://moi-meta.github.io/moi/v1.1.0/) for signatures, source, versions and examples. To find an API without an editor, try `moi api search --filter ui/button`. [Export an offline reference or compare signatures across SDKs](projects.md#search-and-compare-apis).
+[Browse the SDK and package reference](https://moi-meta.github.io/moi/v2.0.0-alpha.1/) for signatures, source, versions and examples. To find an API without an editor, try `moi api search --filter ui/button`. [Export an offline reference or compare signatures across SDKs](projects.md#search-and-compare-apis).
 
-See the [library stability policy](api-stability.md) and [checked API manifest](../api/0.85.0.scm) for the frozen feature set. [Upgrade to 1.1.0](sdk-upgrades.md#upgrade-a-project) or review the [package migration table](sdk-upgrades.md#package-migration-table).
+See the [library stability policy](api-stability.md) and [checked API manifest](../api/2.0.0-alpha.1.scm) for the [2.0 alpha](sdk-upgrades.md#moving-to-20). [Upgrade to 1.1.0](sdk-upgrades.md#upgrade-a-project) or review the [package migration table](sdk-upgrades.md#package-migration-table).
 
 ## From a counter to an application
 
@@ -31,7 +31,7 @@ Examples use the installed `moi` command unless they refer to files in the SDK c
 | Notify, share, add menus or use the tray | [Desktop and mobile integration](integration.md) | [Capability checks](capabilities.md) |
 | Play a sound or build a media player | [Sound effects](libraries.md#short-sound-effects), [playback](services.md#audio-and-video) and [Android media sessions](media-session.md) | [Sona](../examples/sona/) |
 | Reuse Scheme or publish a plugin | [Package-defined forms](extensions.md), [Scheme syntax](syntax.md), [library locks](libraries.md) and [package authoring](plugins.md) | [Palette](../examples/palette/) |
-| Upgrade moi and pinned packages | [SDK selection](projects.md#pin-a-project-to-an-sdk), [dependency upgrades](libraries.md#upgrade-a-pinned-project) and the [0.85 migration guide](sdk-upgrades.md) | [Upgrade rehearsal](../tests/integration/upgrade.ss) |
+| Upgrade moi and pinned packages | [SDK selection](projects.md#pin-a-project-to-an-sdk), [dependency upgrades](libraries.md#upgrade-a-pinned-project) and the [2.0 migration guide](sdk-upgrades.md) | [Upgrade rehearsal](../tests/integration/upgrade.ss) |
 | Select Android SDKs by edition | [Distribution flavors](distribution.md#distribution-flavors), [manifest fields](libraries.md#android-plugin-fields) and [native views](native-views.md) | [Native tiles](../tests/fixtures/distributions/README.md) |
 
 ## Understand the SDK
