@@ -15,10 +15,19 @@
 (copy-tree (if application? "tests/live-app" "tests/live") project-dir)
 (write-json config (obj (cons "id" id) '("name" . "Live test") '("executable" . "Rehearsal")
                        '("version" . "1.0.0") '("versionCode" . 1)))
-(when (option 'network)
-  (edit entry "(import" (if application? "(import moi/websocket moi/http" "(import (prefix (moi websocket) ws:) (prefix (moi http) http:)")))
+;; Every source swapped into the watcher must retain its native imports.
+(define (with-live-imports source)
+  (replace source "(import"
+    (cat "(import"
+         (if (option 'cinema)
+             (if application? " moi-mpv:cinema" " (prefix (moi-mpv) cinema:)") "")
+         (if (option 'network)
+             (if application? " moi/websocket moi/http"
+                 " (prefix (moi websocket) ws:) (prefix (moi http) http:)") ""))))
+(save entry (with-live-imports (text entry)))
 (when (option 'cinema)
-  (edit entry "(import" (if application? "(import moi-mpv:cinema" "(import (prefix (moi-mpv) cinema:)"))
+  (load "tests/alpha-packages.ss")
+  (stage-alpha-packages! '("moi-playback" "moi-mpv"))
   (moi "add" "moi-mpv" "--project" project-dir))
 (when (option 'library)
   (put "addon/moi-package.json" "{\"name\":\"addon\",\"version\":\"1.0.0\"}")
@@ -189,7 +198,7 @@
   (has (interactive '("(error 'live \"expected-test-condition\")" "(+ delta" " 2)")) "expected-test-condition" "\n42\n")
   (when desktop (repl-races)))
 (define (editor-test)
-  (define editor (text "tests/live-views.moi"))
+  (define editor (with-live-imports (text "tests/live-views.moi")))
   (save main-file editor)
   (let* ([id (caddr (split (paint "Editor 0 " " #t t 0") " "))]
          [nodes (array (inspect) "nodes")]
@@ -278,7 +287,7 @@
        "paused" "13.5" "(motion/tween 0.35 'linear)")
   (bad "supported easing" "motion" "tween 1 unknown" "--target" platform-name)
   (expect (ref (motion! "show") "value") => 13.5)
-  (editor-replacement (text "tests/live-replace.moi") #t)
+  (editor-replacement (with-live-imports (text "tests/live-replace.moi")) #t)
   (bad "Select an animation" "motion" "show" "--target" platform-name))
 (define (rewind-test)
   (define (history! . args) (json:parse (apply command "history" "--json" args)))
@@ -320,7 +329,7 @@
     (paint "Original 13 #f " " 37")
     (history! "--clear")))
 (define (replacement-test)
-  (define original (text "tests/live-replace.moi"))
+  (define original (with-live-imports (text "tests/live-replace.moi")))
   (define library (replace (replace (text model-file) "update badge)" "update badge bump counter-update)")
                            "(def badge" "(defn bump [x] (+ x 1))\n  (def badge"))
   (define (attempt file s)
@@ -385,7 +394,8 @@
   (unless desktop
     ((if (option 'network) has lacks) (shell "dumpsys" "package" dev-package) "android.permission.INTERNET"))
   (let ([modules (lines (cat "build/dev-" platform-name "/modules.txt"))])
-    (for-each (lambda (m) (expect (and (member m modules) #t) => (option 'cinema))) '("playback" "plugin:moi-mpv")))
+    (expect (and (member "plugin:moi-mpv" modules) #t) => (option 'cinema))
+    (expect (member "playback" modules) => #f))
   (when desktop (expect (file? "build/dev-windows/native/libmpv-2.dll") => (option 'cinema)))
   (when (option 'cinema) (expect (raw "(import (prefix (moi-mpv) v:)) (not (v:player-action))") => "#t"))
   (when (option 'network) (expect (raw "(import (prefix (moi websocket) ws:)) (procedure? ws:perform)") => "#t"))
