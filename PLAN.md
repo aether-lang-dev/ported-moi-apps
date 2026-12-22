@@ -21,7 +21,7 @@ The [reviewed contract](api/2.0.0.scm) has 42 public libraries and 781 export ro
 - [x] Update the SDK snapshot, offline reference, package READMEs and both editors. Restore all six package-dependent example manifests on Windows and both Android ABIs without compiling apps. Rehearse indirect upgrades and failed rollbacks.
 - [x] Exercise media provider isolation, banner placement, retry and removal, billing commands and late replies. Verify all four store combinations in release builds for ARM64 and x86-64, including emulator launch, pause and resume. Simulate store events without purchases or live ad requests.
 
-The [SDK 2 index](https://moi-meta.github.io/moi-registry/registry-sdk2.json) retains all 105 earlier records. The 24 new ranges admit beta.1, the named rc.1 for upcoming validation and stable 2.x. SDKs 0.85 through 1.1 reject that range syntax, so the [previous index](https://moi-meta.github.io/moi-registry/registry-v2.json) stays unchanged. See [release probes](docs/testing.md#package-migration) and [the verified inputs](tests/fixtures/packages-200-beta1.json).
+The [SDK 2 index](https://moi-meta.github.io/moi-registry/registry-sdk2.json) retains all 105 earlier records. The 24 new ranges admit beta.1, the named rc.1 and stable 2.x. SDKs 0.85 through 1.1 reject that range syntax, so the [previous index](https://moi-meta.github.io/moi-registry/registry-v2.json) stays unchanged. See [release probes](docs/testing.md#package-migration) and [the verified inputs](tests/fixtures/packages-200-beta1.json).
 
 ### 2.0.0-rc.1 · Release validation
 
@@ -35,10 +35,11 @@ RC1 uses the [same package pins as beta.1](docs/sdk-upgrades.md#package-migratio
 
 ### 2.0.0 · Stable SDK
 
-- [x] Cache filtered thumbnails at device scale without changing the source size or pixel limit. Test repeated draws, zoom, full-resolution crops and renderer reset. Compare upload counts and frame times on a 10,000-row list.
-- [ ] Repeat the clean install, upgrade, full package and editor matrix against the final SDK. Review all failures, including queued or cancelled preview jobs, and investigate artwork cache pressure before signing off.
-- [ ] Audit the final SDK tree, all package repositories and extracted archives again. Remove any remaining obsolete entry points, adapters, generated clutter and unused files. Keep rejection tests, actionable diagnostics, live OS support, user data migrations and immutable release history.
-- [ ] Publish the verified SDK, signed checksums, versioned reference and migration guide. Promote the stable installer only after validating the release candidate and the package matrix. Preserve signed 1.x releases.
+- [x] Cache filtered thumbnails at device scale without changing the source size or pixel limit. Test repeated draws, zoom, full-resolution crops and renderer reset. The [paired 10,000-row benchmark](docs/testing.md#stable-20-artwork-scrolling) reduced uploads from 1,209 to 66. Repeated scrolling ran at about 60 FPS. Cold PNG decoding remains synchronous.
+- [x] Repeat clean installs, upgrades, package migration and editor checks. Exercise Windows GPU rendering, Linux, both preview Mac architectures, ARM64 Android packaging and x86-64 Android 11 and 15 emulators. Include the examples in [temporary validation](https://github.com/moi-meta/moi/actions/runs/51060201574) and check [ARM64 packages](https://github.com/moi-meta/moi/actions/runs/51064274220). Physical Android GPU and unplugged energy measurements are outside this run.
+- [x] Fix stale Android keyboard modes after Back. Test switching fields with the keyboard open and dismissed in a release build. Verify the emulator renderer fallback and guard the Windows Android benchmark against staging path changes.
+- [x] Audit the final SDK tree, all package repositories and extracted archives again. Remove any remaining obsolete entry points, adapters, generated clutter and unused files. Keep rejection tests, actionable diagnostics, live OS support, user data migrations and immutable release history.
+- [x] Publish the [SDK and signed checksums](https://github.com/moi-meta/moi/releases/tag/v2.0.0), [versioned reference](https://moi-meta.github.io/moi/v2.0.0/) and [migration guide](docs/sdk-upgrades.md#moving-to-20). Promote the stable installer after validation. Preserve signed 1.x releases and keep example downloads manual.
 
 ## After 1.0
 
