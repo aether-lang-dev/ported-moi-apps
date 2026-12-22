@@ -4,7 +4,7 @@ Use the status of the **import** to choose an interface. In VS Code or Zed, hove
 
 ## Library inventory
 
-The [2.0 alpha contract](../api/2.0.0-alpha.1.scm) inventories 42 SDK libraries. The table covers 39 stable interfaces. Three remain experimental. The SDK itself is a prerelease.
+The beta preserves the [2.0 alpha contract](../api/2.0.0-alpha.1.scm) covering 42 SDK libraries. The table covers 39 stable interfaces. Three remain experimental. The SDK itself is a prerelease.
 
 | Stable interfaces | Imports |
 | --- | --- |

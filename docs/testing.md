@@ -18,7 +18,7 @@ Workloads and build-speed tests keep logs, traces and measurements in `build/wor
 
 Run `moi test --suite package-assets --target windows` and repeat with `arm64-v8a` or `x86_64` to check namespaced assets, binary fidelity, decoder inclusion, rejected paths and unused pins in release artifacts.
 
-Run `moi test --suite ecosystem` on Windows to install five independent packages, run a component test, build all three release targets without an index, inspect packaged SVGs and notices and launch the Windows ZIP. Use `--registry https://moi-meta.github.io/moi-registry/registry-v2.json` for the live directory or `--source path/to/zips` for the same five local ZIPs. The [test project](../tests/ecosystem) includes both preview packages.
+Run `moi test --suite ecosystem` on Windows to install five independent packages, run a component test, build all three release targets without an index, inspect packaged SVGs and notices and launch the Windows ZIP. Use `--registry https://moi-meta.github.io/moi-registry/registry-sdk2.json` for the live directory or `--source path/to/zips` for the same five local ZIPs. The [test project](../tests/ecosystem) includes both preview packages.
 
 ## Testing an app
 

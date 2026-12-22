@@ -13,15 +13,15 @@ Keep [1.1.0](https://github.com/moi-meta/moi/releases/tag/v1.1.0) available for 
 - [x] Retire obsolete shell and Python launchers, historical source converters, old option spellings and legacy readers from active SDK paths. Keep hash verification and historical release data.
 - [x] Review the new public contract, align compiler, CLI and editor diagnostics, update migration guidance and test the SDK without depending on unpublished packages.
 
-The [reviewed contract](api/2.0.0-alpha.1.scm) has 42 public libraries and 781 export rows. The [migration guide](docs/sdk-upgrades.md#moving-to-20) covers replacement APIs and SDK selection. All 24 existing package pins exclude this alpha. [Release probes](docs/testing.md#package-migration) use separate archives and exercise offline restore without changing the catalog.
+The [reviewed contract](api/2.0.0-alpha.1.scm) has 42 public libraries and 781 export rows. The [migration guide](docs/sdk-upgrades.md#moving-to-20) covers replacement APIs and SDK selection. All 24 existing package pins exclude this alpha. The [alpha release probes](https://github.com/moi-meta/moi/blob/v2.0.0-alpha.1/docs/testing.md#package-migration) used separate archives to exercise offline restore without changing the catalog.
 
 ### 2.0.0-beta.1 · Package migration
 
-Use immutable package releases with an exact beta minimum, a named RC1 opt-in for release validation and an exclusive 3.0 boundary. Keep Charts and Markdown in preview. Verify all six package-dependent example manifests without building the apps. Check native package selection with standalone consumers, synthetic store callbacks and an emulator without making purchases or requesting ads.
+- [x] Publish [24 signed package releases](docs/sdk-upgrades.md#package-migration-table). Ship Spectrum before Swatches and Playback before mpv. Verify the signed source revisions, downloaded archive digests and exact dependencies. Keep Charts and Markdown in preview.
+- [x] Update the SDK snapshot, offline reference, package READMEs and both editors. Restore all six package-dependent example manifests on Windows and both Android ABIs without compiling apps. Rehearse indirect upgrades and failed rollbacks.
+- [x] Exercise media provider isolation, banner placement, retry and removal, billing commands and late replies. Verify all four store combinations in release builds for ARM64 and x86-64, including emulator launch, pause and resume. Simulate store events without purchases or live ad requests.
 
-- [ ] Verify and publish new versions of all 24 packages. Update SDK ranges and native manifests, publishing moi-spectrum before moi-swatches and moi-playback before moi-mpv. Test named candidate bounds and exact dependencies in a staged registry.
-- [ ] Update the registry, offline reference, package READMEs, both editors and project pins together. Verify clean and offline installs and keep earlier versions resolvable by the corresponding SDK.
-- [ ] Exercise media provider isolation, banner lifecycle and billing callback conformance. Share helpers only where behavior agrees.
+The [SDK 2 index](https://moi-meta.github.io/moi-registry/registry-sdk2.json) retains all 105 earlier records. The 24 new ranges admit beta.1, the named rc.1 for upcoming validation and stable 2.x. SDKs 0.85 through 1.1 reject that range syntax, so the [previous index](https://moi-meta.github.io/moi-registry/registry-v2.json) stays unchanged. See [release probes](docs/testing.md#package-migration) and [the verified inputs](tests/fixtures/packages-200-beta1.json).
 
 ### 2.0.0-rc.1 · Release validation
 

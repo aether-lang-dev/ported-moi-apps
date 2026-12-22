@@ -8,7 +8,7 @@
 
 [Install](#installation) · [First project](#create-a-project) · [Guides](docs/README.md) · [API reference](https://moi-meta.github.io/moi/v1.1.0/) · [Packages](https://moi-meta.github.io/moi-registry/) · [Stable downloads](https://github.com/moi-meta/moi/releases/latest) · [Release notes](CHANGELOG.md)
 
-**[2.0.0-alpha.1](docs/sdk-upgrades.md#moving-to-20)** removes obsolete SDK imports, the old drawing loop and historical CLI converters. [Browse the alpha reference](https://moi-meta.github.io/moi/v2.0.0-alpha.1/). Set `MOI_VERSION` for the installer only to opt in. Keep projects that use the published package catalog on 1.1.0 until the beta migration.
+**[2.0.0-beta.1](docs/sdk-upgrades.md#moving-to-20)** brings all 24 packages to the 2.0 SDK. [Browse the beta API](https://moi-meta.github.io/moi/v2.0.0-beta.1/) or [compare package versions](docs/sdk-upgrades.md#package-migration-table). Set `MOI_VERSION` to `2.0.0-beta.1` for the installer and select that version in `.moi-version`. The default installer and stable API links still target 1.1.0.
 
 **[moi 1.1.0](docs/sdk-upgrades.md)** supports Windows x64, Linux x64 and Android. macOS remains in preview on Apple silicon and Intel. See the [1.x compatibility policy](docs/api-stability.md).
 
@@ -254,6 +254,6 @@ moi follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), st
 - **Before 1.0.0**, compatible fixes increment the patch number. Features, deprecations and breaking changes increment the minor number and reset the patch to zero. The [release notes](CHANGELOG.md) identify breaking changes.
 - **From 1.0.0**, incompatible changes require a major release, compatible features and deprecations require a minor release, and compatible fixes require a patch release.
 
-The [API stability guide](docs/api-stability.md) classifies all 42 SDK libraries in the alpha. Follow the [upgrade guide](docs/sdk-upgrades.md) to move a project and its packages together.
+The [API stability guide](docs/api-stability.md) classifies all 42 SDK libraries in the beta. Follow the [upgrade guide](docs/sdk-upgrades.md) to move a project and its packages together.
 
 The public API covers the documented CLI commands, project settings, [runtime behavior](docs/runtime.md) and [Scheme procedures and macros](docs/runtime.md#public-libraries). Libraries under `(moi private …)` are internal. See the [roadmap](PLAN.md) for milestone status.

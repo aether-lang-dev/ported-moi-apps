@@ -1,5 +1,12 @@
 # Release notes
 
+## 2.0.0-beta.1 · Package migration
+
+- **Opt-in prerelease.** [Upgrade a project](https://github.com/moi-meta/moi/blob/v2.0.0-beta.1/docs/sdk-upgrades.md#moving-to-20) or keep the stable SDK and 1.1 pins together. The public SDK contract and native ABI 2 are unchanged from alpha.1.
+- All 24 packages have signed releases for this beta. Charts and Markdown remain previews. Daybreak, Folio, Palette, Relay, Sona and Tally use the new graph. The SDK retains the previous 105 releases.
+- VS Code and Zed 0.51.0 use the [versioned reference](https://moi-meta.github.io/moi/v2.0.0-beta.1/). Restore pins with `moi deps .` before restarting the language server.
+- Added regression checks for transitive updates, offline restores, Android provider isolation, banner lifecycle and synthetic billing callbacks.
+
 ## 2.0.0-alpha.1 · SDK cleanup
 
 - **Prerelease for projects without external dependencies.** [Migration guide](https://github.com/moi-meta/moi/blob/v2.0.0-alpha.1/docs/sdk-upgrades.md#moving-to-20). Keep package-based projects on 1.1.0 until the beta. The stable installer stays on 1.1.0.
