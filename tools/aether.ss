@@ -58,25 +58,57 @@
 
 ;; What Chez's expander leaves, made plain: a library's export is (lib name),
 ;; an app's own top-level name and a primitive are their symbols, a local is
-;; its name, and the wrapper that loads the libraries is dropped.
+;; its name, and the wrapper that loads the libraries is dropped. Two locals
+;; written alike, one inside the other (moi's macros have names of their
+;; own), are two names here too: the inner is top_2 where the outer is top.
 (define gens (make-hashtable symbol-hash eq?))       ; a generated name as written -> the symbol itself
 (define (name-of s)
   (let ([n (string->symbol (symbol->string s))])
     (when (or (gensym? s) (uninterned-symbol? s)) (hashtable-set! gens n s))
     n))
 (define (prim? x) (and (pair? x) (eq? (car x) '$primitive)))
+;; moi/async's cancel stops work, moi/state's a timer: both are written cancel
+(define work-cancel
+  (let ([e (copy-environment (scheme-environment))])
+    (eval '(import (prefix (moi private workers) w:)) e)
+    (cadr (cadr (caddr (expand 'w:cancel e))))))   ; (begin <the libraries loaded> <its place>)
+;; A record is called by its type's name in Aether, which starts with a
+;; capital: a page the app makes is a Page
+(define records (make-hashtable symbol-hash eq?))    ; page -> Page
+(define (capital s) (let ([s (symbol->string s)]) (string->symbol (string-append (string (char-upcase (string-ref s 0))) (substring s 1 (string-length s))))))
+(define (global n) (hashtable-ref records n n))
+(define in-scope '())                                ; the locals around: a symbol and its name here
+(define (plain-under vars k)
+  (fluid-let ([in-scope
+               (fold-left
+                 (lambda (scope v)
+                   (let* ([n (name-of v)]
+                          [taken? (lambda (n) (exists (lambda (e) (and (eq? (cdr e) n) (not (eq? (car e) v)))) scope))])
+                     (cons (cons v (if (taken? n) (let next ([i 2]) (let ([m (string->symbol (format "~a_~a" n i))]) (if (taken? m) (next (+ i 1)) m))) n))
+                           scope)))
+                 in-scope vars)])
+    (k (map (lambda (v) (cdr (assq v in-scope))) vars))))
 (define (plain x)
   (cond
-    [(symbol? x) (name-of x)]
+    [(symbol? x) (cond [(assq x in-scope) => cdr] [else (name-of x)])]
     [(not (pair? x)) x]
     [(eq? (car x) 'quote) (list 'quote (let q ([d (cadr x)]) (cond [(symbol? d) (name-of d)] [(pair? d) (cons (q (car d)) (q (cdr d)))] [else d])))]
     [(prim? x) (caddr x)]
     [(and (prim? (car x)) (eq? (caddr (car x)) '$top-level-value))
-     (let ([n (name-of (cadr (cadr x)))]) (if (= 3 (cadr (car x))) (list 'lib n) n))]
+     (let ([n (global (name-of (cadr (cadr x))))])
+       (cond [(eq? (cadr (cadr x)) work-cancel) '(lib cancel-work)] [(= 3 (cadr (car x))) (list 'lib n)] [else n]))]
     [(and (eq? (car x) 'begin) (pair? (cdr x)) (pair? (cadr x)) (prim? (car (cadr x)))
           (eq? (caddr (car (cadr x))) '$invoke-library))
      (plain (cons 'begin (cddr x)))]
     [(and (eq? (car x) 'begin) (pair? (cdr x)) (null? (cddr x))) (plain (cadr x))]
+    [(and (eq? (car x) 'lambda) (list? (cadr x)))
+     (plain-under (cadr x) (lambda (names) `(lambda ,names ,@(map plain (cddr x)))))]
+    [(eq? (car x) 'let)
+     (let ([vals (map (lambda (b) (plain (cadr b))) (cadr x))])
+       (plain-under (map car (cadr x)) (lambda (names) `(let ,(map list names vals) ,@(map plain (cddr x))))))]
+    [(memq (car x) '(letrec letrec*))
+     (plain-under (map car (cadr x))
+       (lambda (names) `(,(car x) ,(map (lambda (n b) (list n (plain (cadr b)))) names (cadr x)) ,@(map plain (cddr x)))))]
     [else (map plain x)]))
 
 ;; ---- the manifest: which arguments of a constructor are elements ----
@@ -106,7 +138,7 @@
     (filter (lambda (c) (not (memv c '(#\? #\!))))
             (map (lambda (c) (if (memv c '(#\- #\/ #\# #\>)) #\_ c)) (string->list (if (symbol? s) (symbol->string s) s))))))
 (define types (make-hashtable symbol-hash eq?))      ; a name's Aether type; a function's is what it gives
-(define kinds (make-hashtable symbol-hash eq?))      ; signal | computed | view | fn | def | inline | struct
+(define kinds (make-hashtable symbol-hash eq?))      ; signal | computed | view | fn | event | command | def | inline | struct
 (define params-of (make-hashtable symbol-hash eq?))  ; a function's parameters
 (define bodies (make-hashtable symbol-hash eq?))     ; a function's body, simplified
 (define param-types (make-hashtable symbol-hash eq?)); a function's parameters' types, once a call has said
@@ -128,6 +160,9 @@
 (define (cell-fn? x) (and (symbol? x) (eq? (hashtable-ref kinds x #f) 'fn) (cell-of? (hashtable-ref bodies x #f))))
 (define accessors (make-hashtable symbol-hash eq?))  ; Task-id -> id
 (define tags (make-hashtable symbol-hash eq?))       ; a message's tag -> the types of what it carries
+(define results (make-hashtable symbol-hash eq?))    ; the key of work done off the thread -> the type of what it gives
+(define arms-of (make-hashtable symbol-hash eq?))    ; a defevent's arms, as the app has them
+(define sent #f)                                     ; the type of what goes through the app's channels
 (define (elem t) (let ([n (string-length t)]) (if (and (> n 2) (string=? (substring t (- n 2) n) "[]")) (substring t 0 (- n 2)) (fail "not a list's type: " t))))
 
 ;; ---- the expansion, made what the app said: fields, records and the
@@ -136,6 +171,7 @@
 (define show-forms #f)
 (define counter 0)
 (define (fresh base) (set! counter (+ counter 1)) (string->symbol (format "~a_~a" base counter)))
+(define (loop? x) (and (pair? x) (eq? (car x) 'loop) (= 4 (length x)) (symbol? (cadr x)) (list? (caddr x))))
 (define (free x)
   (cond
     [(symbol? x) (list x)]
@@ -147,6 +183,10 @@
     [(eq? (car x) 'let)
      (append (apply append (map (lambda (b) (free (cadr b))) (cadr x)))
              (remp (lambda (v) (assq v (cadr x))) (free (cddr x))))]
+    ;; (loop name ((variable first) ...) body)
+    [(loop? x)
+     (append (apply append (map (lambda (b) (free (cadr b))) (caddr x)))
+             (remp (lambda (v) (or (eq? v (cadr x)) (assq v (caddr x)))) (free (cdddr x))))]
     [else (append (free (car x)) (free (cdr x)))]))
 ;; x with each name of env replaced by its value, no name of a value caught
 ;; by a binding inside
@@ -168,22 +208,27 @@
     [(eq? (car x) 'let)
      (let ([vals (map (lambda (b) (subst (cadr b) env)) (cadr x))])
        (under (map car (cadr x)) (cddr x) (lambda (names body) `(let ,(map list names vals) ,@body))))]
+    [(loop? x)
+     (let ([vals (map (lambda (b) (subst (cadr b) env)) (caddr x))])
+       (under (cons (cadr x) (map car (caddr x))) (cdddr x)
+         (lambda (names body) `(loop ,(car names) ,(map list (cdr names) vals) ,@body))))]
     [else (cons (subst (car x) env) (subst (cdr x) env))]))
 (define (uses name x) (length (filter (lambda (v) (eq? v name)) (free x))))
-;; A value that is a loop when written, or a call: not to be said twice,
-;; nor moved into a loop
+;; A value that is a loop when written, or a call, or makes something: not
+;; to be said twice, nor moved into a loop
 (define (heavy? x)
   (and (pair? x) (not (memq (car x) '(quote lib)))
-       (or (memq (car x) '(lambda map filter reverse list append iota))
+       (or (memq (car x) '(lambda map filter reverse list append iota loop with-output-to-string))
+           (member (car x) '((lib with-effects) (lib make-scope) (lib create)))
            (and (symbol? (car x)) (hashtable-ref kinds (car x) #f) #t)
            (exists heavy? x))))
 (define (literal? x) (or (number? x) (string? x) (boolean? x) (and (pair? x) (eq? (car x) 'quote))))
-(define (check? x)   ; a record's own check of its argument, which the Aether type is
-  (and (pair? x) (eq? (car x) 'if) (= 4 (length x)) (pair? (caddr x)) (eq? (car (caddr x)) 'assertion-violation)))
+(define (check? x)   ; a record's or a macro's own check of its argument, which the Aether type is
+  (and (pair? x) (eq? (car x) 'if) (= 4 (length x)) (pair? (caddr x)) (memq (car (caddr x)) '(assertion-violation error)) #t))
 ;; A record field's default: what the function moi keeps for it gives
 (define (default-of g)
   (let ([v ((#%$top-level-value g))])
-    (cond [(null? v) '(quote ())] [(or (number? v) (string? v) (boolean? v)) v] [else (fail "a default that is no literal: " v)])))
+    (cond [(null? v) '(quote ())] [(symbol? v) (list 'quote v)] [(or (number? v) (string? v) (boolean? v)) v] [else (fail "a default that is no literal: " v)])))
 ;; The name the app gave what p is: p is bound to it, perhaps by way of
 ;; another name of moi's making. The expander renames the app's names too,
 ;; and keeps how they are written; its own are g and a number.
@@ -193,9 +238,40 @@
 (define (said p body)
   (and (made? p) (pair? body) (eq? (car body) 'let) (= 1 (length (cadr body))) (eq? (cadr (car (cadr body))) p)
        (let ([n (car (car (cadr body)))]) (if (made? n) (said n (caddr body)) n))))
+;; (state/effects model [guard effect] ...), as its macro leaves it: the list
+;; of effects, each under its guard, or #f for something else
+(define (commands x env)
+  (define (look v) (cond [(and (symbol? v) (assq v env)) => (lambda (e) (look (cdr e)))] [else v]))
+  (cond
+    [(equal? x '(quote ())) '()]
+    [(symbol? x) (and (assq x env) (commands (look x) env))]
+    [(and (pair? x) (eq? (car x) 'let)) (commands (caddr x) (append (map (lambda (b) (cons (car b) (cadr b))) (cadr x)) env))]
+    [(and (pair? x) (eq? (car x) 'if) (= 4 (length x)) (pair? (caddr x)) (eq? (car (caddr x)) 'cons))
+     (let ([effect (look (cadr (caddr x)))] [more (commands (caddr (caddr x)) env)])
+       (and more (pair? effect) (eq? (car effect) 'if) (eq? (cadddr effect) #f)
+            (cons `(if ,(look (cadr effect)) ,(caddr effect) (void)) more)))]
+    [else #f]))
+(define (lib-head? x name) (and (pair? x) (equal? (car x) (list 'lib name))))
+(define (thunk? x) (and (pair? x) (eq? (car x) 'lambda) (null? (cadr x)) (= 3 (length x))))
+;; (view/slide open? [x y curve] [x y curve] el), as its macro leaves it: the
+;; element at the one place, or at the other and taking no input. The curves
+;; it goes by are not kept: nothing here moves (README.md).
+(define (slide-of x)
+  (and (lib-head? x 'with) (= 4 (length x)) (equal? (caddr x) '(quote slide))
+       (let ([shown (cadr x)])
+         (and (pair? shown) (eq? (car shown) 'if) (lib-head? (caddr shown) 'enter-from) (lib-head? (cadddr shown) 'inert)
+              (let ([here (list-ref (caddr shown) 4)] [there (caddr (caddr (cadddr shown)))])
+                (and (lib-head? here 'offset) (lib-head? there 'offset) (equal? (cadddr here) (cadddr there))
+                     `((lib slide) ,(cadr shown) ,(cadr here) ,(caddr here) ,(cadr there) ,(caddr there) ,(cadddr here))))))))
 (define (simplify x)
   (cond
     [(not (pair? x)) x]
+    ;; (let name ([i 0]) ... (name (+ i 1))), and do, which is one
+    [(and (pair? (car x)) (eq? (caar x) 'letrec) (= 1 (length (cadr (car x)))) (eq? (caddr (car x)) (car (car (cadr (car x)))))
+          (pair? (cadr (car (cadr (car x))))) (eq? (car (cadr (car (cadr (car x))))) 'lambda))
+     (let ([name (caddr (car x))] [f (cadr (car (cadr (car x))))])
+       `(loop ,name ,(map (lambda (v a) (list v (simplify a))) (cadr f) (cdr x)) ,(body-of (cddr f))))]
+    [(loop? x) `(loop ,(cadr x) ,(map (lambda (b) (list (car b) (simplify (cadr b)))) (caddr x)) ,(simplify (cadddr x)))]
     ;; '(unit pages) is (list 'unit 'pages): a message that carries something
     [(and (eq? (car x) 'quote) (pair? (cadr x)) (list? (cadr x)) (pair? (cdr (cadr x))) (for-all (lambda (d) (or (symbol? d) (literal? d))) (cadr x)))
      (cons 'list (map (lambda (d) (if (symbol? d) (list 'quote d) d)) (cadr x)))]
@@ -223,6 +299,7 @@
             [gone (filter (lambda (b)
                             (let ([v (cadr b)])
                               (or (symbol? v) (literal? v) (and (pair? v) (eq? (car v) 'lambda))
+                                  (and (lib-head? body 'slide) (eq? (list-ref body 6) (car b)))   ; the element itself
                                   (and (not (heavy? v)) (<= (uses (car b) body) 1)))))
                           bindings)]
             [kept (remp (lambda (b) (memq b gone)) bindings)]
@@ -235,9 +312,19 @@
          [(and (equal? f '(lib field-ref)) (pair? (caddr x))) (list 'field (cadr x) (cadr (caddr x)))]
          [(and (symbol? f) (hashtable-ref accessors f #f)) => (lambda (name) (list 'field (cadr x) name))]
          ;; a record field's default, kept by moi as a function of no arguments
-         [(and (pair? f) (eq? (car f) 'lib) (null? (cdr x)) (hashtable-ref gens (cadr f) #f))
+         [(and (pair? f) (eq? (car f) 'lib) (null? (cdr x)) (made? (cadr f)) (hashtable-ref gens (cadr f) #f))
           => default-of]
          [(and (symbol? f) (null? (cdr x)) (made? f) (hashtable-ref gens f #f)) => default-of]
+         ;; (state/extend-effects [next (step ...)] body), as its macro leaves
+         ;; it: next bound, its effects asked for first, then the body's own
+         [(and (equal? f '(lib receive-update)) (= 3 (length x)) (thunk? (cadr x)) (pair? (caddr x)) (eq? (car (caddr x)) 'lambda) (= 2 (length (cadr (caddr x)))))
+          (let* ([names (cadr (caddr x))] [body (caddr (caddr x))])
+            (if (and (pair? body) (eq? (car body) 'values) (eq? (cadr body) (car names)))
+                (caddr (cadr x))
+                (simplify `(let ([,(car names) ,(caddr (cadr x))]) ,body))))]
+         [(and (eq? f 'values) (= 3 (length x)) (commands (caddr x) '()))
+          => (lambda (effects) `((lib with-effects) ,(cadr x) ,@effects))]
+         [(slide-of x) => values]
          [(and (pair? f) (eq? (car f) 'lambda) (= (length (cadr f)) (length (cdr x))))
           (simplify `(let ,(map list (cadr f) (cdr x)) ,(caddr f)))]
          [(and (symbol? f) (eq? (hashtable-ref kinds f #f) 'inline))
@@ -291,14 +378,23 @@
                                [(pair? (car (cadr x))) "FieldError[]"] [else "Msg"])]
          [(eq? f 'or-else) (let ([t (type-of (cadr x) locals)]) (if (ends? t "?") (substring t 0 (- (string-length t) 1)) t))]
          [(equal? f '(lib with-effects)) (type-of (cadr x) locals)]
-         [(memq f '(for-all string=?)) "bool"]
+         [(memq f '(for-all string=? zero? odd? even? member)) "bool"]
+         [(memq f '(mod string-length char->integer)) "int"]
+         [(memq f '(string-upcase with-output-to-string)) "string"]
+         [(eq? f 'string-ref) "char"]
+         [(equal? x '(void)) "void"]
+         [(memq f '(display)) "void"]
+         ;; what a loop gives, by the ways out of it: going round again gives nothing yet
+         [(loop? x) (type-of (cadddr x) (append (map (lambda (b) (cons (car b) (type-of (cadr b) locals))) (caddr x)) locals))]
+         ;; (car event), a message's tag
+         [(and (eq? f 'car) (string=? (type-of (cadr x) locals) "Msg")) "string"]
          [(eq? f 'field)
           (let* ([t (type-of (cadr x) locals)] [fields (fields-of t)])
             (field-type (or (cdr (or (assq (caddr x) fields) (fail t " has no field " (caddr x)))) (fail "no type for " t "'s " (caddr x) ": say it in port.inc"))))]
          [(eq? f 'let) (type-of (caddr x) (append (map (lambda (b) (cons (car b) (type-of (cadr b) locals))) (cadr x)) locals))]
          [(eq? f 'begin) (type-of (car (last-pair x)) locals)]
          [(memq f '(format string-append number->string)) "string"]
-         [(memq f '(+ - * add1 sub1 max min))
+         [(or (memq f '(+ - * add1 sub1 max min)) (equal? f '(lib clamp)))
           (if (exists (lambda (a) (string=? (type-of a locals) "float")) (cdr x)) "float" (type-of (cadr x) locals))]
          ;; moi's / is exact, and rarely whole
          [(eq? f '/) "float"]
@@ -306,7 +402,8 @@
          [(eq? f 'length) "int"]
          [(eq? f 'iota) "int[]"]
          [(eq? f 'list->vector) (type-of (cadr x) locals)]
-         [(eq? f 'if) (type-of (caddr x) locals)]
+         [(and (eq? f 'if) (try (lambda () (type-of (caddr x) locals)))) => values]
+         [(eq? f 'if) (type-of (cadddr x) locals)]
          [(eq? f 'list)
           (if (and (pair? (cdr x)) (pair? (cadr x)) (eq? (car (cadr x)) 'quote) (symbol? (cadr (cadr x)))) "Msg"
               (string-append (type-of (cadr x) locals) "[]"))]
@@ -316,9 +413,10 @@
           (string-append (type-of (caddr (cadr x)) (with-params (cadr (cadr x)) (list (elem (type-of (caddr x) locals))))) "[]")]
          [(equal? f '(lib get)) (type-of (cadr x) locals)]
          [(equal? f '(lib insets)) "Insets"]
-         [(equal? f '(lib keep-awake!)) "bool"]
+         [(assoc f lib-types) => cdr]
          [(side? x) "float"]
          [(and (symbol? f) (hashtable-ref structs f #f)) (symbol->string f)]
+         [(and (symbol? f) (eq? (hashtable-ref kinds f #f) 'event)) (event-type f)]
          [(and (symbol? f) (memq (hashtable-ref kinds f #f) '(fn)))
           (or (hashtable-ref types f #f)
               (let ([t (type-of (hashtable-ref bodies f #f)
@@ -328,12 +426,41 @@
          [else (fail "no type for " x)]))]
     [else (fail "no type for " x)]))
 
+;; What moi_ui.ae's own words give
+(define lib-types
+  '(((lib keep-awake!) . "bool") ((lib grapheme-count) . "int") ((lib node-bounds) . "Bounds") ((lib measure-text) . "Bounds")
+    ((lib marquee) . "float?") ((lib make-scope) . "Scope") ((lib create) . "Channel") ((lib send!) . "bool") ((lib cancelled?) . "bool")))
+;; What a defevent gives: what the app says of it, or what the first of its
+;; arms whose value can be told gives
+(define (event-type f)
+  (or (hashtable-ref types f #f)
+      (let* ([names (hashtable-ref params-of f #f)]
+             [around (map cons names (or (hashtable-ref param-types f #f) (fail f " is never called: no types for what it takes")))])
+        (or (exists (lambda (arm prepared) (try (lambda () (type-of (cdr prepared) (append (arm-locals arm) around)))))
+                    (hashtable-ref arms-of f #f) (hashtable-ref bodies f #f))
+            (fail "no type for what " f " gives")))))
+
 ;; (state/event-fn :amount): the tag of the message a control's change makes
 (define (change-of x) (and (lib-call? x 'event-fn) (= 2 (length x)) (quoted? (cadr x)) (cadr (cadr x))))
 
 ;; The types the app's values leave unsaid, from how the app uses them: a
 ;; record's fields from the records it makes, a function's parameters from
-;; its calls, a message's parts from where it is made.
+;; its calls, a message's parts from where it is made, what work and
+;; channels carry from what is done and sent.
+(define strict #f)   ; the second time through, when what can be told has been
+(define (discover-arms f ts)
+  (let* ([names (hashtable-ref params-of f #f)] [around (map cons names ts)])
+    (for-each
+      (lambda (arm prepared)
+        (let ([tag (and (eq? (car arm) 'on) (car (cadr arm)))])
+          (when (and strict tag (not (hashtable-ref tags tag #f)))
+            (hashtable-set! tags tag (map (lambda (p) "int") (cdr (cadr arm))))))
+        (let ([go (lambda ()
+                    (let ([locals (append (arm-locals arm) around)])
+                      (when (car prepared) (discover (car prepared) locals))
+                      (discover (cdr prepared) locals)))])
+          (if strict (go) (try go))))
+      (hashtable-ref arms-of f #f) (hashtable-ref bodies f #f))))
 (define (discover x locals)
   (define (each xs) (for-each (lambda (a) (discover a locals)) xs))
   (when (pair? x)
@@ -342,6 +469,27 @@
         [(eq? f 'quote)
          (when (and (pair? (cadr x)) (symbol? (car (cadr x)))) (hashtable-set! tags (car (cadr x)) '()))]
         [(memq f '(lib field)) (void)]
+        [(loop? x)
+         (each (map cadr (caddr x)))
+         (discover (cadddr x) (append (map (lambda (b) (cons (car b) (type-of (cadr b) locals))) (caddr x)) locals))]
+        ;; a painter is given the element it paints, and a command its send!
+        [(eq? f 'lambda) (discover (caddr x) locals)]
+        [(equal? f '(lib paint)) (discover (caddr (cadr x)) (cons (cons (cadr (cadr (cadr x))) "int") locals)) (discover (caddr x) locals)]
+        ;; the message work sends when it is done carries what it gave
+        [(and (equal? f '(lib perform)) (quoted? (cadr x)) (pair? (caddr x)) (eq? (car (caddr x)) 'lambda))
+         (discover (caddr (caddr x)) locals)
+         (hashtable-set! results (cadr (cadr x)) (type-of (caddr (caddr x)) locals))]
+        [(equal? f '(lib send!))
+         (each (cdr x))
+         (let ([t (type-of (caddr x) locals)])
+           (when (and sent (not (string=? t sent))) (fail "the app's channels carry more than one type: " sent " and " t))
+           (set! sent t))]
+        ;; a message for each thing sent: what event-fn puts first, and it
+        [(and (equal? f '(lib listen)) (lib-call? (cadddr x) 'event-fn) (quoted? (cadr (cadddr x))))
+         (each (cddr (cadddr x)))
+         (when sent
+           (hashtable-set! tags (cadr (cadr (cadddr x))) (append (map (lambda (a) (type-of a locals)) (cddr (cadddr x))) (list sent))))
+         (for-each (lambda (a) (discover a locals)) (cddddr x))]
         [(and (equal? f '(lib lazy-column)) (>= (length x) 5) (pair? (list-ref x 4)) (eq? (car (list-ref x 4)) 'lambda))
          (discover (caddr x) locals)
          (discover (caddr (list-ref x 4)) (cons (cons (car (cadr (list-ref x 4))) (elem (type-of (caddr x) locals))) locals))]
@@ -371,8 +519,15 @@
               (each (list-head (cdr x) 6))
               (hashtable-set! tags tag (list (if (for-all (lambda (a) (string=? (type-of a locals) "int")) (list-head (list-tail x 3) 4)) "int" "float"))))]
         [(and (equal? f '(lib event-fn)) (quoted? (cadr x)))
-         (unless (hashtable-ref tags (cadr (cadr x)) #f) (hashtable-set! tags (cadr (cadr x)) '("string")))]
-        [(and (symbol? f) (memq (hashtable-ref kinds f #f) '(fn view)))
+         (unless (hashtable-ref tags (cadr (cadr x)) #f)
+           (hashtable-set! tags (cadr (cadr x)) (append (map (lambda (a) (type-of a locals)) (cddr x)) '("string"))))]
+        [(and (symbol? f) (eq? (hashtable-ref kinds f #f) 'event))
+         (each (cdr x))
+         (unless (hashtable-ref param-types f #f)
+           (let ([ts (map (lambda (a) (type-of a locals)) (cdr x))])
+             (hashtable-set! param-types f ts)
+             (discover-arms f ts)))]
+        [(and (symbol? f) (memq (hashtable-ref kinds f #f) '(fn view command)))
          (each (cdr x))
          (unless (hashtable-ref param-types f #f)
            (let ([ts (map (lambda (a) (type-of a locals)) (cdr x))])
@@ -395,7 +550,8 @@
 (define (str s) (let ([o (open-output-string)]) (write s o) (get-output-string o)))
 (define (join xs sep) (if (null? xs) "" (fold-left (lambda (a b) (string-append a sep b)) (car xs) (cdr xs))))
 (define (float x) (if (and (number? x) (exact? x)) (string-append (number->string x) ".0") (number->string x)))
-(define (escaped s) (apply string-append (map (lambda (c) (if (memv c '(#\" #\\ #\$)) (string #\\ c) (string c))) (string->list s))))
+(define (escaped s) (apply string-append (map (lambda (c) (case c [(#\" #\\ #\$) (string #\\ c)] [(#\newline) "\\n"] [else (string c)])) (string->list s))))
+(define (quoted-text s) (string-append "\"" (escaped s) "\""))
 (define infix '((+ . "+") (- . "-") (* . "*") (= . "==") (< . "<") (> . ">") (<= . "<=") (>= . ">=")))
 ;; A signal or a value the app names is a module var, app_ before its name:
 ;; a program's module var takes over a local of the same name in every
@@ -405,6 +561,9 @@
   (if (and (memq (hashtable-ref kinds x #f) '(signal def)) (not (assq x locals)))
       (string-append "app_" (snake x))
       (snake x)))
+;; A record the app names is an optional that main fills, as the model is
+(define (record-var? x locals)
+  (and (not (assq x locals)) (eq? (hashtable-ref kinds x #f) 'def) (let ([t (hashtable-ref types x #f)]) (and t (hashtable-ref structs (string->symbol t) #f) #t))))
 ;; A name whose value may be moi's #f: an Aether optional
 (define (optional? x locals)
   (cond [(symbol? x)
@@ -412,9 +571,40 @@
            (and t (ends? t "?")))]
         [(and (pair? x) (eq? (car x) 'field)) (let ([t (try (lambda () (type-of x locals)))]) (and t (ends? t "?")))]
         [else #f]))
+;; The optional's type, where a value may be nothing
+(define (may-be-nothing x locals)
+  (and (or (optional? x locals) (and (pair? x) (or (lib-head? x 'marquee) (and (eq? (car x) 'if) (eq? (cadddr x) #f)))))
+       (let ([t (try (lambda () (type-of x locals)))]) (and t (ends? t "?") t))))
+;; Where display writes: the string being built
+(define sink #f)
+;; The scope of channel work the code being written runs in: what moi-channels
+;; keeps for each thread, and is handed on here as an argument
+(define scope #f)
+(define (needs-scope? f)
+  (let look ([f f] [seen '()])
+    (and (not (memq f seen)) (memq (hashtable-ref kinds f #f) '(fn))
+         (let find ([x (hashtable-ref bodies f #f)])
+           (and (pair? x)
+                (or (member x '(((lib cancelled?)))) (lib-head? x 'send!)
+                    (and (symbol? (car x)) (look (car x) (cons f seen)))
+                    (exists find x))
+                #t)))))
+;; A part of a message, by its type: how it is put in, and how it is read
+(define (part x locals depth)
+  (let ([t (type-of x locals)] [v (value x locals depth)])
+    (cond [(assoc t '(("int" . "int_part") ("float" . "float_part") ("string" . "text_part") ("bool" . "bool_part") ("string[]" . "texts_part")))
+           => (lambda (e) (string-append (cdr e) "(" v ")"))]
+          [else (no x)])))
+(define (part-read t) (cond [(string=? t "int") ".n"] [(string=? t "float") ".f"] [(string=? t "string") ".s"] [(string=? t "bool") ".n != 0"] [else #f]))
+(define (message tag parts locals depth)
+  (let ([tag (str (symbol->string tag))])
+    (cond [(null? parts) (string-append "msg(" tag ")")]
+          [(and (null? (cdr parts)) (string=? (type-of (car parts) locals) "int")) (string-append "msg_n(" tag ", " (value (car parts) locals depth) ")")]
+          [(and (null? (cdr parts)) (string=? (type-of (car parts) locals) "string")) (string-append "msg_s(" tag ", " (value (car parts) locals depth) ")")]
+          [else (string-append "msg_of(" tag ", [" (join (map (lambda (p) (part p locals depth)) parts) ", ") "])")])))
 ;; An optional as it is, not taken to be there
 (define (raw x locals depth)
-  (if (symbol? x) (var-name x locals) (string-append (value (cadr x) locals depth) "." (snake (caddr x)))))
+  (if (or (symbol? x) (not (eq? (car x) 'field))) (if (symbol? x) (var-name x locals) (value x locals depth)) (string-append (value (cadr x) locals depth) "." (snake (caddr x)))))
 ;; A value where a type is wanted: #f where it may be nothing is none, an
 ;; optional goes as it is, '() is no elements
 (define (value-as x t locals depth)
@@ -429,14 +619,21 @@
 (define (truth x locals depth)
   (cond [(optional? x locals) (string-append (raw x locals depth) " != none")]
         [(and (pair? x) (eq? (car x) 'not) (optional? (cadr x) locals)) (string-append (raw (cadr x) locals depth) " == none")]
+        [(and (pair? x) (eq? (car x) 'if) (= 4 (length x)) (eq? (cadddr x) #f)) (both x locals depth)]
         [else (value x locals depth)]))
+;; (and a b), as a test
+(define (both x locals depth)
+  (define (side a)
+    (let ([text (truth a locals depth)])
+      (if (and (pair? a) (eq? (car a) 'or-else) (not (may-be-nothing (cadr a) locals))) (string-append "(" text ")") text)))
+  (string-append (side (cadr x)) " && " (side (caddr x))))
 ;; An operand of an infix operator, in brackets where Aether would take it
 ;; apart otherwise: one that binds no tighter, on the right, or looser
 (define (rank op) (case op [(* /) 3] [(+ - add1 sub1) 2] [(= < > <= >= eq? eqv? equal? string=?) 1] [(if or-else) 0] [else 4]))
 (define (operand x op right? t locals depth)
   (let* ([text (value-as x t locals depth)]
          [mine (cond [(not (pair? x)) 4]
-                     [(and (eq? (car x) 'or-else) (optional? (cadr x) locals)) 4]   ; in brackets already
+                     [(and (eq? (car x) 'or-else) (may-be-nothing (cadr x) locals)) 4]   ; in brackets already
                      [(symbol? (car x)) (rank (car x))] [else 4])])
     (if (or (ends? text " as float") (< mine (rank op)) (and right? (= mine (rank op)) (not (memq op '(+ and))))
             (and right? (eq? op '+) (= mine 1)))
@@ -478,7 +675,7 @@
        (let* ([name (car (cadr fn))] [list (v xs)] [inner (cons (cons name (elem (type-of xs locals))) locals)])
          (k name list inner)))
      (cond
-       [(string? x) (str x)]
+       [(string? x) (quoted-text x)]
        [(boolean? x) (if x "true" "false")]
        [(number? x) (number->string x)]
        [(symbol? x)
@@ -486,6 +683,7 @@
           [(and (eq? (hashtable-ref kinds x #f) 'computed) (not (assq x locals))) (string-append (snake x) "()")]
           ;; a value that may be #f is an optional: here it is taken to be there
           [(optional? x locals) (string-append (var-name x locals) "!")]
+          [(record-var? x locals) (string-append (var-name x locals) "!")]
           [else (var-name x locals)])]
        [(not (pair? x)) (string-append "/* untranslated: " (str x) " */")]
        [(and (eq? (car x) 'quote) (symbol? (cadr x))) (str (symbol->string (cadr x)))]
@@ -493,11 +691,7 @@
        [(and (eq? (car x) 'quote) (pair? (cadr x)) (symbol? (car (cadr x))) (null? (cdr (cadr x))))
         (string-append "msg(" (str (symbol->string (car (cadr x)))) ")")]
        [(and (eq? (car x) 'list) (pair? (cdr x)) (pair? (cadr x)) (eq? (car (cadr x)) 'quote) (symbol? (cadr (cadr x))))
-        (let ([tag (str (symbol->string (cadr (cadr x))))] [rest (cddr x)])
-          (cond [(null? rest) (string-append "msg(" tag ")")]
-                [(and (null? (cdr rest)) (string=? (type-of (car rest) locals) "int")) (string-append "msg_n(" tag ", " (v (car rest)) ")")]
-                [(and (null? (cdr rest)) (string=? (type-of (car rest) locals) "string")) (string-append "msg_s(" tag ", " (v (car rest)) ")")]
-                [else (string-append "/* untranslated: " (str x) " */")]))]
+        (message (cadr (cadr x)) (cddr x) locals depth)]
        [(eq? (car x) 'field) (string-append (v (cadr x)) "." (snake (caddr x)) (if (optional? x locals) "!" ""))]
        [(and (symbol? (car x)) (hashtable-ref structs (car x) #f))
         => (lambda (fields)
@@ -511,14 +705,48 @@
           r)]
        [(equal? x '(quote ())) "[]"]
        [(eq? (car x) 'or-else)
-        (if (optional? (cadr x) locals)
-            (string-append "(" (raw (cadr x) locals depth) " ?? " (v (caddr x)) ")")
+        (if (may-be-nothing (cadr x) locals)
+            (let* ([t (may-be-nothing (cadr x) locals)] [t (substring t 0 (- (string-length t) 1))]
+                   [a (if (optional? (cadr x) locals) (raw (cadr x) locals depth) (v (cadr x)))])
+              (string-append "(" a " ?? " (value-as (caddr x) t locals depth) ")"))
             (string-append (v (cadr x)) " || " (v (caddr x))))]
        [(and (eq? (car x) 'for-all) (eq? (cadr x) 'char-whitespace?) (pair? (caddr x)) (eq? (car (caddr x)) 'string->list))
         (string-append "blank(" (v (cadr (caddr x))) ")")]
        [(and (eq? (car x) 'string=?) (= 3 (length x))) (string-append (v (cadr x)) " == " (v (caddr x)))]
-       [(and (eq? (car x) 'if) (= 4 (length x)) (eq? (cadddr x) #f))
-        (string-append (truth (cadr x) locals depth) " && " (truth (caddr x) locals depth))]
+       ;; (and a b), where b may be nothing: an optional
+       [(and (eq? (car x) 'if) (= 4 (length x)) (eq? (cadddr x) #f) (may-be-nothing (caddr x) locals))
+        => (lambda (t)
+             (let* ([r (or into (temp))] [test (truth (cadr x) locals depth)] [b (capture (lambda () (raw (caddr x) locals (+ depth 1))))])
+               (line depth "let " r ": " t " = none")
+               (line depth "if " test " {")
+               (display (car b) out) (line (+ depth 1) r " = " (cdr b))
+               (line depth "}")
+               r))]
+       [(and (eq? (car x) 'if) (= 4 (length x)) (eq? (cadddr x) #f)) (both x locals depth)]
+       [(and (memq (car x) '(zero? odd? even?)) (= 2 (length x)))
+        (let ([a (operand (cadr x) (if (eq? (car x) 'zero?) '= '*) #f (type-of (cadr x) locals) locals depth)])
+          (case (car x) [(zero?) (string-append a " == 0")] [(odd?) (string-append a " % 2 != 0")] [else (string-append a " % 2 == 0")]))]
+       [(and (eq? (car x) 'mod) (= 3 (length x))) (string-append "imod(" (v (cadr x)) ", " (v (caddr x)) ")")]
+       ;; what case asks: is it one of these
+       [(and (eq? (car x) 'member) (pair? (caddr x)) (eq? (car (caddr x)) 'quote) (for-all symbol? (cadr (caddr x))))
+        (let ([a (v (cadr x))])
+          (join (map (lambda (s) (string-append a " == " (str (symbol->string s)))) (cadr (caddr x))) " || "))]
+       [(and (eq? (car x) 'member) (lib-head? (caddr x) 'list)) (no x)]
+       [(eq? (car x) 'string-length) (string-append "char_count(" (v (cadr x)) ")")]
+       [(and (eq? (car x) 'char->integer) (pair? (cadr x)) (eq? (car (cadr x)) 'string-ref))
+        (string-append "char_code(" (v (cadr (cadr x))) ", " (v (caddr (cadr x))) ")")]
+       ;; std.string's to_upper knows A to Z only, so it is asked for nothing else
+       [(and (eq? (car x) 'string-upcase) (pair? (cadr x)) (eq? (car (cadr x)) 'format) (string? (cadr (cadr x)))
+             (for-all (lambda (c) (char<? c #\x80)) (string->list (cadr (cadr x))))
+             (for-all (lambda (a) (string=? (type-of a locals) "int")) (cddr (cadr x))))
+        (string-append "string_to_upper(" (v (cadr x)) ")")]
+       ;; what is displayed is put on the end of a string
+       [(and (eq? (car x) 'with-output-to-string) (thunk? (cadr x)))
+        (let ([r (or into (temp))])
+          (line depth r " = \"\"")
+          (fluid-let ([sink r]) (effect depth (caddr (cadr x)) locals))
+          r)]
+       [(and (eq? (car x) 'car) (string=? (type-of (cadr x) locals) "Msg")) (string-append (v (cadr x)) ".tag")]
        [(eq? (car x) 'let)
         (let-values ([(locals body) (bind x locals depth)]) (value body locals depth into))]
        [(and (eq? (car x) 'format) (string? (cadr x)))
@@ -527,7 +755,11 @@
             [(null? cs) (string-append "\"" (apply string-append (reverse acc)) "\"")]
             [(and (char=? (car cs) #\~) (pair? (cdr cs)) (memv (cadr cs) '(#\a #\s #\d)) (pair? args))
              (loop (cddr cs) (cdr args) (cons (string-append "${" (v (car args)) "}") acc))]
+            ;; ~4,'0x: in hex, four wide, with noughts before
+            [(and (char=? (car cs) #\~) (> (length cs) 5) (char-numeric? (cadr cs)) (equal? (list-head (cddr cs) 4) '(#\, #\' #\0 #\x)) (pair? args))
+             (loop (list-tail cs 6) (cdr args) (cons (string-append "${hex(" (v (car args)) ", " (string (cadr cs)) ")}") acc))]
             [else (loop (cdr cs) args (cons (escaped (string (car cs))) acc))]))]
+       [(and (eq? (car x) 'number->string) (= 2 (length x))) (string-append "\"${" (v (cadr x)) "}\"")]
        [(eq? (car x) 'string-append)
         (string-append "\"" (apply string-append (map (lambda (a) (if (string? a) (escaped a) (string-append "${" (v a) "}"))) (cdr x))) "\"")]
        [(and (assq (car x) infix) (or (= 3 (length x)) (and (memq (car x) '(+ - *)) (> (length x) 3))))
@@ -536,6 +768,20 @@
                 (string-append " " (cdr (assq (car x) infix)) " ")))]
        [(and (eq? (car x) '/) (= 3 (length x)))
         (string-append (operand (cadr x) '/ #f "float" locals depth) " / " (operand (caddr x) '/ #t "float" locals depth))]
+       [(and (equal? (car x) '(lib clamp)) (= 4 (length x)) (string=? (type-of x locals) "float"))
+        (string-append "fclamp(" (join (map (lambda (a) (value-as a "float" locals depth)) (cdr x)) ", ") ")")]
+       [(and (lib-head? x 'grapheme-count) (= 2 (length x))) (string-append "grapheme_count(" (v (cadr x)) ")")]
+       [(and (lib-head? x 'node-bounds) (= 2 (length x))) (string-append "node_bounds(" (v (cadr x)) ")")]
+       [(and (lib-head? x 'measure-text) (= 3 (length x))) (string-append "measure_text(" (value-as (cadr x) "float" locals depth) ", " (v (caddr x)) ")")]
+       [(and (lib-head? x 'marquee) (= 3 (length x))) (string-append "marquee(" (v (cadr x)) ", " (value-as (caddr x) "float" locals depth) ")")]
+       ;; moi-channels: what sends is told by the scope it runs in when to stop
+       [(equal? x '((lib make-scope))) "make_scope()"]
+       [(and (lib-head? x 'create) (= 2 (length x)) (integer? (cadr x)) (> (cadr x) 0)) (string-append "channel(" (v (cadr x)) ")")]
+       [(and (equal? x '((lib cancelled?))) scope) (string-append "scope_cancelled(" scope ")")]
+       [(and (lib-head? x 'send!) (= 3 (length x)) scope)
+        (string-append "channel_send(" (v (cadr x)) ", " (part (caddr x) locals depth) ", " scope ")")]
+       ;; (eq? #t x), of what is true or not
+       [(and (eq? (car x) 'eq?) (= 3 (length x)) (eq? (cadr x) #t) (string=? (type-of (caddr x) locals) "bool")) (v (caddr x))]
        [(and (memq (car x) '(max min)) (= 3 (length x)))
         (let ([t (type-of x locals)])
           (string-append (if (string=? t "float") "f" "i") (symbol->string (car x)) "("
@@ -613,8 +859,8 @@
                 r)))]
        ;; (reactive/get cell): a signal is its var, a computed value its function
        [(equal? (car x) '(lib get)) (v (cadr x))]
-       [(and (symbol? (car x)) (memq (hashtable-ref kinds (car x) #f) '(fn view computed)))
-        (string-append (snake (car x)) "(" (join (map v (cdr x)) ", ") ")")]
+       [(and (symbol? (car x)) (memq (hashtable-ref kinds (car x) #f) '(fn event command view computed)) (or scope (not (needs-scope? (car x)))))
+        (string-append (snake (car x)) "(" (join (append (map v (cdr x)) (if (needs-scope? (car x)) (list scope) '())) ", ") ")")]
        [else (string-append "/* untranslated: " (str x) " */")])]))
 
 ;; ---- elements ----
@@ -639,7 +885,7 @@
     [(member role '("align" "finish" "icon" "curve" "mode")) (if (quoted? x) (word x) (no x))]
     [(member role '("width" "height"))
      (cond [(not x) "fill()"]
-           [(and (not (number? x)) (try (lambda () (type-of x locals)))) => (lambda (t) (string-append "fixed(" (value-as x "float" locals depth) ")"))]
+           [(and (not (number? x)) (not (lib-call? x 'flex)) (try (lambda () (type-of x locals)))) => (lambda (t) (string-append "fixed(" (value-as x "float" locals depth) ")"))]
            [(number? x) (string-append "fixed(" (float x) ")")]
            [(and (lib-call? x 'flex) (for-all (lambda (a) (or (number? a) (not a))) (cdr x)))
             (let ([a (cdr x)])
@@ -653,13 +899,13 @@
     [(string=? role "axis") (if (equal? x '(quote vertical)) 'none (no x))]
     [(member role '("horizontal" "vertical")) (if (quoted? x) (word x) (no x))]
     [(string=? role "theme") (theme-named x locals depth)]
-    ;; a message carries an int: a slider of other numbers is not said yet
-    [(string=? role "change") (let ([tag (change-of x)]) (if (and tag (equal? (hashtable-ref tags tag #f) '("int"))) (str (symbol->string tag)) (no x)))]
+    ;; the message a change makes, less the value it is given: (state/event-fn :amount)
+    [(member role '("change" "on-change"))
+     (if (and (lib-call? x 'event-fn) (quoted? (cadr x))) (message (cadr (cadr x)) (cddr x) locals depth) (no x))]
     [(member role '("name" "message" "flag" "checked?" "text" "pending?" "submit")) (v)]
     [(string=? role "kind") (if (quoted? x) (word x) (no x))]
     [(string=? role "errors") (value-as x "FieldError[]" locals depth)]
     [(string=? role "attempt") (if (optional? x locals) (string-append "(" (raw x locals depth) " ?? 0)") (v))]
-    [(string=? role "on-change") (if (and (lib-call? x 'event-fn) (= 2 (length x)) (quoted? (cadr x))) (word (cadr x)) (no x))]
     [(string=? role "action") (if x (no x) 'none)]
     [else (no x)]))
 ;; A theme by its name: one of the two moi_theme.ae has, or one or the other
@@ -728,6 +974,19 @@
        (element (+ depth 2) (caddr render) inner)
        (line (+ depth 1) "}")
        (line depth "}"))]
+    ;; (view/slide open? [x y curve] [x y curve] el)
+    [(and (lib-head? x 'slide) (= 7 (length x)))
+     (line depth "slide(" (truth (cadr x) locals depth) ", " (join (map (lambda (a) (value-as a "float" locals depth)) (list-head (cddr x) 4)) ", ") ") {")
+     (element (+ depth 1) (list-ref x 6) locals)
+     (line depth "}")]
+    ;; (view/paint (fn [tree node] ...) el): el, drawn by that. It is held for
+    ;; the element made next, as any wrapper's word is: a call has one block.
+    [(and (lib-head? x 'paint) (= 3 (length x)) (pair? (cadr x)) (eq? (car (cadr x)) 'lambda) (= 2 (length (cadr (cadr x)))))
+     (let* ([given (cadr (cadr (cadr x)))] [node (if (made? given) 'node given)])
+       (line depth "painted() callback |" (snake node) ": int| {")
+       (painting (+ depth 1) (if (eq? node given) (caddr (cadr x)) (subst (caddr (cadr x)) (list (cons given node)))) (cons (cons node "int") locals))
+       (line depth "}")
+       (element depth (caddr x) locals))]
     [(and (pair? x) (pair? (car x)) (eq? (caar x) 'lib) (hashtable-ref ctors (cadar x) #f))
      (construct (cadar x) (cdr x) #f)]
     ;; (apply constructor argument ... children)
@@ -746,6 +1005,21 @@
      (line depth "if " (truth (cadr x) locals depth) " {") (element (+ depth 1) (caddr x) locals)
      (unless (equal? (cadddr x) '(void)) (line depth "} else {") (element (+ depth 1) (cadddr x) locals))
      (line depth "}")]
+    [else (untranslated depth x)]))
+
+;; What a painter draws: moi/canvas's words
+(define (painting depth x locals)
+  (define (color c) (if (and (integer? c) (exact? c)) (string-append "0x" (string-downcase (number->string c 16))) (no c)))
+  (cond
+    [(and (pair? x) (eq? (car x) 'let)) (let-values ([(locals body) (bind x locals depth)]) (painting depth body locals))]
+    [(and (pair? x) (eq? (car x) 'begin)) (for-each (lambda (e) (painting depth e locals)) (cdr x))]
+    [(and (lib-head? x 'clip) (= 3 (length x)) (thunk? (caddr x)))
+     (line depth "canvas_clip(" (value (cadr x) locals depth) ")")
+     (painting depth (caddr (caddr x)) locals)
+     (line depth "canvas_unclip()")]
+    [(and (lib-head? x 'label) (= 6 (length x)))
+     (let ([args (map (lambda (a) (value-as a "float" locals depth)) (list-head (cdr x) 3))])
+       (line depth "canvas_label(" (join args ", ") ", " (color (list-ref x 4)) ", " (value (list-ref x 5) locals depth) ")"))]
     [else (untranslated depth x)]))
 
 ;; What an update's arm does before its result
@@ -772,11 +1046,95 @@
     [(and (lib-call? x 'system-bars!) (= 3 (length x)))
      (line depth "system_bars(" (value (cadr x) locals depth) ", " (value (caddr x) locals depth) ")")]
     ;; (state/after key seconds), every, cancel
+    [(loop? x) (loop-lines depth x locals #f)]
+    [(and (pair? x) (eq? (car x) 'display) (= 2 (length x)) sink)
+     (line depth sink " = \"${" sink "}" (if (string? (cadr x)) (escaped (cadr x)) (string-append "${" (value (cadr x) locals depth) "}")) "\"")]
+    ;; (async/perform key (fn [report stopped?] ...)): done off the thread the
+    ;; app is on. What it reports on the way, a time limit and a lane are not
+    ;; here yet.
+    [(and (lib-head? x 'perform) (= 5 (length x)) (quoted? (cadr x)) (not (cadddr x)) (not (list-ref x 4))
+          (let ([f (caddr x)]) (and (pair? f) (eq? (car f) 'lambda) (= 2 (length (cadr f))) (not (exists (lambda (n) (memq n (free (caddr f)))) (cadr f))))))
+     (line depth "perform(" (word (cadr x)) ") callback {")
+     (let ([given (part (caddr (caddr x)) locals (+ depth 1))]) (line (+ depth 1) "return " given))
+     (line depth "}")]
+    [(and (lib-head? x 'cancel-work) (= 2 (length x)) (quoted? (cadr x))) (line depth "cancel_work(" (word (cadr x)) ")")]
+    ;; ((inbox/listen key channel event-fn stop) send!)
+    [(and (pair? x) (lib-head? (car x) 'listen) (= 5 (length (car x))) (= 2 (length x)) (eq? (cadr x) 'send!)
+          (let ([l (car x)]) (and (quoted? (cadr l)) (lib-call? (cadddr l) 'event-fn) (quoted? (cadr (cadddr l))) (thunk? (list-ref l 4)))))
+     (let ([l (car x)])
+       (line depth "listen(" (word (cadr l)) ", " (value (caddr l) locals depth) ", " (message (cadr (cadr (cadddr l))) (cddr (cadddr l)) locals depth) ") callback {")
+       (effect (+ depth 1) (caddr (list-ref l 4)) locals)
+       (line depth "}"))]
+    [(and (lib-head? x 'shutdown!) (= 2 (length x))) (line depth "scope_shutdown(" (value (cadr x) locals depth) ")")]
+    ;; (channels/spawn scope body ...): a thread of its own
+    [(and (lib-head? x 'launch) (= 4 (length x)) (thunk? (caddr x)) (eq? (cadddr x) 'void))
+     (let ([in (value (cadr x) locals depth)])
+       (line depth "scope_spawn(" in ") callback {")
+       (fluid-let ([scope in]) (effect (+ depth 1) (caddr (caddr x)) locals))
+       (line depth "}"))]
+    ;; a command of the app's own, or a function that gives nothing
+    [(and (pair? x) (symbol? (car x))
+          (or (eq? (hashtable-ref kinds (car x) #f) 'command)
+              (and (eq? (hashtable-ref kinds (car x) #f) 'fn) (equal? (try (lambda () (type-of x locals))) "void"))))
+     (line depth (value x locals depth))]
     [(and (pair? x) (member (car x) '((lib after) (lib every))) (quoted? (cadr x)))
      (line depth (cadr (car x)) "_timer(" (word (cadr x)) ", " (float (caddr x)) ")")]
     [(and (pair? x) (equal? (car x) '(lib cancel)) (quoted? (cadr x)))
      (line depth "cancel_timer(" (word (cadr x)) ")")]
     [else (untranslated depth x)]))
+(define (loops? x) (and (pair? x) (not (eq? (car x) 'quote)) (or (loop? x) (exists loops? x))))
+;; A test's opposite
+(define (unless-text x locals depth)
+  (cond [(and (pair? x) (eq? (car x) 'not)) (truth (cadr x) locals depth)]
+        [(symbol? x) (truth `(not ,x) locals depth)]
+        [else (string-append "!(" (truth x locals depth) ")")]))
+;; (loop name ((i 0) ...) body): the variables, and body for as long as it
+;; goes round by calling name. t is the type of what the function it ends
+;; gives, or #f where nothing is wanted and it is only left.
+(define (loop-lines depth x locals t)
+  (let*-values ([(locals body) (bind (list 'let (caddr x) (cadddr x)) locals depth)])
+    (let* ([name (cadr x)] [vars (map car (list-head locals (length (caddr x))))] [vars (reverse vars)])
+      (define (again? x) (and (pair? x) (eq? (car x) name)))
+      (define (round? x) (and (pair? x) (not (eq? (car x) 'quote)) (or (again? x) (exists round? x))))
+      (define (leave depth x locals)
+        (if t (result depth x locals t)
+            (begin (effect depth x locals) (line depth "break"))))
+      (define (turn depth x locals)
+        (cond
+          [(again? x)
+           ;; all are worked out from what they were: one that needs another
+           ;; already given its next is worked out before
+           (let* ([next (filter (lambda (e) (not (eq? (car e) (cdr e)))) (map cons vars (cdr x)))]
+                  [texts (let loop ([es next] [before '()])
+                           (if (null? es) '()
+                               (let* ([e (car es)] [early? (exists (lambda (v) (memq v before)) (free (cdr e)))]
+                                      [text (if early? (let ([r (temp)]) (let ([v (value (cdr e) locals depth r)]) (unless (string=? v r) (line depth r " = " v)) r)) #f)])
+                                 (cons text (loop (cdr es) (cons (car e) before))))))])
+             (for-each (lambda (e text) (line depth (snake (car e)) " = " (or text (value (cdr e) locals depth)))) next texts))]
+          [(and (pair? x) (eq? (car x) 'let) (round? x))
+           (let-values ([(locals body) (bind x locals depth)]) (turn depth body locals))]
+          [(and (pair? x) (eq? (car x) 'begin) (round? x))
+           (let each ([xs (cdr x)])
+             (if (null? (cdr xs)) (turn depth (car xs) locals)
+                 (begin (effect depth (car xs) locals) (each (cdr xs)))))]
+          [(and (pair? x) (eq? (car x) 'or-else) (round? x))
+           (line depth "if " (truth (cadr x) locals depth) " { return true }")
+           (turn depth (caddr x) locals)]
+          [(and (pair? x) (eq? (car x) 'if) (round? x))
+           (cond
+             [(not (round? (caddr x)))
+              (line depth "if " (truth (cadr x) locals depth) " {") (leave (+ depth 1) (caddr x) locals) (line depth "}")
+              (turn depth (cadddr x) locals)]
+             [(not (round? (cadddr x)))
+              (line depth "if " (unless-text (cadr x) locals depth) " {") (leave (+ depth 1) (cadddr x) locals) (line depth "}")
+              (turn depth (caddr x) locals)]
+             [else
+              (line depth "if " (truth (cadr x) locals depth) " {") (turn (+ depth 1) (caddr x) locals)
+              (line depth "} else {") (turn (+ depth 1) (cadddr x) locals) (line depth "}")])]
+          [else (leave depth x locals)]))
+      (line depth "while true {")
+      (turn (+ depth 1) body locals)
+      (line depth "}"))))
 (define (effects? x) (and (pair? x) (not (eq? (car x) 'quote)) (or (equal? (car x) '(lib with-effects)) (exists effects? x))))
 ;; What a function gives, of type t: the last of its body, after what it
 ;; does first. (with-effects model effect ...) asks for its effects, then
@@ -791,7 +1149,13 @@
      (let ([model (value-as (cadr x) t locals depth)])
        (for-each (lambda (e) (effect depth e locals)) (cddr x))
        (line depth "return " model))]
-    [(and (pair? x) (eq? (car x) 'if) (= 4 (length x)) (effects? x))
+    [(and (pair? x) (eq? (car x) 'let) (or (effects? x) (loops? x)))
+     (let-values ([(locals body) (bind x locals depth)]) (result depth body locals t))]
+    [(loop? x) (loop-lines depth x locals t)]
+    [(and (pair? x) (eq? (car x) 'or-else) (string=? t "bool") (loops? (caddr x)))
+     (line depth "if " (truth (cadr x) locals depth) " { return true }")
+     (result depth (caddr x) locals t)]
+    [(and (pair? x) (eq? (car x) 'if) (= 4 (length x)) (or (effects? x) (loops? x)))
      (line depth "if " (truth (cadr x) locals depth) " {")
      (result (+ depth 1) (caddr x) locals t)
      (line depth "}")
@@ -807,24 +1171,40 @@
 (define (keyword? p) (and (symbol? p) (char=? #\: (string-ref (symbol->string p) 0))))
 (define (binder? p) (and (symbol? p) (not (eq? p '_)) (not (keyword? p))))
 (define (arm-guard arm) (let ([rest (cddr arm)]) (and (eq? (car rest) 'when) (cadr rest))))
-;; A message carries at most an int and a string
-(define (carried? ts) (and (<= (length (filter (lambda (t) (string=? t "int")) ts)) 1)
-                           (<= (length (filter (lambda (t) (string=? t "string")) ts)) 1)
-                           (for-all (lambda (t) (member t '("int" "string"))) ts)))
+;; What each part of a pattern is given: (name . type) for a name, for
+;; :save the symbol, #f for _, and for (list a b) the same of each of a list
+(define (keyword-text p) (let ([s (symbol->string p)]) (substring s 1 (string-length s))))
+(define (list-pattern? p) (and (pair? p) (eq? (car p) 'list) (for-all symbol? (cdr p))))
+;; The types of what the message an arm is for carries. What work sends is
+;; (worker key done value), and the value is as that work's.
+(define (arm-types arm)
+  (let ([tag (car (cadr arm))] [pattern (cdr (cadr arm))])
+    (if (eq? tag 'worker)
+        (let ([t (and (= 3 (length pattern)) (keyword? (car pattern)) (hashtable-ref results (string->symbol (keyword-text (car pattern))) #f))])
+          (and t (eq? ':done (cadr pattern)) (list "string" "string" t)))
+        (hashtable-ref tags tag '()))))
+(define (carried? pattern ts)
+  (and ts (= (length pattern) (length ts))
+       (for-all (lambda (p t) (cond [(symbol? p) (or (eq? p '_) (part-read t))] [(list-pattern? p) (and (ends? t "[]") (part-read (elem t)))] [else #f])) pattern ts)
+       #t))
 (define (arm-locals arm)
-  (if (eq? (car arm) 'on)
-      (let ([ts (hashtable-ref tags (car (cadr arm)) '())] [pattern (cdr (cadr arm))])
-        (if (= (length ts) (length pattern))
-            (filter values (map (lambda (p t) (and (binder? p) (cons p t))) pattern ts))
-            '()))
+  (if (and (eq? (car arm) 'on) (carried? (cdr (cadr arm)) (arm-types arm)))
+      (apply append
+        (map (lambda (p t)
+               (cond [(list-pattern? p) (map (lambda (p) (cons p (elem t))) (filter binder? (cdr p)))]
+                     [(binder? p) (list (cons p t))]
+                     [else '()]))
+             (cdr (cadr arm)) (arm-types arm)))
       '()))
+(define (pattern-names arm)
+  (filter binder? (apply append (map (lambda (p) (if (list-pattern? p) (cdr p) (list p))) (cdr (cadr arm))))))
 (define (emit-form x)
   (define head (and (pair? x) (car x)))
   (define name (and (pair? x) (pair? (cdr x)) (cadr x)))
   (set! temps 0)
   (set! bound '())
   (case head
-    [(import view/run view/run-viewport defstruct) (void)]
+    [(import view/run view/run-viewport view/run-sized defstruct) (void)]
     [(defsignal)
      (line 0 "var app_" (snake name) " = " (value (caddr x) '() 0)) (newline out)]
     [(defcomputed)
@@ -832,7 +1212,7 @@
     ;; a value the app names: a var, given its value as the app starts
     [(def)
      (let ([t (hashtable-ref types name #f)])
-       (line 0 "var app_" (snake name) ": " t " = " (zero t))
+       (line 0 "var app_" (snake name) ": " t (if (record-var? name '()) "? = none" (string-append " = " (zero t))))
        (line 0 (snake name) "_value() -> " t " {")
        (result 1 (hashtable-ref bodies name #f) '() t)
        (line 0 "}") (newline out))]
@@ -843,10 +1223,17 @@
           (line 0 "// " name " takes a function: it is written out where it is called.") (newline out)]
          [(not ts)
           (line 0 "// " name " is not called from the app's view or update: it is not here.") (newline out)]
+         ;; (fn [send!] ...): what it does, when it is an effect
+         [(eq? (hashtable-ref kinds name #f) 'command)
+          (line 0 (snake name) "(" (params-text params ts) ") {")
+          (effect 1 (caddr body) (cons (cons (car (cadr body)) "command") (map cons params ts)))
+          (line 0 "}") (newline out)]
          [(eq? head 'defn)
-          (let* ([locals (map cons params ts)] [t (type-of (cons name params) locals)])
-            (line 0 (snake name) "(" (params-text params ts) ") -> " t " {")
-            (result 1 body locals t)
+          (let* ([locals (map cons params ts)] [t (type-of (cons name params) locals)] [in? (needs-scope? name)]
+                 [taken (params-text (append params (if in? '(scope) '())) (append ts (if in? '("Scope") '())))])
+            (line 0 (snake name) "(" taken ") " (if (string=? t "void") "" (string-append "-> " t " ")) "{")
+            (fluid-let ([scope (and in? "scope")])
+              (if (string=? t "void") (effect 1 body locals) (result 1 body locals t)))
             (line 0 "}") (newline out)
             ;; the signal it gives, set
             (when (cell-fn? name)
@@ -862,30 +1249,42 @@
           (line 0 "}") (newline out)]))]
     [(defevent)
      (let* ([state (car (caddr x))] [event (cadr (caddr x))]
-            [st (hashtable-ref types state #f)] [locals (list (cons state st) (cons event "Msg"))])
-       (line 0 (snake name) "(" (snake state) ": " st ", " (snake event) ": Msg) -> " st " {")
+            [ts (or (hashtable-ref param-types name #f) (fail name " is never called"))]
+            [st (event-type name)] [locals (map cons (list state event) ts)])
+       (line 0 (snake name) "(" (if (eq? state '_) "_unused" (snake state)) ": " (car ts) ", " (snake event) ": Msg) -> " st " {")
        (for-each
          (lambda (arm prepared)
            (let ([guard (car prepared)] [body (cdr prepared)])
              (cond
                [(eq? (car arm) 'on)
-                (let* ([tag (car (cadr arm))] [pattern (cdr (cadr arm))] [ts (hashtable-ref tags tag '())]
-                       [part (lambda (t) (string-append (snake event) (if (string=? t "int") ".n" ".s")))]
+                (let* ([tag (car (cadr arm))] [pattern (cdr (cadr arm))] [ts (or (arm-types arm) '())]
+                       [places (map (lambda (i) (string-append (snake event) ".parts[" (number->string i) "]")) (iota (length pattern)))]
+                       ;; each part, those of a list among them: what is asked of it, where it is, its type
+                       [parts (if (carried? pattern ts)
+                                  (apply append
+                                    (map (lambda (p t place)
+                                           (if (list-pattern? p)
+                                               (map (lambda (p i) (list p (string-append place ".parts[" (number->string i) "]" (part-read (elem t))))) (cdr p) (iota (length (cdr p))))
+                                               (list (list p (string-append place (or (part-read t) ""))))))
+                                         pattern ts places))
+                                  '())]
                        [names (map (lambda (p) (own-name (car p) (cdr p))) (arm-locals arm))]
                        [renamed (map (lambda (p n) (cons (car p) n)) (arm-locals arm) names)]
                        [called (lambda (p) (cdr (assq p renamed)))]
                        [here (append (map (lambda (p n) (cons n (cdr p))) (arm-locals arm) names) locals)]
                        [guard (and guard (subst guard renamed))] [body (subst body renamed)])
-                  (if (or (not (= (length pattern) (length ts))) (not (carried? ts)))
+                  (if (not (carried? pattern ts))
                       (untranslated 1 arm)
                       (begin
                         (line 1 "if " (snake event) ".tag == " (str (symbol->string tag))
+                              ;; a list as long as the arm says
+                              (apply string-append
+                                (map (lambda (p place) (if (list-pattern? p) (string-append " && " place ".parts.len == " (number->string (length (cdr p)))) "")) pattern places))
                               ;; a part of the message the arm names outright: :save
                               (apply string-append
-                                (map (lambda (p t) (if (keyword? p) (string-append " && " (part t) " == " (str (substring (symbol->string p) 1 (string-length (symbol->string p))))) ""))
-                                     pattern ts))
+                                (map (lambda (e) (if (keyword? (car e)) (string-append " && " (cadr e) " == " (str (keyword-text (car e)))) "")) parts))
                               " {")
-                        (for-each (lambda (p t) (when (binder? p) (line 2 (snake (called p)) " = " (part t)))) pattern ts)
+                        (for-each (lambda (e) (when (binder? (car e)) (line 2 (snake (called (car e))) " = " (cadr e)))) parts)
                         (if guard
                             (begin (line 2 "if " (truth guard here 2) " {")
                                    (result 3 body here st)
@@ -913,8 +1312,9 @@
                                 [(equal? (cadr f) '(quote ())) (cons (car f) 'nil)]
                                 [else (cons (car f) (type-of (cadr f) '()))]))
                         (cddr x))])
-       (hashtable-set! kinds name 'struct)
-       (hashtable-set! structs name fields)
+       (hashtable-set! records name (capital name))
+       (hashtable-set! kinds (capital name) 'struct)
+       (hashtable-set! structs (capital name) fields)
        (for-each (lambda (f) (hashtable-set! accessors (string->symbol (format "~a-~a" name (car f))) (car f))) fields))]
     [(defsignal) (hashtable-set! kinds name 'signal) (hashtable-set! types name (type-of (caddr x) '()))]
     [(defcomputed) (keep! 'computed '() (expand-body '() (caddr x)))]
@@ -924,7 +1324,10 @@
             [calls? (let applied? ([b body])
                       (and (pair? b) (not (memq (car b) '(quote lib)))
                            (or (and (memq (car b) params) #t) (exists applied? b))))])
-       (keep! (if calls? 'inline 'fn) params body))]
+       (keep! (cond [calls? 'inline]
+                    [(and (pair? body) (eq? (car body) 'lambda) (= 1 (length (cadr body)))) 'command]
+                    [else 'fn])
+              params body))]
     [(defview) (keep! 'view (caddr x) (expand-view x))]
     [(defmemo)
      ;; a memoized view's element is keyed by the view's name
@@ -939,14 +1342,15 @@
     [(defevent)
      (let ([names (caddr x)])
        (when show-forms (for-each (lambda (arm) (pretty-print (list 'arm (cadr arm) (list-head (cddr arm) (- (length (cddr arm)) (length (arrow arm)))) ) (current-error-port))) (cdddr x)))
-       (keep! 'fn names
+       (hashtable-set! arms-of name (cdddr x))
+       (keep! 'event names
               ;; each arm: its guard, if it has one, and its body
               (map (lambda (arm)
-                     (let ([scope (append names (if (eq? (car arm) 'on) (filter binder? (cdr (cadr arm))) '()))])
+                     (let ([scope (append names (if (eq? (car arm) 'on) (pattern-names arm) '()))])
                        (cons (and (eq? (car arm) 'on) (arm-guard arm) (expand-body scope (arm-guard arm)))
                              (expand-body scope (cons 'begin (arrow arm))))))
                    (cdddr x))))])
-  (unless (memq head '(view/run view/run-viewport))
+  (unless (memq head '(view/run view/run-viewport view/run-sized))
     ;; a view that calls the canvas or the host loads the libraries that do,
     ;; and they need moi's host, which this Chez is not in. Nothing here runs
     ;; a view: its name is all the forms after it want.
@@ -989,7 +1393,7 @@
          [forms (read-moi source)])
     (unless (and (pair? forms) (pair? (car forms)) (eq? (caar forms) 'import)) (fail source ": no import header"))
     (load-manifest!)
-    (hashtable-set! tags 'timer '("string" "int"))   ; (timer key count)
+    (hashtable-set! tags 'timer '("string" "float"))   ; (timer key seconds)
     (for-each (lambda (pair) (hashtable-set! types (car pair) (cadr pair))) (cond [(assq 'types config) => cdr] [else '()]))
     (let* ([files (library-files source (cdar forms))]
            ;; a library's forms: (library name (export ...) (import ...) form ...)
@@ -999,7 +1403,7 @@
                                (for-each prepare! (cddddr lib))
                                (cddddr lib)))
                            files)]
-           [run (or (find (lambda (x) (and (pair? x) (memq (car x) '(view/run view/run-viewport)))) forms) (fail "no (view/run ...) or (view/run-viewport ...)"))]
+           [run (or (find (lambda (x) (and (pair? x) (memq (car x) '(view/run view/run-viewport view/run-sized)))) forms) (fail "no (view/run ...), (view/run-viewport ...) or (view/run-sized ...)"))]
            [path (string-append dir "/" module ".ae")])
       (make-env! source (cdar forms))
       ;; a record's defaults are in its library, once it has run
@@ -1014,39 +1418,38 @@
       (let* ([initial (if (pair? (cadr run)) (expand-body '() (cadr run)) (cadr run))]
              [update (caddr run)] [view (cadddr run)]
              [model (begin (discover initial '()) (type-of initial '()))]
-             [arms (cdddr (find (lambda (x) (and (pair? x) (eq? (car x) 'defevent) (eq? (cadr x) update)))
-                                (append (apply append libraries) forms)))]
              ;; run gives its view the model; run-viewport the window and the
-             ;; part of it clear of the system's bars too
-             [boxes (if (eq? (car run) 'view/run-viewport) '("Bounds" "Bounds") '())]
+             ;; part of it clear of the system's bars too, run-sized that part
+             [boxes (case (car run) [(view/run-viewport) '("Bounds" "Bounds")] [(view/run-sized) '("Bounds")] [else '()])]
              [look (lambda (model)
                      (let ([ts (cons model boxes)])
                        (hashtable-set! param-types view ts)
                        (discover (hashtable-ref bodies view #f) (map cons (hashtable-ref params-of view #f) ts))))])
-        (unless (= (+ 1 (length boxes)) (length (hashtable-ref params-of view '()))) (fail "the view takes " (if (null? boxes) "the model" "the model, the window and its safe part")))
+        (unless (= (+ 1 (length boxes)) (length (hashtable-ref params-of view '()))) (fail "the view takes " (if (null? boxes) "the model" "the model, and the window's boxes")))
         (look model)
         ;; a model that starts as #f is whatever update first makes it, or nothing
-        (when (eq? initial #f)
+        (when (and (eq? initial #f) (hashtable-ref arms-of update #f))
           (let ([t (exists (lambda (arm prepared)
                              (let ([t (try (lambda () (type-of (cdr prepared) (arm-locals arm))))])
                                (and t (not (string=? t "bool")) t)))
-                           arms (hashtable-ref bodies update #f))])
+                           (hashtable-ref arms-of update #f) (hashtable-ref bodies update #f))])
             (unless t (fail "the model starts as #f, and no arm of " update " says what else it is: say it in port.inc"))
             (set! model (string-append t "?"))
             (hashtable-clear! param-types)
             (look model)))
-        (let ([names (hashtable-ref params-of update #f)])
-          (hashtable-set! types (car names) model)
-          (hashtable-set! types update model)
-          (for-each
-            (lambda (arm prepared)
-              (when (and (eq? (car arm) 'on) (not (hashtable-ref tags (car (cadr arm)) #f)))
-                (hashtable-set! tags (car (cadr arm)) (map (lambda (p) "int") (cdr (cadr arm)))))
-              (let ([locals (append (arm-locals arm) (list (cons (car names) model) (cons (cadr names) "Msg")))])
-                (when (car prepared) (discover (car prepared) locals))
-                (discover (cdr prepared) locals)))
-            arms
-            (hashtable-ref bodies update #f)))
+        ;; update, twice: what the first time through can not tell of a message
+        ;; may be told by what comes after it, as what work gives is
+        (hashtable-set! types update model)
+        (let ([again (lambda ()
+                       (hashtable-set! param-types update (list model "Msg"))
+                       (if (hashtable-ref arms-of update #f)
+                           (discover-arms update (list model "Msg"))
+                           (discover (hashtable-ref bodies update #f) (map cons (hashtable-ref params-of update #f) (list model "Msg")))))])
+          (try again)
+          (hashtable-clear! param-types)
+          (set! strict #t)
+          (look model)
+          (again))
         ;; a computed value's type is its expression's, once the signals are known
         (for-each (lambda (name) (when (eq? (hashtable-ref kinds name #f) 'computed)
                                    (hashtable-set! types name (type-of (hashtable-ref bodies name #f) '()))))
@@ -1087,8 +1490,8 @@
                                      (line 1 "app_" (snake (cadr form)) " = " (snake (cadr form)) "_value()")))
                     (append (apply append libraries) (cdr forms)))
           (unless literal (line 1 "app_model = " (value initial '() 1)))
-          (line 1 "on_view() callback { " (snake view) "(" held (if (null? boxes) "" ", screen_box(), safe_box()") ") }")
-          (line 1 "on_message() callback |tag: string, n: int, s: string| { app_model = " (snake update) "(" held ", Msg { tag: tag, n: n, s: s }) }")
+          (line 1 "on_view() callback { " (snake view) "(" held (case (length boxes) [(0) ""] [(1) ", safe_box()"] [else ", screen_box(), safe_box()"]) ") }")
+          (line 1 "on_message() callback |event: Msg| { app_model = " (snake update) "(" held ", event) }")
           (line 1 "taps = os_getenv(\"MOI_DUMP\")")
           (line 1 "if taps != null { dump(360, 640, taps) } else { run(" (str (get 'title)) ") }")
           (line 0 "}"))
@@ -1193,6 +1596,18 @@
       'replace)
     (display (string-append "aether: wrote " out "\n"))))
 
+;; Where moi keeps the sources of the packages a project pins: a directory
+;; for each, by the sum moi.json gives. ./moi deps fetches them and checks
+;; them against it, and port.sh has it do so first.
+(define (package-directories app)
+  (let ([project (string-append (if (string=? app "") "." app) "/moi.json")] [what "\"sha256\": \""])
+    (if (not (file-exists? project)) '()
+        (let* ([text (call-with-input-file project get-string-all)] [n (string-length what)])
+          (let loop ([i 0] [acc '()])
+            (cond [(> (+ i n 64) (string-length text)) (reverse acc)]
+                  [(string=? (substring text i (+ i n)) what)
+                   (loop (+ i n 64) (cons (string-append "build/editor-packages/" (string-downcase (substring text (+ i n) (+ i n 64)))) acc))]
+                  [else (loop (+ i 1) acc)]))))))
 ;; An app's own libraries (examples/tasks/tasks/card.moi) are compiled as
 ;; moi compiles them, beside the build
 (define (with-app dir thunk)
@@ -1201,8 +1616,8 @@
          [app (path-parent (cadr (assq 'source config)))])
     (system (string-append "mkdir -p " work "/lib"))
     (parameterize ([compile-file-message #f] [compile-imported-libraries #t]
-                   [library-directories (list (cons "scheme" (string-append work "/lib"))
-                                              (cons (if (string=? app "") "." app) (string-append work "/lib")))])
+                   [library-directories (map (lambda (dir) (cons dir (string-append work "/lib")))
+                                             (append (list "scheme" (if (string=? app "") "." app)) (package-directories app)))])
       (with-application-libraries work thunk))))
 
 (let ([args (cdr (command-line))])

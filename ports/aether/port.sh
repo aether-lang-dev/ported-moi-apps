@@ -9,7 +9,8 @@
 # Steps, each of which stops the run if it fails:
 #   1. moi's pinned Chez, built by his own ./moi if it is not there;
 #   2. the theme, read out of moi: moi_theme.ae;
-#   3. tools/aether.ss, run in that Chez, writes the .ae from his .moi;
+#   3. tools/aether.ss, run in that Chez, writes the .ae from his .moi. The
+#      packages his project pins are fetched first, by his ./moi deps;
 #   4. fixups.patch, applied: a hunk that no longer applies means he has
 #      changed what it patches;
 #   5. nothing left untranslated;
@@ -60,7 +61,12 @@ translator() { (cd "$ROOT" && SCHEMEHEAPDIRS="$CHEZ/boot/$MACHINE" "$CHEZ/bin/$M
 # 2. theme
 translator --theme
 
-# 3. translate
+# 3. translate. moi fetches the packages his project pins, if it has any, and
+# checks them against the sums it gives
+PROJECT="$ROOT/$(dirname "$(sed -n 's/^(source "\([^"]*\)")$/\1/p' "$PORT/port.inc")")"
+if grep -q '"sha256"' "$PROJECT/moi.json" 2>/dev/null; then
+    (cd "$ROOT" && ./moi deps "$PROJECT" >/dev/null) || { echo "port.sh: moi did not fetch the packages of $PROJECT" >&2; exit 1; }
+fi
 translator "ports/aether/$APP"
 MODULE="$(sed -n 's/^(module "\([^"]*\)")$/\1/p' "$PORT/port.inc")"
 ln -sf ../moi_ui.ae ../moi_theme.ae "$PORT/"

@@ -18,7 +18,7 @@ var app_model: Form? = none
 
 update(model: Form, event: Msg) -> Form {
     if event.tag == "rename" {
-        text = event.s
+        text = event.parts[0].s
         return Form { name: text, excited: model.excited, attempt: model.attempt, errors: [], pending: model.pending }
     }
     if event.tag == "toggle" {
@@ -35,7 +35,7 @@ update(model: Form, event: Msg) -> Form {
             return Form { name: model.name, excited: model.excited, attempt: model.attempt, errors: [], pending: true }
         }
     }
-    if event.tag == "timer" && event.s == "save" {
+    if event.tag == "timer" && event.parts[0].s == "save" {
         return Form { name: model.name, excited: model.excited, attempt: model.attempt, errors: model.errors, pending: false }
     }
     if event.tag == "reset" {
@@ -51,7 +51,7 @@ view(model: Form) {
             column("column", 10.0, "center") {
                 spacer("spacer#0")
                 label("text#0", "Hello, ${if empty { "moi" } else { model.name }}${if model.excited { "!" } else { "." }}")
-                field("name", "Your name", model.name, "rename")
+                field("name", "Your name", model.name, msg("rename"))
                 checkbox("excited", "Add excitement", model.excited, msg("toggle"))
                 disabled(empty && !model.excited) {
                     button("button#0", "Reset", msg("reset"))
@@ -69,7 +69,7 @@ view(model: Form) {
 main() {
     app_model = Form { name: "", excited: false, attempt: none, errors: [], pending: false }
     on_view() callback { view(app_model!) }
-    on_message() callback |tag: string, n: int, s: string| { app_model = update(app_model!, Msg { tag: tag, n: n, s: s }) }
+    on_message() callback |event: Msg| { app_model = update(app_model!, event) }
     taps = os_getenv("MOI_DUMP")
     if taps != null { dump(360, 640, taps) } else { run("form") }
 }

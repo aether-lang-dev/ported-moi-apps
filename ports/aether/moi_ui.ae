@@ -13,6 +13,9 @@
 // an option more. A click goes to the control under it, whose message goes
 // to the app.
 //
+// Work an app asks for is done on threads of its own, by Aether's, and what
+// comes of it goes to the app on the window's thread.
+//
 // Not here yet, and so not in any port: motion (an element is at its
 // destination at once, so transition only names a curve), the pressed state,
 // and text too long for its box (moi cuts it; this draws it all). README.md
@@ -30,34 +33,70 @@ import vg.live (vg_px)
 import moi_theme (space, type_size, radius, color)
 import std.fs (file_exists)
 import std.list
-import std.mem (ptr_to_long)
-import std.os (argv0, os_getenv, getpid, kill, platform, spawn_proc, wait)
+import std.heap
+import std.mem (ptr_to_long, long_to_ptr)
+import std.os (argv0, os_getenv, getpid, kill, now_monotonic_ms, platform, spawn_proc, wait)
 import std.path (dirname)
 import std.string (string_split, string_array_size, string_array_get, string_array_free, string_get_float,
                    string_length, string_char_at, string_substring, string_trim, string_get_int)
+import std.sync
+import std.unicode (grapheme_len, grapheme_substring)
+import std.worker
 
 extern box_closure(f: fn) -> ptr
 
 exports (
-    Msg, msg, msg_n, msg_s, Share, fill, fixed, flex,
+    Msg, Part, msg, msg_n, msg_s, msg_of, int_part, float_part, text_part, bool_part, texts_part,
+    Share, fill, fixed, flex,
     run, dump, on_view, on_message,
     inset, surface, column, row, scroll_view, lazy_column, spacer, label, button, icon_button, checkmark,
     size, keyed, selected, typography, corner_radius, transition,
     content_padding, scroll_indicators, live_region,
     FieldError, form, field, checkbox, status, disabled, blank,
     after_timer, every_timer, cancel_timer,
-    stack, at, offset, themed, type_style, switch_button, radio, slider, progress_bar,
+    perform, cancel_work, listen,
+    Scope, make_scope, scope_spawn, scope_cancelled, scope_shutdown, Channel, channel, channel_send,
+    painted, node_bounds, measure_text, canvas_clip, canvas_unclip, canvas_label, marquee,
+    char_count, char_code, hex, grapheme_count,
+    stack, at, offset, slide, themed, type_style, switch_button, radio, slider, progress_bar,
     Bounds, screen_box, safe_box, Insets, insets, system_bars, keep_awake,
-    imin, imax, fmin, fmax
+    imod, imin, imax, fmin, fmax, fclamp
 )
 
-// A message: its tag, and what it carries. '(increment) is msg("increment"),
-// (list :toggle id) is msg_n("toggle", id).
-struct Msg { tag: string, n: int, s: string }
+// A message, as moi's is a list: its tag, and what it carries. A part is a
+// number, some text or a word, or a list of such; the app knows which of
+// them each is, by the tag, so nothing here says.
+struct Part { n: int, f: float, s: string, parts: Part[] }
+struct Msg { tag: string, parts: Part[] }
 
-msg(tag: string) -> Msg { return Msg { tag: tag, n: 0, s: "" } }
-msg_n(tag: string, n: int) -> Msg { return Msg { tag: tag, n: n, s: "" } }
-msg_s(tag: string, s: string) -> Msg { return Msg { tag: tag, n: 0, s: s } }
+int_part(n: int) -> Part { return Part { n: n, f: n as float, s: "", parts: [] } }
+float_part(f: float) -> Part { return Part { n: f as int, f: f, s: "", parts: [] } }
+text_part(s: string) -> Part { return Part { n: 0, f: 0.0, s: s, parts: [] } }
+bool_part(b: bool) -> Part { return int_part(if b { 1 } else { 0 }) }
+texts_part(xs: string[]) -> Part {
+    parts = make([]Part, 0)
+    for x in xs { parts.push(text_part(x)) }
+    return Part { n: 0, f: 0.0, s: "", parts: parts }
+}
+
+// '(increment) is msg("increment"), (list :toggle id) is msg_n("toggle",
+// id), and (list :new id text) msg_of("new", [int_part(id), text_part(text)])
+msg(tag: string) -> Msg { return Msg { tag: tag, parts: [] } }
+msg_of(tag: string, parts: Part[]) -> Msg {
+    own = make([]Part, 0)
+    for p in parts { own.push(p) }
+    return Msg { tag: tag, parts: own }
+}
+msg_n(tag: string, n: int) -> Msg { return msg_of(tag, [int_part(n)]) }
+msg_s(tag: string, s: string) -> Msg { return msg_of(tag, [text_part(s)]) }
+
+// (state/event-fn tag prefix ...), given the value: one part more
+msg_and(m: Msg, last: Part) -> Msg {
+    own = make([]Part, 0)
+    for p in m.parts { own.push(p) }
+    own.push(last)
+    return Msg { tag: m.tag, parts: own }
+}
 
 // What a form says is wrong with a field: the field's key, and the message
 struct FieldError { key: string, text: string }
@@ -103,10 +142,10 @@ struct El {
     hset: int, hw: float, hlo: float, hhi: float,
     icon: string, fsize: float, weight: string, tcolor: string, rad: float,
     selected: bool, value: bool,
-    mtag: string, mn: int, ms: string,
+    msg: Msg,
     ps: float, pt: float, pe: float, pb: float,
     count: int, first: int,
-    disabled: bool, compact: bool, form: bool, text: string, err: string,
+    disabled: bool, inert: bool, compact: bool, form: bool, text: string, err: string,
     valign: string, theme: string, ftype: string, dx: float, dy: float,
     num: float, low: float, high: float, step: float, group: string,
     x: float, y: float, w: float, h: float
@@ -142,6 +181,7 @@ var p_tcolor = ""
 var p_rad = -1.0
 var p_selected = false
 var p_disabled = false
+var p_inert = false
 var p_compact = false
 var p_padded = false
 var p_ps = 0.0
@@ -158,17 +198,23 @@ var p_dy = 0.0
 var lz_h: int[] = []
 var lz_fn: ptr[] = []
 
+// What draws an element in place of the painter here: the element, and the
+// function. (view/paint painter el)
+var pt_h: int[] = []
+var pt_fn: ptr[] = []
+var p_painter: ptr = null
+
 // What each form says is wrong: the form, the field's key, the message
 var fe_form: int[] = []
 var fe_key: string[] = []
 var fe_msg: string[] = []
 
 // The timers the app has asked for and not had yet: key, whether it
-// repeats, how often it has gone, and the host's timer for it (0 with no
-// window)
+// repeats, when it was asked for or last went, and the host's timer for it
+// (0 with no window)
 var tm_key: string[] = []
 var tm_every: bool[] = []
-var tm_count: int[] = []
+var tm_last: long[] = []
 var tm_id: int[] = []
 var tm_secs: float[] = []
 
@@ -198,16 +244,21 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
         hset: p_hset, hw: p_h.weight, hlo: p_h.low, hhi: p_h.high,
         icon: icon, fsize: p_fsize, weight: p_weight, tcolor: p_tcolor, rad: p_rad,
         selected: p_selected, value: value,
-        mtag: m.tag, mn: m.n, ms: m.s,
+        msg: m,
         ps: p_ps, pt: p_pt, pe: p_pe, pb: p_pb,
         count: 0, first: 0,
-        disabled: p_disabled, compact: p_compact, form: false, text: "", err: "",
+        disabled: p_disabled, inert: p_inert, compact: p_compact, form: false, text: "", err: "",
         valign: "", theme: p_theme, ftype: p_ftype, dx: p_dx, dy: p_dy,
         num: 0.0, low: 0.0, high: 0.0, step: 0.0, group: "",
         x: 0.0, y: 0.0, w: 0.0, h: 0.0
     }
     if p_keyed { e.key = p_key }
     els.push(e)
+    if p_painter != null {
+        pt_h.push(els.len)
+        pt_fn.push(p_painter)
+        p_painter = null
+    }
     p_key = ""
     p_keyed = false
     p_wset = 0
@@ -218,6 +269,7 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
     p_rad = -1.0
     p_selected = false
     p_disabled = false
+    p_inert = false
     p_compact = false
     p_padded = false
     p_ps = 0.0
@@ -284,9 +336,9 @@ form(_ctx: ptr, key: string, errors: FieldError[], attempt: int, pending: bool, 
 }
 
 // (tree/field key name text on-change): a line of text to edit. A change
-// is the message (change text).
-field(_ctx: ptr, key: string, name: string, text: string, change: string) -> int {
-    h = make_el(h_of(_ctx), k_field, key, name, 0.0, "", "", false, msg(change))
+// is the message change, and the text after what it carries.
+field(_ctx: ptr, key: string, name: string, text: string, change: Msg) -> int {
+    h = make_el(h_of(_ctx), k_field, key, name, 0.0, "", "", false, change)
     els[h - 1].text = text
     f = form_of(h)
     for i in 0..fe_form.len { if fe_form[i] == f && fe_key[i] == key { els[h - 1].err = fe_msg[i] } }
@@ -308,10 +360,9 @@ radio(_ctx: ptr, key: string, name: string, checked: bool, m: Msg, group: string
 }
 
 // (tree/slider key name value low high step change): a change is the
-// message (change value). A message carries an int, so the values are whole
-// numbers: the translator takes no other slider yet.
-slider(_ctx: ptr, key: string, name: string, value: float, low: float, high: float, step: float, change: string) -> int {
-    h = make_el(h_of(_ctx), k_slider, key, name, 0.0, "", "", false, msg(change))
+// message change, and the value after what it carries
+slider(_ctx: ptr, key: string, name: string, value: float, low: float, high: float, step: float, change: Msg) -> int {
+    h = make_el(h_of(_ctx), k_slider, key, name, 0.0, "", "", false, change)
     els[h - 1].num = value
     els[h - 1].low = low
     els[h - 1].high = high
@@ -388,6 +439,19 @@ offset(_ctx: ptr, dx: float, dy: float) -> int {
     }
     return h_of(_ctx)
 }
+
+// (tree/slide open? [x y curve] [x y curve] el): offset to the one place
+// when it is open, and when it is not to the other, where it takes no input.
+// moi moves it between them; it is there at once here.
+slide(_ctx: ptr, open: bool, x: float, y: float, off_x: float, off_y: float) -> int {
+    if open { return offset(_ctx, x, y) }
+    p_inert = true
+    return offset(_ctx, off_x, off_y)
+}
+
+// (tree/paint painter el): the element made next is drawn by painter, which
+// is given it
+painted(painter: @keep fn) { if p_painter == null { p_painter = box_closure(painter) } }
 
 // (tree/at x y width height el): an offset, and a size
 at(_ctx: ptr, x: float, y: float, w: Share, h: Share) -> int {
@@ -479,7 +543,7 @@ row_host(_ctx: ptr, h: int) -> int { return h }
 root_el(_ctx: ptr) -> int { return make_el(0, k_root, "", "", 0.0, "", "", false, msg("")) }
 
 call0(f: fn) { f() }
-call3(f: fn, tag: string, n: int, s: string) { f(tag, n, s) }
+call_msg(f: fn, m: Msg) { f(m) }
 call1i(f: fn, i: int) { f(i) }
 
 scrolled(key: string) -> float {
@@ -518,10 +582,24 @@ enabled(h: int) -> bool {
     return true
 }
 
+// available?: enabled, on show rather than slid away, and of some size
+available(h: int) -> bool { return enabled(h) && !inert(h) && els[h - 1].w > 0.0 && els[h - 1].h > 0.0 }
+
+// node-inert?: slid away, or in something that is
+inert(h: int) -> bool {
+    p = h
+    while p > 0 {
+        if els[p - 1].inert { return true }
+        p = els[p - 1].parent
+    }
+    return false
+}
+
 // (for-all char-whitespace? (string->list s))
 blank(s: string) -> bool { return string_length(string_trim(s)) == 0 }
 
-// ---- timers: private/timers.sls. The message is (timer key count). ----
+// ---- timers: private/timers.sls. The message is (timer key seconds), the
+// seconds since it was asked for or last went. ----
 
 timer_at(key: string) -> int {
     for i in 0..tm_key.len { if tm_key[i] == key { return i } }
@@ -545,7 +623,7 @@ start_timer(key: string, secs: float, repeats: bool) {
     }
     tm_key.push(key)
     tm_every.push(repeats)
-    tm_count.push(0)
+    tm_last.push(now_monotonic_ms())
     tm_id.push(id)
     tm_secs.push(secs)
 }
@@ -560,15 +638,305 @@ every_timer(key: string, secs: float) { start_timer(key, secs, true) }
 timer_fire(key: string) -> bool {
     i = timer_at(key)
     if i < 0 { return false }
-    tm_count[i] = tm_count[i] + 1
-    n = tm_count[i]
+    // with no window it goes when it is told to, which is taken for just on time
+    since = tm_secs[i]
+    now = now_monotonic_ms()
+    if mu_windowed { since = ((now - tm_last[i]) as float) / 1000.0 }
+    tm_last[i] = now
     if !tm_every[i] { tm_key[i] = "" }
-    call3(mu_dispatch, "timer", n, key)
+    tell(msg_of("timer", [text_part(key), float_part(since)]))
     describe()
     return true
 }
 
 timer_due(key: string) { if timer_fire(key) { refresh() } }
+
+// A message to the app's update
+tell(m: Msg) { call_msg(mu_dispatch, m) }
+
+// ---- work off this thread: async.sls's perform, watch and cancel ----
+//
+// The app's update and view, and everything above, run on the thread the
+// window is on, and nothing else touches what they hold. Work is given
+// what it needs when it is asked for and gives back a Part; its message goes
+// to update on the window's thread, which std.worker gets back to.
+
+// Work asked for whose result has not come: its key, a number of its own,
+// and the flag that says nobody wants it now
+var jb_key: string[] = []
+var jb_id: int[] = []
+var jb_flag: ptr[] = []
+var mu_serial = 0
+
+// With no window, what comes in waits here for the step that asks for it
+// (await), as moi's waits in its queue
+var hd_key: string[] = []
+var hd_msg: Msg[] = []
+var mu_stopped = ""
+
+boxed(p: Part) -> ptr {
+    b = heap.new(Part)
+    b.n = p.n
+    b.f = p.f
+    b.s = p.s
+    b.parts = p.parts
+    return b as ptr
+}
+
+// What is in the box, and the box is gone
+unboxed(p: ptr) -> Part {
+    b = p as *Part
+    out = Part { n: b.n, f: b.f, s: b.s, parts: b.parts }
+    heap.free(b)
+    return out
+}
+
+// What work or a source has sent
+arrived(key: string, m: Msg) {
+    if mu_windowed {
+        tell(m)
+        return
+    }
+    hd_key.push(key)
+    hd_msg.push(m)
+}
+
+// (async/perform key (fn [report stopped?] ...)): work on a thread of the
+// pool; the message is (worker key done value). The same key asked for again
+// takes the place of what was asked before. moi runs four at a time, this as
+// many as the machine has cores.
+perform(key: string, work: @keep fn) {
+    cancel_work(key)
+    mu_serial = mu_serial + 1
+    id = mu_serial
+    flag = sync.atomic_new(0)
+    jb_key.push(key)
+    jb_id.push(id)
+    jb_flag.push(flag)
+    started = worker.run(|| {
+        // stopped before it began: not begun
+        if sync.atomic_load(flag) != 0 { return null }
+        let p: Part = call(work)
+        return boxed(p)
+    }, |r: ptr| { worked(key, id, flag, r) })
+    if !started { panic("perform: no thread for ${key}") }
+}
+
+worked(key: string, id: int, flag: ptr, r: ptr) {
+    wanted = false
+    for i in 0..jb_id.len {
+        if jb_id[i] == id {
+            wanted = jb_key[i] != ""
+            jb_key[i] = ""
+            jb_id[i] = 0
+        }
+    }
+    sync.atomic_free(flag)
+    if r == null { return }
+    p = unboxed(r)
+    if !wanted { return }
+    arrived(key, msg_of("worker", [text_part(key), text_part("done"), p]))
+    if mu_windowed {
+        describe()
+        refresh()
+    }
+}
+
+// (async/cancel key): what the work or the source key has sent and the app
+// has not had is dropped, and it sends no more
+cancel_work(key: string) {
+    mu_stopped = key
+    for i in 0..hd_key.len { if hd_key[i] == key { hd_key[i] = "" } }
+    for i in 0..jb_key.len {
+        if jb_key[i] == key {
+            sync.atomic_store(jb_flag[i], 1)
+            jb_key[i] = ""
+        }
+    }
+    for i in 0..so_key.len {
+        if so_key[i] == key {
+            so_key[i] = ""
+            call0(so_stop[i])
+            channel_empty(so_from[i])
+        }
+    }
+}
+
+// ---- threads that send, and the one inbox they send to ----
+//
+// What an app uses of the package moi-channels, for which this is written
+// afresh on std.worker's threads and std.sync's atomic numbers. moi-channels
+// does more: selecting between channels, pipelines, topics, joining one task.
+
+// Threads that are stopped together: whether they are to stop, and how many
+// have not. The two numbers are kept for good: a thread or a copy of the
+// scope may ask after it is shut down.
+struct Scope { stop: ptr, running: ptr }
+
+make_scope() -> Scope { return Scope { stop: sync.atomic_new(0), running: sync.atomic_new(0) } }
+
+// (channels/spawn scope body ...): body, on a thread of its own
+scope_spawn(scope: @keep Scope, body: @keep fn) {
+    running = scope.running
+    sync.atomic_add(running, 1)
+    started = worker.run_detached(|| {
+        call0(body)
+        sync.atomic_sub(running, 1)
+        return null
+    })
+    if !started { panic("scope_spawn: no thread") }
+}
+
+// (channels/cancelled?), in a thread of the scope
+scope_cancelled(scope: Scope) -> bool { return sync.atomic_load(scope.stop) != 0 }
+
+// (channels/shutdown! scope): its threads told to stop, and waited for. One
+// that is waiting to send stops waiting.
+scope_shutdown(scope: Scope) {
+    sync.atomic_store(scope.stop, 1)
+    while sync.atomic_load(scope.running) > 0 { sleep(1) }
+}
+
+// A ring of size places. used counts those taken or spoken for, sent and had
+// how many have ever been put in and taken out, and a place holds the box of
+// what was sent, or 0. told is 1 when the window's thread has been told there
+// is something and has not looked yet.
+struct Channel { id: int, size: int, used: ptr, sent: ptr, had: ptr, told: ptr, places: ptr[] }
+
+// (channels/create size)
+channel(size: int) -> Channel {
+    places = make([]ptr, 0)
+    for i in 0..size { places.push(sync.atomic_new(0)) }
+    mu_serial = mu_serial + 1
+    return Channel { id: mu_serial, size: size, used: sync.atomic_new(0), sent: sync.atomic_new(0), had: sync.atomic_new(0), told: sync.atomic_new(0), places: places }
+}
+
+// (channels/send! channel value), in a thread of the scope: waits while all
+// the places are taken. Whether it was sent: not when the scope is stopped.
+channel_send(c: Channel, value: Part, scope: Scope) -> bool {
+    while true {
+        if scope_cancelled(scope) { return false }
+        n = sync.atomic_load(c.used)
+        if n >= c.size { sleep(1) }
+        else if sync.atomic_cas(c.used, n, n + 1) == 1 { break }
+    }
+    // no more than size are spoken for, so the place next in turn is empty
+    turn = sync.atomic_add(c.sent, 1) - 1
+    sync.atomic_store(c.places[(turn % c.size) as int], ptr_to_long(boxed(value)))
+    channel_tell(c)
+    return true
+}
+
+// The window's thread told there is something, unless it has been already
+channel_tell(c: Channel) {
+    if sync.atomic_cas(c.told, 0, 1) == 0 { return }
+    id = c.id
+    worker.run(|| { return null }, |r: ptr| { source_ready(id) })
+}
+
+// What was sent longest ago, or null. On the window's thread only.
+channel_take(c: Channel) -> ptr {
+    turn = sync.atomic_load(c.had)
+    place = c.places[(turn % c.size) as int]
+    box = sync.atomic_load(place)
+    if box == 0 { return null }
+    sync.atomic_store(place, 0)
+    sync.atomic_store(c.had, turn + 1)
+    sync.atomic_sub(c.used, 1)
+    return long_to_ptr(box)
+}
+
+channel_empty(c: Channel) {
+    box = channel_take(c)
+    while box != null {
+        unboxed(box)
+        box = channel_take(c)
+    }
+}
+
+// What the app listens to: the key, the channel, the message each value is
+// the last part of, and what to do when it is stopped
+var so_key: string[] = []
+var so_from: Channel[] = []
+var so_msg: Msg[] = []
+var so_stop: ptr[] = []
+
+// ((inbox/listen key channel event stop!) send!): each value the channel is
+// sent, as a message to the app, until (async/cancel key)
+listen(key: string, c: Channel, event: Msg, stop: @keep fn) {
+    cancel_work(key)
+    so_key.push(key)
+    so_from.push(c)
+    so_msg.push(event)
+    so_stop.push(box_closure(stop))
+}
+
+// A channel has something: up to sixteen messages of it, as moi takes, then
+// the view, and the rest after what else the window has to do. The app may
+// stop the source at any of them.
+source_ready(id: int) {
+    i = -1
+    for j in 0..so_from.len { if so_key[j] != "" && so_from[j].id == id { i = j } }
+    if i < 0 { return }
+    c = so_from[i]
+    key = so_key[i]
+    sync.atomic_store(c.told, 0)
+    count = 0
+    while count < 16 && so_key[i] != "" {
+        box = channel_take(c)
+        if box == null { break }
+        arrived(key, msg_and(so_msg[i], unboxed(box)))
+        count = count + 1
+    }
+    if count == 16 && so_key[i] != "" { channel_tell(c) }
+    if mu_windowed && count > 0 {
+        describe()
+        refresh()
+    }
+}
+
+// ---- text: Scheme's strings count characters, Aether's bytes ----
+
+// (string-length s)
+char_count(s: string) -> int {
+    n = 0
+    for i in 0..string_length(s) { if (string_char_at(s, i) & 192) != 128 { n = n + 1 } }
+    return n
+}
+
+// (char->integer (string-ref s at))
+char_code(s: string, at: int) -> int {
+    n = -1
+    code = 0
+    for i in 0..string_length(s) {
+        b = string_char_at(s, i) & 255
+        if (b & 192) != 128 {
+            if n == at { return code }
+            n = n + 1
+            code = b
+            if b >= 240 { code = b & 7 }
+            else if b >= 224 { code = b & 15 }
+            else if b >= 192 { code = b & 31 }
+        } else { code = code * 64 + (b & 63) }
+    }
+    return code
+}
+
+// (text/grapheme-count s): what a reader takes for characters. Aether's
+// tables are Unicode 18's, moi's 17's.
+grapheme_count(s: string) -> int { return grapheme_len(s) }
+
+// ~4,'0x: in hex, with noughts before to so many wide
+hex(n: int, wide: int) -> string {
+    digits = "0123456789abcdef"
+    out = ""
+    v = n
+    while v > 0 || string_length(out) < wide {
+        out = "${string_substring(digits, v % 16, v % 16 + 1)}${out}"
+        v = v / 16
+    }
+    return out
+}
 
 describe() {
     els = make([]El, 0)
@@ -577,6 +945,8 @@ describe() {
     fe_msg = make([]string, 0)
     lz_h = make([]int, 0)
     lz_fn = make([]ptr, 0)
+    pt_h = make([]int, 0)
+    pt_fn = make([]ptr, 0)
     root_el() { call0(mu_render) }
     place(1, 0.0, 0.0, mu_w as float, mu_h as float, 0)
     // a control that is gone, or takes no input now, gives the keyboard up
@@ -671,6 +1041,14 @@ floor(f: float) -> int {
 
 fmin(a: float, b: float) -> float { if a < b { return a } return b }
 fmax(a: float, b: float) -> float { if a > b { return a } return b }
+fclamp(v: float, low: float, high: float) -> float { return fmin(high, fmax(low, v)) }
+// (mod a b), which is never below zero
+imod(a: int, b: int) -> int {
+    r = a % b
+    if r >= 0 { return r }
+    if b < 0 { return r - b }
+    return r + b
+}
 imin(a: int, b: int) -> int { if a < b { return a } return b }
 imax(a: int, b: int) -> int { if a > b { return a } return b }
 
@@ -990,9 +1368,14 @@ find_font(name: string) -> ptr {
     return null
 }
 
+regular() -> ptr {
+    if mu_font == null { mu_font = find_font("OpenSans-Regular.ttf") }
+    return mu_font
+}
+
 // moi's four weights, in the two this has: semibold and bold are bold
 font_of(h: int) -> ptr {
-    if mu_font == null { mu_font = find_font("OpenSans-Regular.ttf") }
+    regular()
     if mu_bold == null { mu_bold = find_font("OpenSans-Bold.ttf") }
     wt = els[h - 1].weight
     if (wt == "bold" || wt == "semibold") && mu_bold != null { return mu_bold }
@@ -1090,7 +1473,7 @@ paint_range(rn: ptr, h: int) {
     }
 }
 
-paint(rn: ptr, h: int) {
+paint(rn: @keep ptr, h: int) {
     e = els[h - 1]
     k = e.kind
     faint = !enabled(h) && k != k_surface && (is_control(k) || k == k_label || k == k_progress || k == k_skeleton)
@@ -1122,7 +1505,130 @@ top_el() -> int {
     return 1
 }
 
-paint_own(rn: ptr, h: int) {
+// ---- what an app's own painter draws with: canvas.sls ----
+
+// What is being painted into, and those around it a clip has put aside
+var mu_rn: ptr = null
+var mu_rns: ptr[] = []
+
+// (view/node-bounds node)
+node_bounds(h: int) -> Bounds {
+    e = els[h - 1]
+    return Bounds { x: e.x, y: e.y, width: e.w, height: e.h }
+}
+
+// (canvas/measure-text size text)
+measure_text(size: float, text: string) -> Bounds {
+    fh = regular()
+    return Bounds { x: 0.0, y: 0.0, width: vg.text_paths_width_in(fh, text, size), height: vg.text_paths_ascent_in(fh, size) + vg.text_paths_descent_in(fh, size) }
+}
+
+// (canvas/with ([clip box]) ...): what is drawn until canvas_unclip shows
+// only in the box
+canvas_clip(box: Bounds) {
+    mu_rns.push(mu_rn)
+    mu_rn = clipped(mu_rn, box.x, box.y, box.width, box.height)
+}
+
+canvas_unclip() {
+    n = mu_rns.len - 1
+    mu_rn = mu_rns[n]
+    rest = make([]ptr, 0)
+    for i in 0..n { rest.push(mu_rns[i]) }
+    mu_rns = rest
+}
+
+// (canvas/label x y size color text): x and y are its top left corner
+canvas_label(x: float, y: float, size: float, c: long, text: string) {
+    if text == "" { return }
+    fh = regular()
+    vg.fill(vg.text_path_in(mu_rn, fh, x, y + vg.text_paths_ascent_in(fh, size), size, text), colour(c))
+}
+
+// The lines going by: which, and when each began
+var mq_key: string[] = []
+var mq_from: long[] = []
+var mq_seen: bool[] = []
+var mu_frame = 0
+
+// (view/marquee key overflow): how far a line too long for its room has
+// gone by, or nothing when it fits or motion is not wanted. One not painted
+// begins again when it next is. It goes by only where MOI_MARQUEE is set:
+// AeVG keeps some of every path it paints (GAPS.md), and painting each frame
+// for as long as the line shows would take all the memory there is. Without
+// it the line stays at its start, as moi's does where motion is reduced.
+marquee(key: string, overflow: float) -> float? {
+    if overflow <= 0.0 || ui.reduced_motion() == 1 || os_getenv("MOI_MARQUEE") == null { return none }
+    now = now_monotonic_ms()
+    k = "${key} ${overflow}"
+    for i in 0..mq_key.len {
+        if mq_key[i] == k {
+            mq_seen[i] = true
+            return marquee_offset(overflow, ((now - mq_from[i]) as float) / 1000.0)
+        }
+    }
+    mq_key.push(k)
+    mq_from.push(now)
+    mq_seen.push(true)
+    return marquee_offset(overflow, 0.0)
+}
+
+// motion.sls marquee-offset: a rest, into a constant reading speed and out
+// of it, a rest at the end, and back
+marquee_offset(width: float, seconds: float) -> float {
+    pause = 1.45
+    ramp = 0.35
+    travel = fmax(1.2, ramp + width / 43.0)
+    half = pause + travel
+    phase = seconds - 2.0 * half * (floor(seconds / (2.0 * half)) as float)
+    back = phase >= half
+    t = phase - pause
+    if back { t = t - half }
+    t = fmax(0.0, t)
+    remaining = travel - t
+    span = travel - ramp
+    distance = t - 0.5 * ramp
+    if t < ramp { distance = t * t / (2.0 * ramp) }
+    else if remaining < ramp { distance = span - remaining * remaining / (2.0 * ramp) }
+    x = width * fclamp(distance / span, 0.0, 1.0)
+    if back { return width - x }
+    return x
+}
+
+// The view painted, and painted again each frame for as long as a line in
+// it is going by
+paint_all(rn: @keep ptr) {
+    for i in 0..mq_seen.len { mq_seen[i] = false }
+    paint(rn, 1)
+    keys = make([]string, 0)
+    from = make([]long, 0)
+    seen = make([]bool, 0)
+    for i in 0..mq_seen.len {
+        if mq_seen[i] {
+            keys.push(mq_key[i])
+            from.push(mq_from[i])
+            seen.push(true)
+        }
+    }
+    going = keys.len > 0
+    mq_key = keys
+    mq_from = from
+    mq_seen = seen
+    if going && mu_frame == 0 { mu_frame = ui.on_frame() callback |t: float| { refresh() } }
+    if !going && mu_frame != 0 {
+        ui.frame_cancel(mu_frame)
+        mu_frame = 0
+    }
+}
+
+paint_own(rn: @keep ptr, h: int) {
+    for i in 0..pt_h.len {
+        if pt_h[i] == h {
+            mu_rn = rn
+            call1i(pt_fn[i], h)
+            return
+        }
+    }
     e = els[h - 1]
     k = e.kind
     if k == k_root {
@@ -1210,7 +1716,7 @@ paint_own(rn: ptr, h: int) {
 
 refresh() {
     vg.scene_clear(mu_scene)
-    paint(vg.vg_root(mu_scene), 1)
+    paint_all(vg.vg_root(mu_scene))
     vg.scene_present(mu_scene)
 }
 
@@ -1219,7 +1725,7 @@ hit(x: float, y: float) -> int {
     found = 0
     for i in 0..els.len {
         e = els[i]
-        if is_control(e.kind) && enabled(i + 1) && inside(i + 1, x, y) && in_view(i + 1, x, y) { found = i + 1 }
+        if is_control(e.kind) && available(i + 1) && inside(i + 1, x, y) && in_view(i + 1, x, y) { found = i + 1 }
     }
     return found
 }
@@ -1277,7 +1783,7 @@ tap(x: float, y: float) -> bool {
         mu_dragged = false
         return true
     }
-    call3(mu_dispatch, els[h - 1].mtag, els[h - 1].mn, els[h - 1].ms)
+    tell(els[h - 1].msg)
     describe()
     return true
 }
@@ -1293,7 +1799,7 @@ slider_set(h: int, v: float) -> bool {
     if v <= e.low { to = e.low }
     else if v >= e.high || to > e.high { to = e.high }
     if to == e.num { return false }
-    call3(mu_dispatch, e.mtag, to as int, "")
+    tell(msg_and(e.msg, float_part(to)))
     describe()
     return true
 }
@@ -1341,7 +1847,7 @@ radio_move(h: int, back: bool) -> bool {
     all = make([]int, 0)
     here = 0
     for i in 0..els.len {
-        if els[i].kind == k_radio && els[i].group == els[h - 1].group && enabled(i + 1) {
+        if els[i].kind == k_radio && els[i].group == els[h - 1].group && available(i + 1) {
             if i + 1 == h { here = all.len }
             all.push(i + 1)
         }
@@ -1351,7 +1857,7 @@ radio_move(h: int, back: bool) -> bool {
     if back { to = (here + all.len - 1) % all.len }
     e = els[all[to] - 1]
     mu_focus = e.key
-    call3(mu_dispatch, e.mtag, e.mn, e.ms)
+    tell(e.msg)
     describe()
     return true
 }
@@ -1376,7 +1882,7 @@ focused() -> int {
     if mu_focus == "" { return 0 }
     for i in 0..els.len {
         k = els[i].kind
-        if is_control(k) && els[i].key == mu_focus && enabled(i + 1) { return i + 1 }
+        if is_control(k) && els[i].key == mu_focus && available(i + 1) { return i + 1 }
     }
     return 0
 }
@@ -1386,7 +1892,7 @@ focused() -> int {
 typed(text: string) -> bool {
     h = focused()
     if h == 0 || text == "" || els[h - 1].kind != k_field { return false }
-    call3(mu_dispatch, els[h - 1].mtag, 0, "${els[h - 1].text}${text}")
+    tell(msg_and(els[h - 1].msg, text_part("${els[h - 1].text}${text}")))
     describe()
     return true
 }
@@ -1413,25 +1919,22 @@ key_to(key: string) -> bool {
     if els[h - 1].kind != k_field {
         // Enter and space press the control the keyboard is in
         if !(enter || key == "space") { return false }
-        call3(mu_dispatch, els[h - 1].mtag, els[h - 1].mn, els[h - 1].ms)
+        tell(els[h - 1].msg)
         describe()
         return true
     }
     if key == "backspace" {
         t = els[h - 1].text
-        n = string_length(t)
-        if n == 0 { return false }
-        n = n - 1
-        // a character of several bytes goes whole
-        while n > 0 && (string_char_at(t, n) & 192) == 128 { n = n - 1 }
-        call3(mu_dispatch, els[h - 1].mtag, 0, string_substring(t, 0, n))
+        if string_length(t) == 0 { return false }
+        // what a reader takes for one character goes whole
+        tell(msg_and(els[h - 1].msg, text_part(grapheme_substring(t, 0, grapheme_len(t) - 1))))
         describe()
         return true
     }
     if enter {
         f = form_of(h)
-        if f == 0 || els[f - 1].mtag == "" { return false }
-        call3(mu_dispatch, els[f - 1].mtag, els[f - 1].mn, els[f - 1].ms)
+        if f == 0 || els[f - 1].msg.tag == "" { return false }
+        tell(els[f - 1].msg)
         describe()
         return true
     }
@@ -1478,12 +1981,13 @@ on_message(dispatch: @keep fn) { mu_dispatch = box_closure(dispatch) }
 
 run(title: string) {
     mu_windowed = true
+    tell(msg("start"))
     describe()
     ui.window(title, mu_w, mu_h) {
         rn = vg_px(mu_w, mu_h)
         mu_scene = vg.node_scene(rn)
         mu_canvas = vg.scene_canvas(mu_scene)
-        paint(rn, 1)
+        paint_all(rn)
         ui.canvas_on_click(mu_canvas) callback |x: float, y: float| { fire(x, y) }
         ui.canvas_on_release(mu_canvas) callback |x: float, y: float| { let_go(x, y) }
         ui.canvas_on_move(mu_canvas) callback |x: float, y: float| { moved(x, y) }
@@ -1571,8 +2075,10 @@ dump_el(h: int) {
         if e.value { state = "on" }
     } else if e.kind == k_slider || e.kind == k_progress {
         state = "${num(e.num)}:${num(e.low)}:${num(e.high)}:${num(e.step)}"
-    } else if e.selected { state = "selected" }
+    } else if e.kind == k_field { state = "\"${e.text}\"" }
+    else if e.selected { state = "selected" }
     if !enabled(h) { state = "${state}/disabled" }
+    else if inert(h) { state = "${state}/inert" }
     println("${e.key} ${kind_name(e.kind)} ${num(e.x)} ${num(e.y)} ${num(e.w)} ${num(e.h)} ${state} ${num(font_size(h))} ${num(radius_of(h))} ${text_colour(h)} ${e.name}")
     for c in kids_of(h) { dump_el(c) }
 }
@@ -1589,16 +2095,72 @@ press_at(h: int, across: float) {
     slid(x, y, true)
 }
 
+// Whether a message is the one a step spells: its tag and its parts, with
+// colons between
+spelt(m: Msg, words: string) -> bool {
+    parts = string_split(words, ":")
+    n = string_array_size(parts)
+    same = n == m.parts.len + 1 && string_array_get(parts, 0) == m.tag
+    if same {
+        for i in 1..n {
+            w = string_array_get(parts, i)
+            p = m.parts[i - 1]
+            if w != p.s && w != "${p.n}" { same = false }
+        }
+    }
+    string_array_free(parts)
+    return same
+}
+
+// <key: all that the work or the source key sends, given to the app as it
+// comes, until it has given its result or the app has stopped it. <key:tag:1:2
+// is one message of those it sends, (tag 1 2): two threads send in no order
+// of their own, so the step says which. The work is the app's own, done off
+// this thread as in a window; only its messages wait to be asked for.
+await(spec: string) {
+    key = spec
+    words = ""
+    for i in 0..string_length(spec) {
+        if words == "" && string_char_at(spec, i) == 58 {
+            key = string_substring(spec, 0, i)
+            words = string_substring(spec, i + 1, string_length(spec))
+        }
+    }
+    limit = now_monotonic_ms() + 60000
+    mu_stopped = ""
+    while true {
+        at = -1
+        for i in 0..hd_key.len {
+            if at < 0 && hd_key[i] == key && (words == "" || spelt(hd_msg[i], words)) { at = i }
+        }
+        if at >= 0 {
+            m = hd_msg[at]
+            hd_key[at] = ""
+            tell(m)
+            describe()
+            if words != "" || m.tag == "worker" || mu_stopped == key { return }
+        } else {
+            if now_monotonic_ms() > limit {
+                println("nothing came from ${spec}")
+                return
+            }
+            if worker.drain(0) == 0 { sleep(1) }
+        }
+    }
+}
+
 // The view as laid out in a w by h window, a line an element, as
 // tools/aether.ss --oracle writes moi's own: no window is opened. taps
 // names controls, with spaces between: each is tapped in its middle first,
 // in order. key~v is the wheel turned v steps over key's middle, key=text
 // a field tapped and text typed in it, key^enter that key to whatever has
-// the keyboard, key@0.25 a press a quarter of the way across key, and !key
-// the timer key coming due.
+// the keyboard, key@0.25 a press a quarter of the way across key, !key
+// the timer key coming due, and <key and <key:tag:part:part what work or a
+// source sends coming in (await).
 dump(w: int, h: int, taps: string) {
     mu_w = w
     mu_h = h
+    tell(msg("start"))
     describe()
     keys = string_split(taps, " ")
     for t in 0..string_array_size(keys) {
@@ -1610,6 +2172,7 @@ dump(w: int, h: int, taps: string) {
             part = string_split(key, "@")
             f = find_el(string_array_get(turn, 0))
             if string_char_at(key, 0) == 33 { timer_fire(string_substring(key, 1, string_length(key))) }
+            else if string_char_at(key, 0) == 60 { await(string_substring(key, 1, string_length(key))) }
             else if string_array_size(said) > 1 {
                 f = find_el(string_array_get(said, 0))
                 press_at(f, 0.5)
@@ -1627,4 +2190,6 @@ dump(w: int, h: int, taps: string) {
     }
     string_array_free(keys)
     for c in kids_of(1) { dump_el(c) }
+    // nothing is left running
+    for k in so_key { if k != "" { cancel_work(k) } }
 }

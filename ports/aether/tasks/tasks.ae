@@ -50,7 +50,7 @@ task_card(task: Task) {
 
 update(tasks: Task[], event: Msg) -> Task[] {
     if event.tag == "toggle" {
-        id = event.n
+        id = event.parts[0].n
         r1 = make([]Task, 0)
         for t in tasks {
             r1.push(if id == t.id { Task { id: t.id, title: t.title, completed: !t.completed, favorite: t.favorite } } else { t })
@@ -58,7 +58,7 @@ update(tasks: Task[], event: Msg) -> Task[] {
         return r1
     }
     if event.tag == "favorite" {
-        id = event.n
+        id = event.parts[0].n
         r2 = make([]Task, 0)
         for t in tasks {
             r2.push(if id == t.id { Task { id: t.id, title: t.title, completed: t.completed, favorite: !t.favorite } } else { t })
@@ -117,7 +117,7 @@ main() {
     app_initial = initial_value()
     app_model = app_initial
     on_view() callback { view(app_model) }
-    on_message() callback |tag: string, n: int, s: string| { app_model = update(app_model, Msg { tag: tag, n: n, s: s }) }
+    on_message() callback |event: Msg| { app_model = update(app_model, event) }
     taps = os_getenv("MOI_DUMP")
     if taps != null { dump(360, 640, taps) } else { run("Tasks") }
 }

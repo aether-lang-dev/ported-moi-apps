@@ -23,7 +23,7 @@ items_value() -> int[] {
 
 update(selection: int?, event: Msg) -> int? {
     if event.tag == "pick" {
-        item = event.n
+        item = event.parts[0].n
         return item
     }
     return selection
@@ -55,7 +55,7 @@ view(selection: int?) {
 main() {
     app_items = items_value()
     on_view() callback { view(app_model) }
-    on_message() callback |tag: string, n: int, s: string| { app_model = update(app_model, Msg { tag: tag, n: n, s: s }) }
+    on_message() callback |event: Msg| { app_model = update(app_model, event) }
     taps = os_getenv("MOI_DUMP")
     if taps != null { dump(360, 640, taps) } else { run("list") }
 }

@@ -4,13 +4,19 @@
     (chezscheme)
     (prefix (moi test screen) screen:)
     (prefix (moi view tree) tree:)
-    (prefix (moi layout) l:))
+    (prefix (moi layout) l:)
+    (prefix (moi private timers) t:)
+    (prefix (moi private workers) w:))
 
   ;; tools/aether/oracle.moi -- moi's own view of an app, laid out: what a
   ;; port's dump is held to. tools/aether.ss --oracle puts this beside a copy
   ;; of the app whose (view/run ...) is a call of run, and moi builds the two
   ;; into its own host, so the app has everything it has when it runs: the
   ;; screen's insets, the host's text measures, its packages.
+  ;;
+  ;; An effect his update asks for is run as his loop (moi/private/loop) runs
+  ;; it: a timer is set, work is done by his workers and his channels, on
+  ;; threads of their own. What they send waits for the step that asks for it.
   ;;
   ;; It writes a line an element: key, role, box, state, font size, corner
   ;; radius, text colour, name. Lengths are to a hundredth. MOI_ORACLE_SIZE
@@ -21,7 +27,12 @@
   ;;   key~v               the wheel turned v steps over it
   ;;   key=text            a field tapped, and text typed
   ;;   key^enter           a key, to whatever has the keyboard
-  ;;   !key                the message the timer key sends
+  ;;   !key                the timer key coming due, if it is set
+  ;;   <key                all that the work or the source key sends, as it
+  ;;                       comes, until it has given its result or his app has
+  ;;                       stopped it
+  ;;   <key:tag:1:2        the message (tag 1 2) of those it sends: two threads
+  ;;                       send in no order of their own, so the step says which
   ;;
   ;; Copyright (c) 2026 Paul Hammant. MIT: see LICENSE at the root of this tree.
 
@@ -49,7 +60,14 @@
   ;; kind is how the app runs: run gives its view the model, run-viewport
   ;; the model, the screen and the part of it clear of bars (here the
   ;; same), run-sized the model and the window.
+  ;;
+  ;; It runs when his own loop would, once the program is all loaded:
+  ;; a thread started before that never gets to run. Chez says hello on the
+  ;; way there, unless it is told not to.
   (define (run kind model update view)
+    (suppress-greeting #t)
+    (scheme-start (lambda args (show-steps kind model update view))))
+  (define (show-steps kind model update view)
     (define size (map string->number (words (or (getenv "MOI_ORACLE_SIZE") "360 640"))))
     (define w (car size))
     (define h (cadr size))
@@ -59,7 +77,10 @@
         [(run-viewport) (view m all all)]
         [(run-sized) (view m all)]
         [else (view m)]))
-    (define page (screen:mount (show model) w h))
+    (define alarms '())      ; the timers set, as his loop keeps them
+    (define waiting '())     ; what work and sources have sent: (key . message), oldest first
+    (define stopped '())     ; the keys whose work has been stopped or replaced
+    (define page #f)
     (define (key n) (format "~a" (tree:node-key n)))
     ;; "key", or "above/key" where a key is not the only one
     (define (named spec)
@@ -68,10 +89,55 @@
               (or (and under? (string=? name (key n)) n)
                   (exists (lambda (c) (walk c (or under? (string=? above (key n))))) (tree:node-children n))))
             (begin (display (string-append "no element " spec "\n")) (exit 1)))))
-    ;; his update gives the model, or the model and the effects it asks for
+    ;; his loop's send!: the message, and the key of what sent it
+    (define (send! message)
+      (let ([owner (w:delivery-owner)])
+        (set! waiting (append waiting (list (cons (and owner (car owner)) message))))
+        #t))
+    (define (discard! key)
+      (set! stopped (cons key stopped))
+      (set! waiting (remp (lambda (entry) (equal? key (car entry))) waiting)))
+    (define (take! entry) (set! waiting (remq entry waiting)) (step! (cdr entry)))
+    ;; his update gives the model, or the model and a list of the effects it
+    ;; asks for. What it sends itself is next.
     (define (step! event)
       (when event
-        (set! model (call-with-values (lambda () (update model event)) (lambda (m . effects) m)))))
+        (call-with-values (lambda () (update model event))
+          (case-lambda
+            [(next) (set! model next)]
+            [(next effects)
+             (set! model next)
+             (for-each
+               (lambda (effect)
+                 (if (t:timer? effect) (set! alarms (t:schedule alarms 0 effect))
+                     (parameterize ([w:discard-deliveries! discard!]) (effect send!))))
+               effects)]))
+        (let ([own (find (lambda (entry) (not (car entry))) waiting)]) (when own (take! own)))))
+    ;; a timer goes just when it is due: once, or again and again
+    (define (due! key)
+      (let ([others (t:schedule alarms 0 (t:cancel key))])
+        (unless (= (length others) (length alarms))
+          (let go ([left alarms])
+            (let-values ([(event left) (t:pop-due left (t:next-deadline left))])
+              (if (eq? key (cadr event))
+                  (begin
+                    (when (= (length left) (length (t:schedule left 0 (t:cancel key)))) (set! alarms others))
+                    (step! event))
+                  (go left)))))))
+    (define (spelt message)
+      (fold-left (lambda (a b) (string-append a ":" (format "~a" b))) (format "~a" (car message)) (cdr message)))
+    (define (await! spec)
+      (let* ([i (cut spec #\:)] [key (string->symbol (if i (substring spec 0 i) spec))] [words (and i (rest spec i))]
+             [limit (+ (real-time) 60000)])
+        (set! stopped '())
+        (let wait ()
+          (let ([entry (find (lambda (e) (and (equal? key (car e)) (or (not words) (string=? words (spelt (cdr e)))))) waiting)])
+            (cond
+              [entry
+               (take! entry)
+               (unless (or words (eq? 'worker (cadr entry)) (member key stopped)) (wait))]
+              [(> (real-time) limit) (display (string-append "nothing came from " spec "\n")) (exit 1)]
+              [else (sleep (make-time 'time-duration 1000000 0)) (w:poll-workers!) (wait)])))))
     (define (point name across k)
       (let ([b (tree:node-bounds (named name))])
         (k (+ (l:x b) (* (l:width b) across)) (+ (l:y b) (/ (l:height b) 2)))))
@@ -80,10 +146,15 @@
       (point name across (lambda (x y)
         (screen:send! page (list 'down x y 0))
         (screen:send! page (list 'up x y 0.08)))))
-    (for-each
+    (define (steps!)
+     ;; his loop's first message, before the first view
+     (step! '(start))
+     (set! page (screen:mount (show model) w h))
+     (for-each
       (lambda (spec)
         (cond
-          [(char=? #\! (string-ref spec 0)) (step! (list 'timer (string->symbol (rest spec 0)) 1))]
+          [(char=? #\! (string-ref spec 0)) (due! (string->symbol (rest spec 0)))]
+          [(char=? #\< (string-ref spec 0)) (await! (rest spec 0))]
           [(cut spec #\~)
            => (lambda (i)
                 (middle (substring spec 0 i)
@@ -101,7 +172,9 @@
         (let settle ([n 0])
           (when (and (screen:advance! page 0.05) (< n 2000)) (settle (+ n 1))))
         (screen:render! page (show model) w h))
-      (words (or (getenv "MOI_ORACLE_STEPS") "")))
+      (words (or (getenv "MOI_ORACLE_STEPS") ""))))
+    ;; what is still running at the end is stopped, and waited for
+    (w:with-workers steps!)
     (for-each
       (lambda (n)
         (let* ([b (tree:node-bounds n)] [name (tree:node-name n)] [role (tree:node-role n)])
@@ -114,9 +187,14 @@
                                 [(memq role '(slider progress))
                                  (fold-left (lambda (a b) (string-append a ":" (num b)))
                                             (num (tree:node-value n)) (tree:node-range n))]
+                                ;; a field: what is in it
+                                [(eq? role 'field) (string-append "\"" (tree:node-value n) "\"")]
                                 [(tree:node-selected? n) "selected"]
                                 [else "-"])
-                          (if (tree:node-enabled? n) "" "/disabled"))
+                          (cond [(not (tree:node-enabled? n)) "/disabled"]
+                                ;; slid away: enabled, and takes no input
+                                [(not (tree:native-visible? page n)) "/inert"]
+                                [else ""]))
                         (num (tree:node-font-size n)) (num (tree:node-radius n))
                         (number->string (tree:node-text-color n))
                         (if (string? name) name ""))))

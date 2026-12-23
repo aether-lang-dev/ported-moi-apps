@@ -51,11 +51,11 @@ update(mode: string, event: Msg) -> string {
         return mode
     }
     if event.tag == "unit" {
-        next_2 = event.s
+        next_2 = event.parts[0].s
         return next_2
     }
     if event.tag == "amount" {
-        n = event.n
+        n = event.parts[0].n
         amount_set(mode, n)
         return mode
     }
@@ -74,7 +74,7 @@ reader(mode: string) {
         type_style("title") {
             label("summary", "${n} of ${max_n} ${mode}")
         }
-        slider("read", "Read today", n as float, 0.0, max_n as float, 1.0, "amount")
+        slider("read", "Read today", n as float, 0.0, max_n as float, 1.0, msg("amount"))
         progress_bar("goal", "Daily goal", (n as float) / (max_n as float))
         disabled(n == max_n) {
             selected(true) {
@@ -117,7 +117,7 @@ view(mode: string, screen: Bounds, safe: Bounds) {
 
 main() {
     on_view() callback { view(app_model, screen_box(), safe_box()) }
-    on_message() callback |tag: string, n: int, s: string| { app_model = update(app_model, Msg { tag: tag, n: n, s: s }) }
+    on_message() callback |event: Msg| { app_model = update(app_model, event) }
     taps = os_getenv("MOI_DUMP")
     if taps != null { dump(360, 640, taps) } else { run("reading") }
 }
