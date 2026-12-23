@@ -124,8 +124,7 @@ view(p: Progress) {
                 type_style("display") {
                     label("total", "${p.primes}")
                 }
-                t = p.state
-                label("status", if t == "ready" { "Two threads · one inbox" } else { if t == "done" { "Finished" } else { if t == "cancelled" { "Stopped" } else { "${p.received} of ${app_batches} batches" } } })
+                label("status", if p.state == "ready" { "Two threads · one inbox" } else { if p.state == "done" { "Finished" } else { if p.state == "cancelled" { "Stopped" } else { "${p.received} of ${app_batches} batches" } } })
                 if p.state == "working" {
                     button("cancel", "Cancel", msg("cancel"))
                 } else {

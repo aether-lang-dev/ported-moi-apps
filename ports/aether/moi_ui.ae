@@ -31,52 +31,95 @@ import ui (enable_test_server as ui_enable_test_server)
 import vg
 import vg.live (vg_px)
 import moi_theme (space, type_size, radius, color)
-import std.fs (file_exists)
+import std.fs
+import std.fs (file_exists, dir_exists, dir_list_count, dir_list_free, dir_list_get)
 import std.list
 import std.heap
 import std.mem (ptr_to_long, long_to_ptr)
-import std.os (argv0, os_getenv, getpid, kill, now_monotonic_ms, platform, spawn_proc, wait)
+import std.os (argv0, os_getenv, getpid, kill, now_monotonic_ms, now_unix_ms, platform, spawn_proc, wait)
 import std.path (dirname)
-import std.string (string_split, string_array_size, string_array_get, string_array_free, string_get_float,
+import std.strbuilder
+import std.string
+import std.string (string_split, string_array_size, string_array_get, string_array_free, string_get_float, string_get_long,
                    string_length, string_char_at, string_substring, string_trim, string_get_int)
 import std.sync
 import std.unicode (grapheme_len, grapheme_substring)
 import std.worker
 
 extern box_closure(f: fn) -> ptr
+// Whether a window is open still: the backends all say, ui/module.ae has no
+// word for it (GAPS.md)
+extern aether_ui_window_is_open_impl(win_handle: int) -> int
 
 exports (
     Msg, Part, msg, msg_n, msg_s, msg_of, int_part, float_part, text_part, bool_part, texts_part,
+    list_part, rows_part, no_part, is_text, is_true, texts_of, rows_of,
     Share, fill, fixed, flex,
     run, dump, on_view, on_message,
-    inset, surface, column, row, scroll_view, lazy_column, spacer, label, button, icon_button, checkmark,
+    inset, surface, column, row, scroll_view, lazy_column, spacer, label, button, text_button, icon_button, checkmark,
     size, keyed, selected, typography, corner_radius, transition,
     content_padding, scroll_indicators, live_region,
     FieldError, form, field, checkbox, status, disabled, blank,
     after_timer, every_timer, cancel_timer,
-    perform, cancel_work, listen,
+    perform, perform_for, cancel_work, listen,
     Scope, make_scope, scope_spawn, scope_cancelled, scope_shutdown, Channel, channel, channel_send,
     painted, node_bounds, measure_text, canvas_clip, canvas_unclip, canvas_label, marquee,
-    char_count, char_code, hex, grapheme_count,
+    char_count, char_code, chars, is_space, hex, grapheme_count,
+    holds, a_row, no_row, current_seconds, supports, asset_bytes,
+    Document, Selection, locator, is_folder, children, read_bytes, read_text, write_bytes, write_text,
+    open_document, save_document, choose_folder, selection,
+    primary_window, window_title, open_window, close_window, paint_window,
     stack, at, offset, slide, themed, type_style, switch_button, radio, slider, progress_bar,
     Bounds, screen_box, safe_box, Insets, insets, system_bars, keep_awake,
     imod, imin, imax, fmin, fmax, fclamp
 )
 
 // A message, as moi's is a list: its tag, and what it carries. A part is a
-// number, some text or a word, or a list of such; the app knows which of
-// them each is, by the tag, so nothing here says.
-struct Part { n: int, f: float, s: string, parts: Part[] }
+// number, some text or a word, true or not, or a list of such. The app mostly
+// knows which of them each is, by the tag; kind is for where it asks.
+struct Part { kind: int, n: int, f: float, s: string, parts: Part[] }
 struct Msg { tag: string, parts: Part[] }
 
-int_part(n: int) -> Part { return Part { n: n, f: n as float, s: "", parts: [] } }
-float_part(f: float) -> Part { return Part { n: f as int, f: f, s: "", parts: [] } }
-text_part(s: string) -> Part { return Part { n: 0, f: 0.0, s: s, parts: [] } }
-bool_part(b: bool) -> Part { return int_part(if b { 1 } else { 0 }) }
+const p_number = 0
+const p_text = 1
+const p_bool = 2
+const p_list = 3
+
+int_part(n: int) -> Part { return Part { kind: p_number, n: n, f: n as float, s: "", parts: [] } }
+float_part(f: float) -> Part { return Part { kind: p_number, n: f as int, f: f, s: "", parts: [] } }
+text_part(s: string) -> Part { return Part { kind: p_text, n: 0, f: 0.0, s: s, parts: [] } }
+bool_part(b: bool) -> Part { return Part { kind: p_bool, n: if b { 1 } else { 0 }, f: 0.0, s: "", parts: [] } }
+list_part(xs: Part[]) -> Part {
+    own = make([]Part, 0)
+    for x in xs { own.push(x) }
+    return Part { kind: p_list, n: 0, f: 0.0, s: "", parts: own }
+}
 texts_part(xs: string[]) -> Part {
     parts = make([]Part, 0)
     for x in xs { parts.push(text_part(x)) }
-    return Part { n: 0, f: 0.0, s: "", parts: parts }
+    return Part { kind: p_list, n: 0, f: 0.0, s: "", parts: parts }
+}
+// Lists of text, or moi's #f where there are none
+rows_part(rows: string[][]?) -> Part {
+    if rows == none { return no_part() }
+    parts = make([]Part, 0)
+    for row in rows! { parts.push(texts_part(row)) }
+    return Part { kind: p_list, n: 0, f: 0.0, s: "", parts: parts }
+}
+no_part() -> Part { return bool_part(false) }
+
+// (string? x), and whether x is anything but #f
+is_text(p: Part) -> bool { return p.kind == p_text }
+is_true(p: Part) -> bool { return p.kind != p_bool || p.n != 0 }
+texts_of(p: Part) -> string[] {
+    out = make([]string, 0)
+    for x in p.parts { out.push(x.s) }
+    return out
+}
+rows_of(p: Part) -> string[][] {
+    out = make([]string[], 0)
+    for x in p.parts { out.push(texts_of(x)) }
+    return out
 }
 
 // '(increment) is msg("increment"), (list :toggle id) is msg_n("toggle",
@@ -145,7 +188,7 @@ struct El {
     msg: Msg,
     ps: float, pt: float, pe: float, pb: float,
     count: int, first: int,
-    disabled: bool, inert: bool, compact: bool, form: bool, text: string, err: string,
+    disabled: bool, inert: bool, compact: bool, form: bool, plain: bool, text: string, err: string,
     valign: string, theme: string, ftype: string, dx: float, dy: float,
     num: float, low: float, high: float, step: float, group: string,
     x: float, y: float, w: float, h: float
@@ -247,7 +290,7 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
         msg: m,
         ps: p_ps, pt: p_pt, pe: p_pe, pb: p_pb,
         count: 0, first: 0,
-        disabled: p_disabled, inert: p_inert, compact: p_compact, form: false, text: "", err: "",
+        disabled: p_disabled, inert: p_inert, compact: p_compact, form: false, plain: false, text: "", err: "",
         valign: "", theme: p_theme, ftype: p_ftype, dx: p_dx, dy: p_dy,
         num: 0.0, low: 0.0, high: 0.0, step: 0.0, group: "",
         x: 0.0, y: 0.0, w: 0.0, h: 0.0
@@ -405,6 +448,13 @@ label(_ctx: ptr, key: string, name: string) -> int { return make_el(h_of(_ctx), 
 
 // (tree/button key name message)
 button(_ctx: ptr, key: string, name: string, m: Msg) -> int { return make_el(h_of(_ctx), k_button, key, name, 0.0, "", "", false, m) }
+
+// (tree/text-button key name message): a button with no box around it
+text_button(_ctx: ptr, key: string, name: string, m: Msg) -> int {
+    h = button(_ctx, key, name, m)
+    els[h - 1].plain = true
+    return h
+}
 
 // (tree/icon-button key icon name message): star, plus or close
 icon_button(_ctx: ptr, key: string, icon: string, name: string, m: Msg) -> int { return make_el(h_of(_ctx), k_button, key, name, 0.0, "", icon, false, m) }
@@ -662,10 +712,12 @@ tell(m: Msg) { call_msg(mu_dispatch, m) }
 // to update on the window's thread, which std.worker gets back to.
 
 // Work asked for whose result has not come: its key, a number of its own,
-// and the flag that says nobody wants it now
+// the flag that says nobody wants it now, and when it has had all the time it
+// was given, or 0
 var jb_key: string[] = []
 var jb_id: int[] = []
 var jb_flag: ptr[] = []
+var jb_due: long[] = []
 var mu_serial = 0
 
 // With no window, what comes in waits here for the step that asks for it
@@ -676,6 +728,7 @@ var mu_stopped = ""
 
 boxed(p: Part) -> ptr {
     b = heap.new(Part)
+    b.kind = p.kind
     b.n = p.n
     b.f = p.f
     b.s = p.s
@@ -686,7 +739,7 @@ boxed(p: Part) -> ptr {
 // What is in the box, and the box is gone
 unboxed(p: ptr) -> Part {
     b = p as *Part
-    out = Part { n: b.n, f: b.f, s: b.s, parts: b.parts }
+    out = Part { kind: b.kind, n: b.n, f: b.f, s: b.s, parts: b.parts }
     heap.free(b)
     return out
 }
@@ -702,27 +755,78 @@ arrived(key: string, m: Msg) {
 }
 
 // (async/perform key (fn [report stopped?] ...)): work on a thread of the
-// pool; the message is (worker key done value). The same key asked for again
-// takes the place of what was asked before. moi runs four at a time, this as
-// many as the machine has cores.
+// pool; the message is (worker key done value), or (worker key failed why)
+// for work that panics. The same key asked for again takes the place of what
+// was asked before. moi runs four at a time, this as many as the machine has
+// cores.
 perform(key: string, work: @keep fn) {
+    start_work(key, 0.0, |stop: @keep fn| {
+        let p: Part = call(work)
+        return p
+    })
+}
+
+// The same with a time limit, in seconds, for work that asks whether to stop.
+// When the time is up the message is (worker key timeout #f), and what the
+// work gives after that is dropped.
+perform_for(key: string, secs: float, work: @keep fn(@keep fn) -> Part) { start_work(key, secs, work) }
+
+start_work(key: string, secs: float, work: @keep fn(@keep fn) -> Part) {
     cancel_work(key)
     mu_serial = mu_serial + 1
     id = mu_serial
     flag = sync.atomic_new(0)
+    let due: long = 0
+    if secs > 0.0 { due = now_monotonic_ms() + (ceil(secs * 1000.0) as long) }
     jb_key.push(key)
     jb_id.push(id)
     jb_flag.push(flag)
+    jb_due.push(due)
+    stop = || { return sync.atomic_load(flag) != 0 || past(due) }
     started = worker.run(|| {
         // stopped before it began: not begun
         if sync.atomic_load(flag) != 0 { return null }
-        let p: Part = call(work)
-        return boxed(p)
+        outcome = "done"
+        value = no_part()
+        try {
+            let p: Part = call(work, stop)
+            value = p
+        } catch why {
+            outcome = "failed"
+            value = text_part(why)
+        }
+        return boxed(list_part([text_part(outcome), value]))
     }, |r: ptr| { worked(key, id, flag, r) })
     if !started { panic("perform: no thread for ${key}") }
+    if due > 0 && mu_windowed {
+        ui.timer_once((secs * 1000.0) as int + 1) callback {
+            if overdue_work() {
+                describe()
+                refresh()
+            }
+        }
+    }
+}
+
+past(due: long) -> bool { return due > 0 && now_monotonic_ms() >= due }
+
+// The work whose time is up: told to stop, and the app told
+overdue_work() -> bool {
+    any = false
+    for i in 0..jb_id.len {
+        if jb_key[i] != "" && past(jb_due[i]) {
+            key = jb_key[i]
+            sync.atomic_store(jb_flag[i], 1)
+            jb_key[i] = ""
+            any = true
+            arrived(key, msg_of("worker", [text_part(key), text_part("timeout"), no_part()]))
+        }
+    }
+    return any
 }
 
 worked(key: string, id: int, flag: ptr, r: ptr) {
+    overdue_work()
     wanted = false
     for i in 0..jb_id.len {
         if jb_id[i] == id {
@@ -735,12 +839,24 @@ worked(key: string, id: int, flag: ptr, r: ptr) {
     if r == null { return }
     p = unboxed(r)
     if !wanted { return }
-    arrived(key, msg_of("worker", [text_part(key), text_part("done"), p]))
+    arrived(key, msg_of("worker", [text_part(key), p.parts[0], p.parts[1]]))
     if mu_windowed {
         describe()
         refresh()
     }
 }
+
+// Whether a function of the app's that is asked something says so
+holds(f: fn) -> bool {
+    let b: bool = call(f)
+    return b
+}
+
+// What a function that gives a list's rows in turn gives: a row, or that
+// there are no more. A closure that gives back an optional of its own would
+// give one already let go of (GAPS.md); what a call gives is safe.
+a_row(row: string[]) -> string[]? { return row }
+no_row() -> string[]? { return none }
 
 // (async/cancel key): what the work or the source key has sent and the app
 // has not had is dropped, and it sends no more
@@ -922,6 +1038,69 @@ char_code(s: string, at: int) -> int {
     return code
 }
 
+// (string->list s), each as its number: for text gone through a character at
+// a time, which char_code would find again from the start each time
+chars(s: string) -> int[] {
+    out = make([]int, char_count(s))
+    n = -1
+    for x in string.bytes(s) {
+        b = x as int
+        if n >= 0 && (b & 192) == 128 { out[n] = out[n] * 64 + (b & 63) }
+        else {
+            n = n + 1
+            if b >= 240 { out[n] = b & 7 }
+            else if b >= 224 { out[n] = b & 15 }
+            else if b >= 192 { out[n] = b & 31 }
+            else { out[n] = b }
+        }
+    }
+    return out
+}
+
+// (char-whitespace? c): Unicode's White_Space
+is_space(c: int) -> bool {
+    if c < 128 { return c == 32 || (c >= 9 && c <= 13) }
+    return c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000
+}
+
+// (utf8->string bytes), as Chez has it: a byte order mark at the start is
+// dropped, and U+FFFD stands for each piece that is not UTF-8, which is a
+// first byte and as many of the bytes it wants after it as are there
+decoded(b: byte[]) -> string {
+    out = strbuilder.new(b.len)
+    at = 0
+    if b.len >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF { at = 3 }
+    from = at
+    while at < b.len {
+        v = b[at] as int
+        want = 0
+        if v >= 0xC0 && v <= 0xDF { want = 1 }
+        else if v >= 0xE0 && v <= 0xEF { want = 2 }
+        else if v >= 0xF0 && v <= 0xF4 { want = 3 }
+        code = v
+        if want == 1 { code = v & 31 }
+        else if want == 2 { code = v & 15 }
+        else if want == 3 { code = v & 7 }
+        n = 0
+        while n < want && at + 1 + n < b.len && ((b[at + 1 + n] as int) & 192) == 128 {
+            code = code * 64 + ((b[at + 1 + n] as int) & 63)
+            n = n + 1
+        }
+        ok = n == want && (want > 0 || v < 128)
+        if want == 1 && code < 0x80 { ok = false }
+        if want == 2 && (code < 0x800 || (code >= 0xD800 && code <= 0xDFFF)) { ok = false }
+        if want == 3 && (code < 0x10000 || code > 0x10FFFF) { ok = false }
+        if !ok {
+            strbuilder.append_slice(out, b[from..at])
+            strbuilder.append_codepoint(out, 0xFFFD)
+            from = at + 1 + n
+        }
+        at = at + 1 + n
+    }
+    strbuilder.append_slice(out, b[from..b.len])
+    return strbuilder.finish(out)
+}
+
 // (text/grapheme-count s): what a reader takes for characters. Aether's
 // tables are Unicode 18's, moi's 17's.
 grapheme_count(s: string) -> int { return grapheme_len(s) }
@@ -1015,6 +1194,257 @@ awake_policy(on: bool) -> bool {
     if kill(aw_token, 15) != 0 { return false }
     wait(aw_token)
     aw_token = 0
+    return true
+}
+
+// (system/supports? name): what this port is asked of so far. moi's own
+// answer for a second window is yes but on Android.
+supports(name: string) -> bool {
+    if name == "multiple-windows" {
+        here = platform()
+        return here == "darwin" || here == "linux" || here == "windows"
+    }
+    panic("supports: ${name} is not known here")
+}
+
+// (time-second (current-time)): seconds from 1970, in UTC. With no window
+// MOI_CLOCK says what time it is, so that what an app dates can be compared.
+current_seconds() -> long {
+    if !mu_windowed {
+        told = os_getenv("MOI_CLOCK")
+        if told != null { return string_get_long(told) }
+    }
+    return now_unix_ms() / 1000
+}
+
+// (canvas/asset-bytes "packages/moi-pdf/metrics.bin"): a file that comes with
+// a package, whose directory here is packages/moi_pdf
+asset_bytes(name: string) -> byte[] {
+    path = find_file(["/../..", "", "/..", "/../../.."], name)
+    if path == "" { panic("asset_bytes: ${name} is not there") }
+    data, err = fs.read_bytes(path)
+    if err != "" { panic("asset_bytes: ${err}") }
+    return data
+}
+
+// A file beside the program, or beside where it is run, in one of those places
+find_file(places: string[], name: string) -> string {
+    for base in [dirname(argv0()), "."] {
+        for up in places {
+            f = "${base}${up}/${name}"
+            if file_exists(f) == 1 { return f }
+        }
+    }
+    return ""
+}
+
+// ---- documents: documents.sls. A document is where it is and whether it is
+// a folder: nothing is held open, and any of these may fail, which is none or
+// false. They may be asked on any thread; the dialogs, on the window's. ----
+
+struct Document { locator: string, folder: bool }
+
+locator(doc: Document) -> string { return doc.locator }
+is_folder(doc: Document) -> bool { return doc.folder }
+
+// What is in a folder, files whose names start with a dot too, in no order,
+// or none. Document[]? can not be written after an arrow (GAPS.md), so what
+// this gives is told by what it returns.
+children(doc: Document) -> {
+    let found: Document[]? = none
+    if !doc.folder { panic("children: expected a folder") }
+    names, err = fs.list_dir(doc.locator)
+    if err != "" { return found }
+    out = make([]Document, 0)
+    slash = if string.ends_with(doc.locator, "/") == 1 { "" } else { "/" }
+    for i in 0..dir_list_count(names) {
+        path = "${doc.locator}${slash}${dir_list_get(names, i)}"
+        out.push(Document { locator: path, folder: dir_exists(path) == 1 })
+    }
+    dir_list_free(names)
+    found = out
+    return found
+}
+
+// At most 16 MiB, as moi has it
+read_bytes(doc: Document) -> byte[]? {
+    if doc.folder || dir_exists(doc.locator) == 1 { return none }
+    size, err = fs.size(doc.locator)
+    if err != "" || size > 16777216 { return none }
+    data, why = fs.read_bytes(doc.locator)
+    if why != "" { return none }
+    return data
+}
+
+read_text(doc: Document) -> string? {
+    data = read_bytes(doc)
+    if data == none { return none }
+    return decoded(data!)
+}
+
+write_bytes(doc: Document, data: byte[]) -> bool {
+    if doc.folder || data.len > 67108864 { return false }
+    return fs.write_binary(doc.locator, data) == ""
+}
+
+write_text(doc: Document, text: string) -> bool { return write_bytes(doc, string.bytes(text)) }
+
+// What a dialog came to: "chosen", with what was, or "cancelled"
+struct Selection { what: string, docs: Document[] }
+
+// The dialog that is up, as moi's host is asked for it ("open txt;md"), and
+// what the last one came to until the app has asked
+var dg_asked = ""
+var dg_done: Selection? = none
+
+// (documents/open! types): the system's dialog for a file to read. It is put
+// up once the app has done with the message it is at, and the app hears of it
+// by selection. False when one is up, or its answer has not been asked for.
+// aether-ui's can not be told which files to offer (GAPS.md): it offers all,
+// where moi's offers those and lets the user ask for all.
+open_document(types: string[]) -> bool {
+    all = ""
+    for t in types { all = if all == "" { t } else { "${all};${t}" } }
+    return put_dialog("open", all, "open ${all}")
+}
+
+// (documents/save! name): the same for a file to write, name suggested
+save_document(name: string) -> bool { return put_dialog("save", name, "save ${name}") }
+
+// (documents/folder!): the same for a folder
+choose_folder() -> bool { return put_dialog("folder", "", "folder") }
+
+put_dialog(kind: string, given: string, asked: string) -> bool {
+    if dg_asked != "" || dg_done != none { return false }
+    dg_asked = asked
+    if mu_windowed {
+        // aether-ui's dialogs wait for their answer where they are called;
+        // timers, the app's among them, go on
+        ui.timer_once(1) callback {
+            path = ""
+            if kind == "open" { path = ui.open_file("Open", "") }
+            else if kind == "save" { path = ui.save_file("Save", given) }
+            else { path = ui.pick_folder("Open", "") }
+            dialog_done(path, kind == "folder")
+        }
+    }
+    return true
+}
+
+dialog_done(path: string, folder: bool) {
+    dg_asked = ""
+    docs = make([]Document, 0)
+    if path != "" { docs.push(Document { locator: path, folder: folder }) }
+    dg_done = Selection { what: if path == "" { "cancelled" } else { "chosen" }, docs: docs }
+}
+
+// (documents/selection): what the dialog came to, once, or none while it is
+// up and when there has been none
+selection() -> Selection? {
+    done = dg_done
+    dg_done = none
+    return done
+}
+
+// ---- other windows: window.sls. An app paints one itself; nothing in it is
+// an element. ----
+
+// Those open: moi's id for it, here aether-ui's number for the window, where
+// 1 is the app's own; its size, title and scene; and, with no window, what
+// was last painted in it, a line for each thing
+struct Pane { id: int, w: int, h: int, title: string, scene: ptr, shown: bool, painted: string }
+var panes: Pane[] = []
+var mu_title = ""
+var mu_watch = 0
+// With no window, what is being painted is written here
+var mu_note = ""
+
+pane_at(id: int) -> int {
+    for i in 0..panes.len { if panes[i].id == id { return i } }
+    return -1
+}
+
+primary_window() -> int { return 1 }
+
+window_title(id: int, text: string) -> bool {
+    if id == 1 { mu_title = text }
+    else if pane_at(id) < 0 { return false }
+    if mu_windowed { ui.set_window_title(id, text) }
+    return true
+}
+
+// (window/open! title width height): a window, not seen until it is painted
+open_window(title: string, w: int, h: int) -> int? {
+    id = 2
+    let scene: ptr = null
+    if mu_windowed {
+        body = ui.root_vstack(0) {
+            rn = vg_px(w, h)
+            scene = vg.node_scene(rn)
+            ui.style_weight(ui.canvas_widget(vg.scene_canvas(scene)), 1)
+        }
+        n = ui.window_create(title, w, h)
+        ui.window_set_body(n, body)
+        // window_create counts from 1, all else from the app's own window
+        id = n + 1
+        if mu_watch == 0 { mu_watch = ui.timer(250) callback { look_at_panes() } }
+    } else { for p in panes { if p.id >= id { id = p.id + 1 } } }
+    panes.push(Pane { id: id, w: w, h: h, title: title, scene: scene, shown: false, painted: "" })
+    return id
+}
+
+drop_pane(id: int) {
+    rest = make([]Pane, 0)
+    for p in panes { if p.id != id { rest.push(p) } }
+    panes = rest
+    if panes.len == 0 && mu_watch != 0 {
+        ui.timer_cancel(mu_watch)
+        mu_watch = 0
+    }
+}
+
+close_window(id: int) -> bool {
+    if pane_at(id) < 0 { return false }
+    drop_pane(id)
+    if mu_windowed { ui.window_close(id - 1) }
+    return true
+}
+
+// aether-ui does not say when a window has been closed by its own button, so
+// it is asked four times a second: (window id closed 0 0)
+look_at_panes() {
+    let gone: int[] = []
+    for p in panes { if aether_ui_window_is_open_impl(p.id) == 0 { gone.push(p.id) } }
+    if gone.len == 0 { return }
+    for id in gone {
+        drop_pane(id)
+        tell(msg_of("window", [int_part(id), text_part("closed"), int_part(0), int_part(0)]))
+    }
+    describe()
+    refresh()
+}
+
+// (window/paint! id color draw): the whole of the window painted afresh
+paint_window(id: int, c: long, draw: @keep fn) -> bool {
+    i = pane_at(id)
+    if i < 0 { panic("paint_window: expected an open secondary window") }
+    if !mu_windowed {
+        mu_note = "paint ${c}\n"
+        call0(draw)
+        panes[i].painted = mu_note
+        return true
+    }
+    scene = panes[i].scene
+    vg.scene_clear(scene)
+    mu_rn = vg.vg_root(scene)
+    // as large as moi lets a window be: it may have been made larger
+    vg.fill(vg.rect(mu_rn, 0.0, 0.0, 16384.0, 16384.0), colour(c))
+    call0(draw)
+    vg.scene_present(scene)
+    if !panes[i].shown {
+        panes[i].shown = true
+        ui.window_show(id - 1)
+    }
     return true
 }
 
@@ -1358,14 +1788,9 @@ colour(c: long) -> string {
 }
 
 find_font(name: string) -> ptr {
-    exe = argv0()
-    for base in [dirname(exe), "."] {
-        for up in ["/../../fonts", "/fonts", "/../fonts", "/../../../fonts"] {
-            f = "${base}${up}/${name}"
-            if file_exists(f) == 1 { return vg.font_open(f) }
-        }
-    }
-    return null
+    path = find_file(["/../../fonts", "/fonts", "/../fonts", "/../../../fonts"], name)
+    if path == "" { return null }
+    return vg.font_open(path)
 }
 
 regular() -> ptr {
@@ -1540,6 +1965,10 @@ canvas_unclip() {
 
 // (canvas/label x y size color text): x and y are its top left corner
 canvas_label(x: float, y: float, size: float, c: long, text: string) {
+    if !mu_windowed {
+        mu_note = "${mu_note}label ${num(x)} ${num(y)} ${num(size)} ${c} ${text}\n"
+        return
+    }
     if text == "" { return }
     fh = regular()
     vg.fill(vg.text_path_in(mu_rn, fh, x, y + vg.text_paths_ascent_in(fh, size), size, text), colour(c))
@@ -1644,7 +2073,7 @@ paint_own(rn: @keep ptr, h: int) {
     } else if is_control(k) {
         ring = space("ring")
         r = radius_of(h)
-        plain = e.icon != ""
+        plain = e.icon != "" || e.plain
         primary = k == k_button && e.selected
         over = mu_hover == h
         border = 1.0
@@ -1981,9 +2410,10 @@ on_message(dispatch: @keep fn) { mu_dispatch = box_closure(dispatch) }
 
 run(title: string) {
     mu_windowed = true
+    mu_title = title
     tell(msg("start"))
     describe()
-    ui.window(title, mu_w, mu_h) {
+    ui.window(mu_title, mu_w, mu_h) {
         rn = vg_px(mu_w, mu_h)
         mu_scene = vg.node_scene(rn)
         mu_canvas = vg.scene_canvas(mu_scene)
@@ -2144,6 +2574,7 @@ await(spec: string) {
                 println("nothing came from ${spec}")
                 return
             }
+            overdue_work()
             if worker.drain(0) == 0 { sleep(1) }
         }
     }
@@ -2156,7 +2587,10 @@ await(spec: string) {
 // a field tapped and text typed in it, key^enter that key to whatever has
 // the keyboard, key@0.25 a press a quarter of the way across key, !key
 // the timer key coming due, and <key and <key:tag:part:part what work or a
-// source sends coming in (await).
+// source sends coming in (await). >name is the dialog that is up answered
+// with the file or folder of that name in the directory MOI_FILES, and >
+// alone the dialog cancelled. After the elements come the dialog that is up,
+// if one is, and each other window with what is painted in it.
 dump(w: int, h: int, taps: string) {
     mu_w = w
     mu_h = h
@@ -2173,7 +2607,11 @@ dump(w: int, h: int, taps: string) {
             f = find_el(string_array_get(turn, 0))
             if string_char_at(key, 0) == 33 { timer_fire(string_substring(key, 1, string_length(key))) }
             else if string_char_at(key, 0) == 60 { await(string_substring(key, 1, string_length(key))) }
-            else if string_array_size(said) > 1 {
+            else if string_char_at(key, 0) == 62 {
+                name = string_substring(key, 1, string_length(key))
+                if dg_asked == "" { println("no dialog is up") }
+                else { dialog_done(if name == "" { "" } else { "${os_getenv("MOI_FILES")}/${name}" }, dg_asked == "folder") }
+            } else if string_array_size(said) > 1 {
                 f = find_el(string_array_get(said, 0))
                 press_at(f, 0.5)
                 typed(string_array_get(said, 1))
@@ -2190,6 +2628,8 @@ dump(w: int, h: int, taps: string) {
     }
     string_array_free(keys)
     for c in kids_of(1) { dump_el(c) }
+    if dg_asked != "" { println("dialog ${dg_asked}") }
+    for p in panes { print("window ${p.w} ${p.h} ${p.title}\n${p.painted}") }
     // nothing is left running
     for k in so_key { if k != "" { cancel_work(k) } }
 }

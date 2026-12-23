@@ -1,12 +1,13 @@
 (library (aether oracle)
-  (export run)
+  (export run clock)
   (import
     (chezscheme)
     (prefix (moi test screen) screen:)
     (prefix (moi view tree) tree:)
     (prefix (moi layout) l:)
     (prefix (moi private timers) t:)
-    (prefix (moi private workers) w:))
+    (prefix (moi private workers) w:)
+    (aether host))
 
   ;; tools/aether/oracle.moi -- moi's own view of an app, laid out: what a
   ;; port's dump is held to. tools/aether.ss --oracle puts this beside a copy
@@ -31,8 +32,14 @@
   ;;   <key                all that the work or the source key sends, as it
   ;;                       comes, until it has given its result or his app has
   ;;                       stopped it
+  ;;   >name               the dialog that is up answered with the file or the
+  ;;                       folder of that name in the directory MOI_FILES; >
+  ;;                       alone is the dialog cancelled
   ;;   <key:tag:1:2        the message (tag 1 2) of those it sends: two threads
   ;;                       send in no order of their own, so the step says which
+  ;;
+  ;; After the elements it writes the dialog that is up, if one is, and each
+  ;; other window with what is painted in it (host.sls).
   ;;
   ;; Copyright (c) 2026 Paul Hammant. MIT: see LICENSE at the root of this tree.
 
@@ -61,13 +68,16 @@
   ;; the model, the screen and the part of it clear of bars (here the
   ;; same), run-sized the model and the window.
   ;;
+  ;; document makes a handle of a path and whether it is a folder, where the
+  ;; app has moi's documents, and is #f where it has not.
+  ;;
   ;; It runs when his own loop would, once the program is all loaded:
   ;; a thread started before that never gets to run. Chez says hello on the
   ;; way there, unless it is told not to.
-  (define (run kind model update view)
+  (define (run kind document model update view)
     (suppress-greeting #t)
-    (scheme-start (lambda args (show-steps kind model update view))))
-  (define (show-steps kind model update view)
+    (scheme-start (lambda args (show-steps kind document model update view))))
+  (define (show-steps kind document model update view)
     (define size (map string->number (words (or (getenv "MOI_ORACLE_SIZE") "360 640"))))
     (define w (car size))
     (define h (cadr size))
@@ -138,6 +148,10 @@
                (unless (or words (eq? 'worker (cadr entry)) (member key stopped)) (wait))]
               [(> (real-time) limit) (display (string-append "nothing came from " spec "\n")) (exit 1)]
               [else (sleep (make-time 'time-duration 1000000 0)) (w:poll-workers!) (wait)])))))
+    (define (choose! name)
+      (cond [(not (asked)) (display "no dialog is up\n") (exit 1)]
+            [(string=? name "") (answer! 'cancelled)]
+            [else (answer! (list (document (string-append (getenv "MOI_FILES") "/" name) (string=? (asked) "folder"))))]))
     (define (point name across k)
       (let ([b (tree:node-bounds (named name))])
         (k (+ (l:x b) (* (l:width b) across)) (+ (l:y b) (/ (l:height b) 2)))))
@@ -155,6 +169,7 @@
         (cond
           [(char=? #\! (string-ref spec 0)) (due! (string->symbol (rest spec 0)))]
           [(char=? #\< (string-ref spec 0)) (await! (rest spec 0))]
+          [(char=? #\> (string-ref spec 0)) (choose! (rest spec 0))]
           [(cut spec #\~)
            => (lambda (i)
                 (middle (substring spec 0 i)
@@ -200,5 +215,15 @@
                         (if (string? name) name ""))))
           (newline)))
       (tree:nodes page))
+    (when (asked) (display (string-append "dialog " (asked) "\n")))
+    (for-each
+      (lambda (pane)
+        (display (format "window ~a ~a ~a\n" (vector-ref pane 2) (vector-ref pane 3) (vector-ref pane 1)))
+        (for-each
+          (lambda (l)
+            (display (if (string? l) l (format "~a ~a ~a ~a ~a ~a" (car l) (num (cadr l)) (num (caddr l)) (num (cadddr l)) (list-ref l 4) (list-ref l 5))))
+            (newline))
+          (vector-ref pane 4)))
+      (panes))
     (flush-output-port (current-output-port))
     (exit 0)))

@@ -19,6 +19,8 @@
 #      tree gives for the same window: the app, built by moi into its own
 #      host with tools/aether/oracle.sls in place of its (view/run ...),
 #      and run there. That needs cmake and ninja, as any moi build does.
+#      Where the port has fixtures/, each side reads and writes a copy of
+#      its own of them, and the two are the same after every step.
 #
 # ports/aether/pins names the Aether and aether-ui the ports were last
 # built and checked with. Another is used, and said: the check is what
@@ -70,6 +72,10 @@ fi
 translator "ports/aether/$APP"
 MODULE="$(sed -n 's/^(module "\([^"]*\)")$/\1/p' "$PORT/port.inc")"
 ln -sf ../moi_ui.ae ../moi_theme.ae "$PORT/"
+# the packages here that the port imports
+for PACKAGE in $(sed -n 's/^import \(moi_[a-z]*\)$/\1/p' "$PORT/$MODULE.ae"); do
+    ln -sfn "../packages/$PACKAGE" "$PORT/$PACKAGE"
+done
 
 # 4. fixups
 if [ -s "$PORT/fixups.patch" ]; then
@@ -102,13 +108,25 @@ command -v cmake >/dev/null && command -v ninja >/dev/null || {
     echo "port.sh: moi builds its host with cmake and ninja: install them" >&2; exit 1; }
 (cd "$ROOT" && ./moi build "$PORT/build/oracle/main.moi" --target "$HOST" > "$PORT/build/oracle.log" 2>&1) || {
     tail -20 "$PORT/build/oracle.log" >&2; echo "port.sh: moi did not build the app for the comparison" >&2; exit 1; }
+# one time for both, 2024-03-20 12:00 UTC, which is the first of a Jalali year
+export MOI_CLOCK=1710936000
+FILES="$PORT/build/files"
 check() {
-    # his host opens no window for --smoke
-    (cd "$ROOT/build/$HOST/native" && MOI_ORACLE_SIZE="360 640" MOI_ORACLE_STEPS="$*" ./moi --smoke 2>/dev/null) > "$PORT/build/moi.layout" || {
+    rm -rf "$FILES"
+    for SIDE in moi port; do
+        mkdir -p "$FILES/$SIDE"
+        if [ -d "$PORT/fixtures" ]; then cp -R "$PORT/fixtures/." "$FILES/$SIDE/"; fi
+    done
+    # his host opens no window for --smoke, and SDL's dummy driver shows none
+    # that the app opens
+    (cd "$ROOT/build/$HOST/native" && SDL_VIDEO_DRIVER=dummy MOI_FILES="$FILES/moi" MOI_ORACLE_SIZE="360 640" MOI_ORACLE_STEPS="$*" ./moi --smoke 2>"$PORT/build/moi.err") > "$PORT/build/moi.layout" || {
         cat "$PORT/build/moi.layout" >&2; echo "port.sh: moi's own run of the app failed, after: $*" >&2; exit 1; }
-    MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout"
+    MOI_FILES="$FILES/port" MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout"
     diff "$PORT/build/moi.layout" "$PORT/build/port.layout" || {
         echo "port.sh: the port's layout (>) is not moi's (<), after: $*" >&2; exit 1; }
+    # what the app has written, byte for byte, and that it has written nothing else
+    diff -r "$FILES/moi" "$FILES/port" || {
+        echo "port.sh: the port's files are not moi's, after: $*" >&2; exit 1; }
 }
 check
 # after each tap in turn, not only the last: a later tap may put back what an
