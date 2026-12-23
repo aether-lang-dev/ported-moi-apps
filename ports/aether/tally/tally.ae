@@ -234,7 +234,8 @@ update(s: Report, event: Msg) -> Report {
         key = event.parts[0].s
         path = event.parts[2].parts[0].s
         counts = rows_of(event.parts[2].parts[1])
-        return refresh(Report { mode: none, summary: counts, source: path, preview: s.preview, status: if key == "folder" { "Top level only" } else { if key == "table" { "Includes the header row" } else { "UTF-8 text" } } })
+        r2 = Report { mode: none, summary: counts, source: path, preview: s.preview, status: if key == "folder" { "Top level only" } else { if key == "table" { "Includes the header row" } else { "UTF-8 text" } } }
+        return refresh(r2)
     }
     if event.tag == "worker" {
         return Report { mode: none, summary: s.summary, source: s.source, preview: s.preview, status: "Couldn’t read selection" }
@@ -245,7 +246,13 @@ update(s: Report, event: Msg) -> Report {
             return Report { mode: s.mode, summary: s.summary, source: s.source, preview: none, status: s.status }
         }
         id = open_window("Tally", 320, 144)
-        return if id != none { refresh(Report { mode: s.mode, summary: s.summary, source: s.source, preview: id, status: s.status }) } else { Report { mode: s.mode, summary: s.summary, source: s.source, preview: s.preview, status: "Preview unavailable" } }
+        if id != none {
+            r3 = Report { mode: s.mode, summary: s.summary, source: s.source, preview: id, status: s.status }
+            r4 = refresh(r3)
+        } else {
+            r4 = Report { mode: s.mode, summary: s.summary, source: s.source, preview: s.preview, status: "Preview unavailable" }
+        }
+        return r4
     }
     if event.tag == "window" {
         id_2 = event.parts[0].n

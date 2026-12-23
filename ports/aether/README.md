@@ -26,8 +26,15 @@ ports/aether/port.sh reading
 ports/aether/port.sh relay
 ports/aether/port.sh characters
 ports/aether/port.sh tally
+ports/aether/port.sh daybreak
 ports/aether/tasks/build/tasks
 ```
+
+Daybreak keeps its tasks where moi's does, in the user's own preferences
+directory (`~/Library/Application Support/moi/Daybreak/` on macOS), unless
+`DAYBREAK_DATA` names a directory that is there already. It finds its
+pictures, fonts and sound in `examples/daybreak/assets`, so it is run from
+where it was built.
 
 `port.sh` needs moi's pinned Chez (his own `./moi` builds it the first
 time), `cmake` and `ninja` (his host is built with them, as for any
@@ -36,7 +43,8 @@ on the PATH, and aether-ui at `~/scm/aether-ui` or `AETHER_UI_ROOT`. His
 build directory, `build/`, is one for the whole tree: run one `port.sh` at
 a time. Where his project pins packages, `port.sh` has his `./moi deps`
 fetch them and check them first: Relay's is `moi-channels`, Tally's
-`moi-csv`, `moi-datetime` and `moi-pdf`. `pins` names the Aether and aether-ui the ports were last
+`moi-csv`, `moi-datetime` and `moi-pdf`, Daybreak's `moi-forms` and
+`moi-sound`. `pins` names the Aether and aether-ui the ports were last
 checked with; `port.sh` says when those here are others, and
 `port.sh --pin` makes those here the ones.
 
@@ -57,7 +65,13 @@ checked with; `port.sh` says when those here are others, and
   view a function of builder calls. A form it can not say is left as
   `// untranslated:`, and `port.sh` stops on it. What may be one thing or
   another, as what a worker gives often is, is a `Part`, asked which it is;
-  what may be `#f` is an optional. A function the app's view
+  what may be `#f` is an optional. A number that is whole in one call and
+  not in another is a `float`, one that is made of a date's seconds a
+  `long`. A function inside another that is called more than once is a
+  function of its own, given what it used of the other's names; one that is
+  handed an element, or a function to draw it with, is written out where it
+  is called, so an app's painters are its own code in Aether too. What
+  Scheme's `read` and `write` keep in a file is a `Part` as well. A function the app's view
   and update never reach has no types, and is left out with a comment.
 - `moi_ui.ae` — his view tree, hand-written: laid out by his rules
   (`layout.sls`, `tree.sls`) and painted as his default painter does
@@ -65,14 +79,21 @@ checked with; `port.sh` says when those here are others, and
   scroll view, lazy column, form, field, spacer, label, button, text button, icon button,
   checkbox, checkmark, switch (`switch_button`: `switch` is a word of
   Aether's), radio, slider, progress bar and status; the wrappers size, at,
-  offset, keyed, selected, disabled, themed, type style, typography, corner
-  radius, content padding, transition, slide (at one place or the other) and
-  paint, with what a painter draws by: bounds, clip, label, measured text and
-  a line that goes by; the timers `after`, `every` and `cancel`; work done
-  off the window's thread, below; and of the host, the window's bounds and insets, `keep_awake`,
-  `system_bars`, `supports`, the dialogs that choose a file to open or save or
-  a folder, reading, writing and listing what they give, and other windows
-  that an app paints itself.
+  offset, keyed, selected, disabled, inert, themed, type style, typography,
+  corner radius, content padding, transition, slide (at one place or the
+  other), presence (there or not), animate, gestures, on back, on submit,
+  autofocus, a request to scroll, and paint; themes made from Night and Day
+  with some of their tokens other; with what a painter draws by: bounds,
+  translate, scale, rotate, opacity, clip, rounded rectangles, paths, pictures,
+  shadows, labels in the app's own fonts, measured and fitted text, a line
+  that goes by, the values the view is animated by, and whether what it paints
+  is pressed, has the keyboard or is under the pointer; the timers `after`,
+  `every` and `cancel`; work done off the window's thread, below; dates, and
+  Scheme's data read from a file and written to one; and of the host, the
+  window's bounds and insets, `keep_awake`, `system_bars`, `supports`, the
+  preferences directory, the dialogs that choose a file to open or save or a
+  folder, reading, writing and listing what they give, and other windows that
+  an app paints itself.
 - `packages/` — moi's packages that an app uses, in Aether: see below.
 - `moi_theme.ae` — his Night and Day themes, their values read out of moi by
   `tools/aether.ss --theme`. They differ only in colours, and it stops if
@@ -80,7 +101,7 @@ checked with; `port.sh` says when those here are others, and
 - `port.sh <app>` — theme, translate, `fixups.patch`, nothing left
   untranslated, build, and the check below.
 - `<app>/port.inc` — the app's source, and the controls to tap in the
-  check. It is where a type the translator can not see goes; the nine apps
+  check. It is where a type the translator can not see goes; the ten apps
   so far need none.
 
 A message is a tag and its parts, as moi's is a list: a part is a number,
@@ -113,8 +134,9 @@ No app has a hand-written part or a `fixups.patch`.
 
 ## The packages
 
-Tally counts and exports with three of moi's packages. Their code is MIT,
-each with his notice, which is here beside what is translated from it. They
+Tally counts and exports with three of moi's packages, and Daybreak asks
+what is typed in it to keep the rules of a fourth. Their code is MIT, each
+with his notice, which is here beside what is translated from it. They
 are modules of their own, which know nothing of `moi_ui.ae`, and could go
 into Aether's library or anybody's program. `port.sh` links into a port those
 it imports.
@@ -124,9 +146,18 @@ it imports.
 | `packages/moi_csv` | `moi-csv` 0.4.0 | records read strictly from UTF-8, quotes and all, each error with its record and field, limits, a stop asked for; records written plainly, or safely for a spreadsheet | reading from a port a piece at a time: it takes all the bytes |
 | `packages/moi_datetime` | `moi-datetime` 0.4.0 | Gregorian and Jalali dates from an instant and from each other, in English and Persian, numbers or the month's name. The Gregorian calendar is `std.time.calendar`'s; the Jalali is translated | time zones and their table, times of day, adding days and months, the instant of a date |
 | `packages/moi_pdf` | `moi-pdf` 0.4.0 | all of it: a table as an A4 PDF, its font embedded, Persian shaped and laid right to left | nothing; the row that starts a page is an empty one, not the symbol `page-break` |
+| `packages/moi_forms` | `moi-forms` 0.6.0 | all of it: rules for what is typed in a form, the first of a field's that objects, and what is wrong field by field | nothing; a rule is a value that `check` asks, not a function, and two fields of one key are not refused |
+| `packages/moi_sound` | written afresh, for what Daybreak uses of `moi-sound` 0.4.0 | a sound loaded, played at a volume, over itself if it is asked for again, and let go of, on `std.audio` | pitch, pan, looping, fades, groups, and stopping one: `std.audio` has them |
 
 `std.encoding` has a `csv_split`, which knows no quotes, so it is not used;
-Aether's library has nothing for the other two. See [GAPS.md](GAPS.md).
+Aether's library has nothing for a calendar but the Gregorian, for a PDF or
+for a form. See [GAPS.md](GAPS.md).
+
+Daybreak's own files are not copied. Its landscape, balloon and icons were
+drawn for it, and its sound is what `tests/tone.ss` of moi-sound writes, byte
+for byte, all of it MIT; its fonts, Outfit and DM Serif Display, are under the SIL Open
+Font License, whose text is beside them in `examples/daybreak/assets/fonts`.
+The port reads them from there.
 
 `packages/moi_pdf/vazirmatn.ttf` is Vazirmatn Regular 33.003, unmodified, and
 `metrics.bin` the table moi-pdf makes from it, both copied from the package.
@@ -159,11 +190,15 @@ step is one of:
   release in the middle of that control. His tree finds his control and
   gives its message to his `update`; the port's finds its own.
 - `key@f`: the same, the fraction `f` of the way across it: where on a
-  slider.
+  slider. `key@f:g` is so far across and the fraction `g` of the way down.
+- `key%hold`: a press held for a second. `key%dx:dy`: a drag that far, from
+  the middle or, `key@f:g%dx:dy`, from there.
 - `key~v`: the wheel turned `v` steps over it.
-- `key=text`: a field tapped, and text typed in it.
+- `key=text`: a field tapped, and text typed in it, `␣` standing for a
+  space.
 - `key^enter`: a key, by his name for it, to whatever has the keyboard; what
   is before the `^` is for the reader.
+- `+seconds`: the time it is, so much later. No timer goes for it.
 - `!key`: the timer `key` coming due, if the app has set it. His `update` is
   given the timer's message; the port's timer is made to go.
 - `<key`: all that the work or the source `key` sends, given to `update` as it
@@ -197,23 +232,58 @@ A second window his host opens, under SDL's dummy driver, which shows none.
 the port's runtime does: size, title, background, and each label's place,
 size, colour and words, which are lines of the comparison.
 
+An app may keep files of its own, as Daybreak does. `(data "NAME")` in
+`port.inc` is the variable that tells it where, and each side is given a
+directory of its own, compared after every step like any other. `(from
+"fixtures-kept" step ...)` is a run that starts with the files in that
+directory of the port's; and after the last step of each run the app is
+started again on what that run left, on both sides.
+
+What an app paints itself is compared too. When the elements have been
+written, each of them that has a painter of its own is asked to paint, on
+both sides, and what it draws is noted and not drawn: a line for each box,
+path, picture, shadow and label, with where the transforms around it put
+three of its corners, its colour and how faint it is. moi's painters call
+`tools/aether/canvas.sls`, which is his `moi/canvas` but for the words that
+draw and those that measure; the transforms are his. They are told that
+motion is reduced, as the port's are. And what is played: his `moi-sound`
+goes on doing its work, for SDL's dummy driver, and `tools/aether/sound.sls`
+notes what was loaded, played, how loud, and let go of; the port's is mixed
+by `std.audio` with no device.
+
 His headless tree measures text as his own tests do: three fifths of the
 font size for each character, not the host's font. So do the bounds
-compared here, on both sides, wherever a width of text decides one.
+compared here, on both sides, wherever a width of text decides one, and so
+do the painters.
 
 What that does not hold:
 
 - Pixels. The port draws text in Open Sans, moi in the system font, so
   words differ in width; no element's bounds depend on that yet. Medium is
   drawn regular and semibold bold: there are two weights of the font here.
+  Daybreak has fonts of its own, and is drawn in them. moi's default
+  painter's work, for the elements that have none of their own, is not
+  compared, only that of an app's painters.
 - Motion. His elements move to a new place along a curve; the oracle lets
   his settle and compares where they end. The port's are there at once, a
-  panel that slides among them.
-- What an app's own painter draws (Characters' line of code points): neither
-  side paints in the check. In the window that line, when it is too long,
-  stays at its start, as his does where motion is reduced. `MOI_MARQUEE=1`
-  has it go by, by his rule, but AeVG keeps some of all it paints and the app
-  then grows by 65 MB a second. See [GAPS.md](GAPS.md).
+  panel or a sheet that slides among them, and a list let go of in passing
+  stops. The port tells its painters that motion is reduced, so Daybreak's
+  sky rests, its day and night change at once and no sparks fly from a task
+  that is done, as in moi for somebody who has asked for that. `MOI_MOTION=1`
+  has the values an app is animated by go by his curves: the balloon, birds
+  and stars move, the colours fade. Nothing in the check is of that. It is
+  not how the port runs because AeVG keeps some of all it paints: Daybreak
+  with its sky moving grew by 165 MB a second and took all of a processor,
+  measured on an Apple silicon Mac. Characters' line that is too long for its
+  room stays at its start for the same reason, and `MOI_MARQUEE=1` has it go
+  by, at 65 MB a second.
+- Memory. Each time Daybreak is painted again, which is when anything in it
+  looks other than it did, the pointer over another control included, AeVG
+  keeps 4 to 7 MB for good; a hundred such came to 660 MB. Left alone it does
+  not grow. See [GAPS.md](GAPS.md).
+- A picture that is turned, as the balloon is, a little, when it moves: it is
+  drawn unturned. The shadow under Add task is drawn as moi's
+  software renderer draws it, not blurred as his others do.
 - Work that reports on its way or has a lane: `perform` has neither yet, and
   the translator leaves them untranslated. Work that fails or is out of time
   is done, but no step of a check does either. His
@@ -229,6 +299,14 @@ What that does not hold:
   tried by hand.
 - Dragging a slider, which the port does and the check does not: it presses
   and lets go in one place.
+- What Scheme can write that Daybreak does not: a task file edited by hand
+  may have comments, brackets, `#x1F` and names in bars, and is read as moi
+  reads it; one with a whole number of ten figures or more, which moi would
+  take for a next task, is refused.
+- A tap felt in the hand when a task is done, which moi asks a Mac's
+  trackpad for: `haptic` does nothing.
+- The app being put aside, taken up again and ended: moi says `pause`,
+  `resume` and `stop`, and the port none of them.
 - The host. `insets` says none is supported and the safe part of the window
   is all of it, as on a desktop. `system_bars` does nothing; his does
   nothing but on Android. `keep_awake` runs macOS's `caffeinate`, and says no
@@ -250,8 +328,7 @@ What that does not hold:
   has one to check it by.
 - The High contrast theme, whose spaces and corners are not Night's.
 - What `moi_ui.ae` does not do at all yet: the bar that shows how far a
-  view is scrolled, scrolling by the keyboard, Tab between controls, the
-  pressed state, a window of another size than 360 by 640, cutting text
+  view is scrolled, scrolling by the keyboard, a window of another size than 360 by 640, cutting text
   too long for its box, an error message of more than one line, and a
   form putting the keyboard in its first field in error.
 
@@ -268,6 +345,14 @@ What that does not hold:
 | `relay` | `examples/relay` (`main.moi`, `relay/count.moi`) | translated, no fixups; 6 elements as his, at first and after each of seven steps: a count started, the first two partial counts arriving, Cancel with both threads at work, a second count, one of its partial counts, and all the rest up to Finished, 78,498 |
 | `characters` | `examples/characters` (`main.moi`, `characters/model.moi`) | translated, no fixups; 8 elements as his, at first and after each of seventeen steps: the settle timer, the worker's result bringing the panel in, typing, BackSpace over a letter and an emoji of two code points, Clear, a result dropped because of a later letter, a text longer than the preview |
 | `tally` | `examples/tally` (`main.moi`, `tally/words.moi`, `tally/exports.moi`) | translated, no fixups, with three packages; 18 elements as his, the dialog and the second window too, at first and after each of seventy-one steps: words counted, records and a folder's files; the report popped out, followed and closed; a report saved as text, as CSV and as PDF, each file his byte for byte; a save over the source and one to nowhere refused, one cancelled; three CSV errors; text that is not UTF-8, none at all, and a file that is not there |
+| `daybreak` | `examples/daybreak` (`main.moi`, `day/`: `model`, `store`, `view`, `agenda`, `sheets`, `editor`, `sky`, `art`) | translated, no fixups, its painters too, with two packages; some 40 elements as his, and what each paints, at first and after each of 117 steps in four runs: tasks done, starred, added with a date, a category and a time refused and then taken, edited, deleted, brought back by Undo or not in time, sorted, filtered, cleared; the calendar; day and night; the timers; the sound; the wheel, a long press, a sheet dragged away, Escape and Tab; a file of version 1, one that is broken with its backup good, and both broken. The files are his byte for byte |
+
+Daybreak's model was held to his in moi's Chez as well: some half a million
+events made at random, 1,500 lists of them at a time, each followed by all
+that the two then hold and show, and 6,000 task files at a time with
+something in them changed at random, read by both. And 300 lists of steps
+made at random, of whatever was on show, put through the check. They agree,
+but for numbers too large for an `int`. That is not part of `port.sh`.
 
 A signal is a module `var`, a computed value a function, and a memoized
 view an ordinary function: the port describes the whole view again after

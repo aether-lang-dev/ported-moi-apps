@@ -16,10 +16,10 @@
 // Work an app asks for is done on threads of its own, by Aether's, and what
 // comes of it goes to the app on the window's thread.
 //
-// Not here yet, and so not in any port: motion (an element is at its
-// destination at once, so transition only names a curve), the pressed state,
-// and text too long for its box (moi cuts it; this draws it all). README.md
-// has the whole list.
+// Not here yet, and so not in any port: an element on its way (it is at its
+// destination at once, so transition only names a curve; the values a view is
+// animated by do move, where MOI_MOTION is set), and text too long for its box
+// (moi cuts it; this draws it all). README.md has the whole list.
 //
 // Hand-written, not generated: tools/aether.ss emits calls to these.
 // Translated in part from moi, Copyright (c) 2026 Mohammadreza Hajianpour.
@@ -260,6 +260,7 @@ var mu_font: ptr = null
 var mu_bold: ptr = null
 var mu_px = 0.0
 var mu_py = 0.0
+var mu_pointing = false
 var mu_clips = 0
 
 // What the wrappers around the next element said. The outermost was called
@@ -1552,6 +1553,8 @@ describe() {
     mu_offered = offered
     // a control that is gone, or takes no input now, gives the keyboard up
     if focused() == 0 { mu_focus = "" }
+    // what is under the pointer may be another now
+    mu_hover = if mu_pointing { hit(mu_px, mu_py) } else { 0 }
     retarget()
 }
 
@@ -1769,7 +1772,7 @@ take_code(p: *Source) -> int {
     return c
 }
 
-ends_token(c: int) -> bool { return c < 0 || is_space(c) || c == 40 || c == 41 || c == 91 || c == 93 || c == 34 || c == 59 || c == 35 || c == 123 || c == 125 }
+ends_token(c: int) -> bool { return c < 0 || is_space(c) || c == 40 || c == 41 || c == 91 || c == 93 || c == 34 || c == 59 || c == 123 || c == 125 }
 
 // White space and comments: ; to the end of the line, #| ... |#, which may
 // have others in it, and #; and what comes after that
@@ -1829,15 +1832,20 @@ read_datum(p: *Source) -> Part {
             return datum(p_other, 0.0, "", [])
         }
         p.at = p.at + 1
-        word = "#${read_token(p, true)}"
+        name, _ = read_token(p, true)
+        if name == "" { panic("read: invalid sharp-sign prefix") }
+        word = "#${name}"
         if word == "#t" || word == "#T" || word == "#true" { return bool_part(true) }
         if word == "#f" || word == "#F" || word == "#false" { return bool_part(false) }
         n = based_number(word)
-        if n != none { return datum(p_number, n!, "", []) }
+        if n != none && peek_code(p) == 35 { panic("read: invalid number") }
+        if n != none { return datum(if fmagnitude(n!) < 2147483647.0 { p_number } else { p_other }, n!, "", []) }
         return datum(p_other, 0.0, "", [])
     }
-    word = read_token(p, false)
+    word, quoted = read_token(p, false)
+    if quoted { return symbol_part(word) }
     n = based_number(word)
+    if peek_code(p) == 35 && (n != none || number_like(word)) { panic("read: invalid number") }
     if n != none {
         // an int's worth, or it is no number that can be kept here
         return datum(if fmagnitude(n!) < 2147483647.0 { p_number } else { p_other }, n!, "", [])
@@ -1879,8 +1887,10 @@ read_text_in(p: *Source) -> string {
                 d = take_code(p)
                 while d != 59 {
                     v = v * 16 + digit_in(d, 16)
+                    if v > 0x10FFFF { panic("read: invalid character") }
                     d = take_code(p)
                 }
+                if v >= 0xD800 && v <= 0xDFFF { panic("read: invalid character") }
                 c = v
             } else if c >= 48 && c <= 55 {
                 b = digit_in(take_code(p), 8)
@@ -1913,15 +1923,42 @@ digit_in(c: int, base: int) -> int {
     return v
 }
 
-read_token(p: *Source, hashed: bool) -> string {
+// A word, up to what ends it, a # among that. In it \\ is before a character
+// that is only itself, or, as \\x41;, one by its number, and what is between
+// two | is only itself too; quoted says that some of it was. After a # there is
+// no such thing: #\\( is the character (.
+read_token(p: *Source, hashed: bool) -> (string, bool) {
     out = strbuilder.new(0)
-    while !ends_token(peek_code(p)) || (peek_code(p) == 35 && hashed) {
+    quoted = false
+    while !ends_token(peek_code(p)) && peek_code(p) != 35 {
         c = take_code(p)
-        // #\( and the like: the character after it, whatever it is
-        if c == 92 && hashed { c = take_code(p) }
-        strbuilder.append_codepoint(out, c)
+        if c == 92 && hashed {
+            strbuilder.append_codepoint(out, c)
+            c = take_code(p)
+        } else if c == 92 {
+            quoted = true
+            c = take_code(p)
+            if c == 120 {
+                c = 0
+                d = take_code(p)
+                while d != 59 {
+                    c = c * 16 + digit_in(d, 16)
+                    if c > 0x10FFFF { panic("read: invalid character") }
+                    d = take_code(p)
+                }
+            }
+        } else if c == 124 && !hashed {
+            quoted = true
+            c = take_code(p)
+            while c != 124 {
+                strbuilder.append_codepoint(out, c)
+                c = take_code(p)
+            }
+            c = -1
+        }
+        if c >= 0 { strbuilder.append_codepoint(out, c) }
     }
-    return strbuilder.finish(out)
+    return strbuilder.finish(out), quoted
 }
 
 // A whole number as Scheme writes one, and as #x1F and #b101 write one
@@ -2851,7 +2888,7 @@ struct Brush { a: float, b: float, c: float, d: float, x: float, y: float, alpha
 var br = Brush { a: 1.0, b: 0.0, c: 0.0, d: 1.0, x: 0.0, y: 0.0, alpha: 1.0, left: 0.0, top: 0.0, right: -1.0, bottom: -1.0 }
 var brs: Brush[] = []
 
-// With no window, whether what an element's painter draws is written down
+// Whether what an element's painter draws is written down, and not drawn
 var mu_noting = false
 
 fresh_brush() {
@@ -2913,7 +2950,7 @@ filled(p: ptr, c: long) {
 // (canvas/rounded-rect box radius color)
 canvas_rounded_rect(box: Bounds, radius: float, c: long) {
     if radius < 0.0 { panic("rounded-rect: negative radius") }
-    if !mu_windowed {
+    if mu_noting || !mu_windowed {
         note_drawn("rect", box, "${num(radius)} ${c}")
         return
     }
@@ -2936,7 +2973,7 @@ pt(x: float, y: float) -> string { return "${at_x(x, y)} ${at_y(x, y)}" }
 
 // (canvas/fill-path points color)
 canvas_fill_path(points: float[][], c: long) {
-    if !mu_windowed {
+    if mu_noting || !mu_windowed {
         d = ""
         for p in points { d = "${d}${num(at_x(p[0], p[1]))} ${num(at_y(p[0], p[1]))} " }
         mu_note = "${mu_note}path ${d}${c} ${num(br.alpha)}\n"
@@ -2982,7 +3019,7 @@ picture(name: string) -> int {
 // (canvas/image path box). One that is turned is drawn unturned, in the box
 // it would take: AeVG turns no picture (GAPS.md).
 canvas_image(name: string, box: Bounds) {
-    if !mu_windowed {
+    if mu_noting || !mu_windowed {
         note_drawn("image", box, name)
         return
     }
@@ -3008,7 +3045,7 @@ canvas_image(name: string, box: Bounds) {
 // (canvas/shadow box radius blur color), as moi draws it where his renderer
 // has no blur: four boxes, each larger and fainter than the last
 canvas_shadow(box: Bounds, corner: float, blur: float, c: long) {
-    if !mu_windowed {
+    if mu_noting || !mu_windowed {
         note_drawn("shadow", box, "${num(corner)} ${num(blur)} ${c}")
         return
     }
@@ -3077,7 +3114,7 @@ canvas_clip(box: Bounds) {
     br.right = right
     br.bottom = bottom
     mu_rns.push(mu_rn)
-    if !mu_windowed { return }
+    if mu_noting || !mu_windowed { return }
     mu_rn = clipped(mu_rn, box.x, box.y, box.width, box.height)
 }
 
@@ -3092,7 +3129,7 @@ canvas_unclip() {
 
 // (canvas/label x y size color text font): x and y are its top left corner
 canvas_label(x: float, y: float, size: float, c: long, text: string, font: string = "") {
-    if !mu_windowed && mu_noting {
+    if mu_noting {
         note_drawn("label", bounds(x, y, size, size), "${c} ${if font == "" { "-" } else { font }} ${text}")
         return
     }
@@ -3350,7 +3387,49 @@ paint_own(rn: @keep ptr, h: int) {
     }
 }
 
+// All that decides how the view looks, as text: each element and how it is
+// touched, and what its painter would draw or the colours the painter here
+// would draw it in
+look() -> string {
+    out = strbuilder.new(0)
+    strbuilder.append(out, "${tone(top_el(), "background")}\n")
+    mu_noting = true
+    for h in mu_order {
+        e = els[h - 1]
+        b = visible_box(h)
+        if on_show(b) {
+            strbuilder.append(out, "${e.path} ${e.kind} ${e.x} ${e.y} ${e.w} ${e.h} ${b.x} ${b.y} ${b.width} ${b.height}\n")
+            mu_note = ""
+            painter = false
+            for i in 0..pt_h.len {
+                if pt_h[i] == h {
+                    painter = true
+                    fresh_brush()
+                    call1i(pt_fn[i], h)
+                }
+            }
+            if painter { strbuilder.append(out, mu_note) }
+            else if is_control(e.kind) || e.kind == k_label || e.kind == k_surface || e.kind == k_progress || e.kind == k_skeleton {
+                strbuilder.append(out, "${interaction(h)} ${mu_focus == e.path} ${e.name} ${e.text} ${e.err} ${e.value} ${e.selected} ${e.plain} ${e.icon} ${e.num} ${e.low} ${e.high} ${font_size(h)} ${e.weight} ${radius_of(h)} ${text_colour(h)} ${font_in(theme_of(h))}\n")
+                for k in ["surface", "control", "hover", "pressed", "text", "muted", "accent", "accent-hover", "accent-pressed", "on-accent", "focus", "outline", "danger"] {
+                    strbuilder.append(out, "${tone(h, k)} ")
+                }
+            }
+        }
+    }
+    mu_noting = false
+    return strbuilder.finish(out)
+}
+
+// How the view looked when it was last painted
+var mu_look = ""
+
+// The view painted, if it looks other than it did: AeVG keeps some of all it
+// paints (GAPS.md), and an app's timers go on when nothing is done
 refresh() {
+    now = look()
+    if now == mu_look { return }
+    mu_look = now
     vg.scene_clear(mu_scene)
     paint_all(vg.vg_root(mu_scene))
     vg.scene_present(mu_scene)
@@ -3766,6 +3845,7 @@ pressed_at(x: float, y: float) {
 moved(x: float, y: float) {
     mu_px = x
     mu_py = y
+    mu_pointing = true
     new = drag(x, y)
     h = hit(x, y)
     if h != mu_hover || new {

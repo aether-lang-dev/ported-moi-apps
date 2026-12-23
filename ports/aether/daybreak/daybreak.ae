@@ -291,18 +291,19 @@ save(s: Plan) -> Plan {
     if issue != none {
         return Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: s.sort, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: issue, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }
     }
-    new = update_task(update_task(t!, "title", text_part(text)), "minutes", maybe_part(clock))
+    r1 = update_task(t!, "title", text_part(text))
+    new = update_task(r1, "minutes", maybe_part(clock))
     if editing(s) {
-        r1 = make([]Task, 0)
+        r2 = make([]Task, 0)
         for old in s.tasks {
-            r1.push(if t!.id == old.id { new } else { old })
+            r2.push(if t!.id == old.id { new } else { old })
         }
-        items = r1
+        items = r2
     } else {
-        r3 = make([]Task, 0)
-        r3.push(new)
-        for r2 in s.tasks { r3.push(r2) }
-        items = r3
+        r4 = make([]Task, 0)
+        r4.push(new)
+        for r3 in s.tasks { r4.push(r3) }
+        items = r4
     }
     original = dismiss(s)
     next = Plan { tasks: items, next: imax(1 + t!.id, s.next), today: original.today, day: t!.due, night: original.night, filter: "all", sort: original.sort, stars: false, offset: original.offset, relative: original.relative, scroll_id: original.scroll_id, sheet: original.sheet, draft: original.draft, month: original.month, clock: original.clock, error: original.error, notice: original.notice, undo: original.undo, loaded: original.loaded, wind: original.wind, awake: original.awake, active: original.active, highlight: t!.id, burst: original.burst, chime: original.chime }
@@ -370,14 +371,19 @@ reduce(s: Plan, event: Msg) -> Plan {
     }
     if event.tag == "filter" {
         mode = event.parts[0].s
-        return redraw(Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: mode, sort: s.sort, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime })
+        r1 = Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: mode, sort: s.sort, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }
+        return redraw(r1)
     }
     if event.tag == "sort" {
         mode = event.parts[0].s
-        return redraw(dismiss(Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: mode, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }))
+        r2 = Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: mode, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }
+        r3 = dismiss(r2)
+        return redraw(r3)
     }
     if event.tag == "stars" {
-        return redraw(dismiss(Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: s.sort, stars: !s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }))
+        r4 = Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: s.sort, stars: !s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }
+        r5 = dismiss(r4)
+        return redraw(r5)
     }
     if event.tag == "chime" {
         return Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: s.sort, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: !s.chime }
@@ -409,7 +415,8 @@ reduce(s: Plan, event: Msg) -> Plan {
         return seek(s, step, true)
     }
     if event.tag == "add" {
-        return edit(s, empty_task(s.next, s.day))
+        r6 = empty_task(s.next, s.day)
+        return edit(s, r6)
     }
     if event.tag == "edit" {
         key = event.parts[0].n
@@ -576,7 +583,8 @@ decode(now: long, data: Part) -> Plan {
 read_state(path: string, day: long) -> Plan? {
     try {
         p = open_source(path)
-        s = decode(day, read_datum(&p))
+        r1 = read_datum(&p)
+        s = decode(day, r1)
         if is_end(read_datum(&p)) {
             return s
         }
@@ -1905,7 +1913,8 @@ persist(s: Plan, next: Plan) -> Plan {
             store_tasks(app_path, next)
             return next
         } catch why {
-            return reduce(next, msg_s("warning", "Could not save · session only"))
+            r1 = msg_s("warning", "Could not save · session only")
+            return reduce(next, r1)
         }
     }
     return next
@@ -1946,20 +1955,24 @@ update(s: Plan, event: Msg) -> Plan {
         return initial
     }
     if event.tag == "resume" {
-        return reduce(s, msg_of("tick", [float_part((today()) as float)]))
+        r1 = msg_of("tick", [float_part((today()) as float)])
+        return reduce(s, r1)
     }
     if event.tag == "timer" && event.parts[0].s == "intro" {
-        return breeze(reduce(s, msg("intro")))
+        r2 = reduce(s, msg("intro"))
+        return breeze(r2)
     }
     if event.tag == "timer" && event.parts[0].s == "rest" {
         return if s.active { breeze(s) } else { Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: s.sort, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: false, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime } }
     }
     if event.tag == "timer" && event.parts[0].s == "date" {
-        return reduce(s, msg_of("tick", [float_part((today()) as float)]))
+        r3 = msg_of("tick", [float_part((today()) as float)])
+        return reduce(s, r3)
     }
     if event.tag == "timer" {
         key = event.parts[0].s
-        return reduce(s, msg(key))
+        r4 = msg(key)
+        return reduce(s, r4)
     }
     if event.tag == "pause" {
         return s
@@ -1968,31 +1981,32 @@ update(s: Plan, event: Msg) -> Plan {
         configure_sound(false)
         return s
     }
-    next = persist(s, reduce(s, event))
+    r5 = reduce(s, event)
+    next = persist(s, r5)
     awake = s.awake
     result = if awake { Plan { tasks: next.tasks, next: next.next, today: next.today, day: next.day, night: next.night, filter: next.filter, sort: next.sort, stars: next.stars, offset: next.offset, relative: next.relative, scroll_id: next.scroll_id, sheet: next.sheet, draft: next.draft, month: next.month, clock: next.clock, error: next.error, notice: next.notice, undo: next.undo, loaded: next.loaded, wind: next.wind, awake: next.awake, active: true, highlight: next.highlight, burst: next.burst, chime: next.chime } } else { Plan { tasks: next.tasks, next: next.next, today: next.today, day: next.day, night: next.night, filter: next.filter, sort: next.sort, stars: next.stars, offset: next.offset, relative: next.relative, scroll_id: next.scroll_id, sheet: next.sheet, draft: next.draft, month: next.month, clock: next.clock, error: next.error, notice: next.notice, undo: next.undo, loaded: next.loaded, wind: s.wind + app_cycle, awake: true, active: next.active, highlight: next.highlight, burst: next.burst, chime: next.chime } }
-    r3 = !(s.chime == next.chime)
-    r4 = app_clip != none && completion_sound(s, next, event)
-    r5 = !awake
-    r6 = next.undo != none
-    r7 = next.highlight != none || next.burst != none
-    r8 = (event.tag == "save" || event.tag == "toggle") && next.error == none
-    if r3 {
+    r6 = !(s.chime == next.chime)
+    r7 = app_clip != none && completion_sound(s, next, event)
+    r8 = !awake
+    r9 = next.undo != none
+    r10 = next.highlight != none || next.burst != none
+    r11 = (event.tag == "save" || event.tag == "toggle") && next.error == none
+    if r6 {
         configure_sound(next.chime)
     }
-    if r4 {
+    if r7 {
         moi_sound.play(app_clip!, 0.55)
     }
-    if r5 {
+    if r8 {
         after_timer("rest", app_cycle as float)
     }
-    if r6 {
+    if r9 {
         after_timer("timeout", 5.0)
     }
-    if r7 {
+    if r10 {
         after_timer("settled", 0.85)
     }
-    if r8 {
+    if r11 {
         haptic()
     }
     return result

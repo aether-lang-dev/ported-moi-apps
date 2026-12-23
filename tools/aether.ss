@@ -597,7 +597,7 @@
           (simplify `(let ,(map (lambda (p i) (list p `(list-ref ,(caddr x) ,i))) (cadr (cadr x)) (iota (length (cadr (cadr x))))) ,(caddr (cadr x))))]
          [(and (eq? f 'apply) (= 3 (length x)) (symbol? (caddr x)) (symbol? (cadr x)) (hashtable-ref structs (cadr x) #f))
           => (lambda (fields) `(,(cadr x) ,@(map (lambda (i) `(list-ref ,(caddr x) ,i)) (iota (length fields)))))]
-         [(memq f '(cadr caddr cadddr)) (if (memq f '(cadr)) x `(list-ref ,(cadr x) ,(if (eq? f 'caddr) 2 3)))]
+         [(memq f '(caddr cadddr)) `(list-ref ,(cadr x) ,(if (eq? f 'caddr) 2 3))]
          ;; a list with a view's name: what it is of is asked for once
          [(and (equal? f '(lib memo)) (thunk? (cadddr x))) `((lib keyed) ,(cadr x) ,(caddr (cadddr x)))]
          ;; ((if by? scroll-by scroll-to) amount token el)
@@ -1138,7 +1138,7 @@
 (define (value-as x t locals depth)
   (cond [(and (string=? t "float") (integer? x) (exact? x)) (float x)]
         [(and (string=? t "Datum") (not (datum? x locals))) (written-datum x locals depth)]
-        [(and (string=? t "Msg") (or (eq? x #f) (and (pair? x) (memq (car x) '(if event)) (not (symbol? (caddr x)))) (may-be-nothing x locals))) (some-message x locals depth)]
+        [(and (string=? t "Msg") (or (eq? x #f) (and (pair? x) (eq? (car x) 'if)) (may-be-nothing x locals))) (some-message x locals depth)]
         [(and (width t) (datum? x locals)) (or (part-read (value x locals depth) t) (no x))]
         [(and (member (bare t) '("string" "bool" "int")) (datum? x locals)) (or (part-read (value x locals depth) t) (no x))]
         ;; a number where a fraction is wanted: what it is made of is made so
@@ -1150,7 +1150,6 @@
          (string-append (if (symbol? x) (value x locals depth) (string-append "(" (value x locals depth) ")")) " as float")]
         [(and (eq? x #f) (ends? t "?")) "none"]
         [(and (ends? t "?") (optional? x locals)) (raw x locals depth)]
-        ;; a record or nothing, given a name that is known to be there
         [(equal? x '(quote ())) "[]"]
         [(and (pair? x) (eq? (car x) 'quote) (pair? (cadr x)) (ends? t "[]") (for-all number? (cadr x)))
          (string-append "[" (join (map (lambda (n) (value-as n (elem t) locals depth)) (cadr x)) ", ") "]")]
@@ -1188,6 +1187,14 @@
 ;; Whether x is some of Scheme's data, read from a file
 (define (datum? x locals) (and (or (symbol? x) (and (pair? x) (memq (car x) '(car cadr list-ref read)))) (equal? (try (lambda () (type-of x locals))) "Datum")))
 (define (union-of x locals) (let ([t (try (lambda () (type-of x locals)))]) (and t (union? t) t)))
+;; Whether the app catches anything, and an argument that is then given a name
+;; before the call: a record made for a call whose result is kept is let go of
+;; twice when something raised later is caught (GAPS.md)
+(define guards? #f)
+(define (made-here? a t)
+  (and (pair? a) (or (member t '("Datum" "Msg")) (union? t) (hashtable-ref structs (string->symbol (bare t)) #f))
+       (or (memq (car a) '(read list message-of)) (and (symbol? (car a)) (memq (hashtable-ref kinds (car a) #f) '(fn event struct))))
+       #t))
 ;; A test: an optional is true when it is there
 (define (truth x locals depth)
   (cond [(optional? x locals) (string-append (raw x locals depth) " != none")]
@@ -1421,7 +1428,7 @@
        [(and (eq? (car x) '-) (= 2 (length x)))
         (if (number? (cadr x)) (string-append "-" (v (cadr x))) (string-append "-" (operand (cadr x) '/ #t (type-of (cadr x) locals) locals depth)))]
        [(and (eq? (car x) 'div) (= 3 (length x))) (string-append (if (string=? (type-of x locals) "long") "ldiv(" "idiv(") (v (cadr x)) ", " (v (caddr x)) ")")]
-       ;; the two of these there are: a curve a place or a value is gone to by
+       ;; the curve a place or a value goes by
        [(lib-head? x 'tween) (string-append "tween(" (join (cons (value-as (cadr x) "float" locals depth) (map v (cddr x))) ", ") ")")]
        [(and (lib-head? x 'spring) (= 3 (length x))) (string-append "spring(" (join (map (lambda (a) (value-as a "float" locals depth)) (cdr x)) ", ") ")")]
        ;; (theme/derive base (list 'color 'text c) ...): a theme made of another
@@ -1625,10 +1632,9 @@
                [(message) (string-append "same_message(" (v (cadr x)) ", " (v (caddr x)) ")")]
                [else
                 (let* ([name (string->symbol (bare (cadr what)))]
-                       [there (lambda (a t) (if (ends? t "?") (string-append (if (optional? a locals) (raw a locals depth) (v a)) " != none && ") ""))]
-                       [held (lambda (a t) (v a))]
-                       [plain (lambda (a t) (if (and (ends? t "?") (not (optional? a locals))) (let ([r (temp)]) (line depth r " = " (v a)) (string->symbol r)) a))]
-                       [a (plain (cadr x) (cadr what))] [b (plain (caddr x) (caddr what))]
+                       ;; a call that may give nothing is asked once
+                       [once (lambda (a t) (if (and (ends? t "?") (not (optional? a locals))) (let ([r (temp)]) (line depth r " = " (v a)) (string->symbol r)) a))]
+                       [a (once (cadr x) (cadr what))] [b (once (caddr x) (caddr what))]
                        [locals (append (if (eq? a (cadr x)) '() (list (cons a (cadr what)))) (if (eq? b (caddr x)) '() (list (cons b (caddr what)))) locals)]
                        [say (lambda (a) (value a locals depth))])
                   (unless (memq name compared) (set! compared (cons name compared)))
@@ -1722,6 +1728,7 @@
         (string-append (fn-name (car x)) "("
           (join (append (filter values
                           (map (lambda (a t) (cond [(and t (string=? t "tree")) #f]   ; there is one tree here
+                                                   [(and guards? t (made-here? a t)) (let ([r (temp)] [text (value-as a t locals depth)]) (line depth r " = " text) r)]
                                                    [(and t (or (ends? t "?") (union? t) (member t '("float" "long" "Msg" "string" "bool" "int" "Datum" "int[]" "float[]")))) (value-as a t locals depth)] [else (v a)]))
                                (cdr x) (or (types-given (car x)) (map (lambda (a) #f) (cdr x)))))
                         (if (needs-scope? (car x)) (list scope) '())) ", ") ")")]
@@ -1943,8 +1950,7 @@
     ;; two lists gone along together, as far as the first goes
     [(and (pair? x) (eq? (car x) 'for-each) (= 4 (length x)) (= 2 (length (cadr (cadr x)))))
      (let* ([each (lambda (e) (let ([text (value e locals depth)]) (if (symbol? e) text (let ([r (temp)]) (line depth r " = " text) r))))]
-            [quoted (lambda (e) (and (pair? e) (eq? (car e) 'quote)))]
-            [xs (if (and (quoted (caddr x)) #f) "" (each (caddr x)))] [ys (each (cadddr x))] [i (temp)] [ps (cadr (cadr x))]
+            [xs (each (caddr x))] [ys (each (cadddr x))] [i (temp)] [ps (cadr (cadr x))]
             [ts (list (elem (type-of (caddr x) locals)) (elem (type-of (cadddr x) locals)))]
             [names (map (lambda (p t) (own-name p t locals)) ps ts)])
        (line depth "for " i " in 0.." xs ".len {")
@@ -2084,7 +2090,7 @@
       (line depth "while true {")
       (turn (+ depth 1) body locals)
       (line depth "}"))))
-(define (guards? x) (and (pair? x) (not (eq? (car x) 'quote)) (or (eq? (car x) '$guard) (exists guards? (if (list? x) x '())))))
+(define (catches? x) (and (pair? x) (not (eq? (car x) 'quote)) (or (eq? (car x) '$guard) (exists catches? (if (list? x) x '())))))
 (define (effects? x) (and (pair? x) (not (eq? (car x) 'quote)) (or (equal? (car x) '(lib with-effects)) (exists effects? x))))
 ;; What a function gives, of type t: the last of its body, after what it
 ;; does first. (with-effects model effect ...) asks for its effects, then
@@ -2102,7 +2108,7 @@
           (exists (lambda (e) (and (pair? e) (or (eq? (car e) 'lambda) (and (eq? (car e) 'if) (pair? (caddr e)) (eq? (car (caddr e)) 'lambda))))) (cddr x)))
      (let* ([named (lambda (text) (if (for-all (lambda (c) (or (char-alphabetic? c) (char-numeric? c) (char=? c #\_))) (string->list text)) text
                                       (let ([r (temp)]) (line depth r " = " text) r)))]
-            [model (named (let ([r (temp)]) (value-as (cadr x) t locals depth)))]
+            [model (named (value-as (cadr x) t locals depth))]
             [tests (let each ([es (cddr x)]) (if (null? es) '() (let ([test (and (pair? (car es)) (eq? (car (car es)) 'if) (named (truth (cadr (car es)) locals depth)))]) (cons test (each (cdr es))))))])
        (for-each
          (lambda (e test)
@@ -2148,7 +2154,7 @@
     [(and (pair? x) (eq? (car x) 'let) (or (steps? (caddr x)) giving (union? t) (ends? t "?")))
      (let-values ([(locals body) (bind x locals depth)]) (result depth body locals t))]
     [(and (pair? x) (eq? (car x) 'if) (= 4 (length x)) (not (loops? x)) (not (effects? x))
-          (or giving (exists raises? (cddr x)) (guards? x) (union? t) (steps? (caddr x)) (steps? (cadddr x)) (and (ends? t "?") (eq? (cadddr x) #f) (not (may-be-nothing (caddr x) locals)))))
+          (or giving (exists raises? (cddr x)) (catches? x) (union? t) (steps? (caddr x)) (steps? (cadddr x)) (and (ends? t "?") (eq? (cadddr x) #f) (not (may-be-nothing (caddr x) locals)))))
      (line depth "if " (truth (cadr x) locals depth) " {")
      (result (+ depth 1) (caddr x) (narrowed (cadr x) #t locals) t)
      (if (and giving (not (eq? giving 'row)))
@@ -2337,6 +2343,7 @@
   (define (keep! kind params body)
     (define name (called-here (cadr x)))
     (when show-forms (pretty-print (list name kind params body) (current-error-port)))
+    (when (catches? body) (set! guards? #t))
     (hashtable-set! kinds name kind) (hashtable-set! params-of name params) (hashtable-set! bodies name body))
   (case head
     [(defstruct)
