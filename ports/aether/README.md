@@ -24,6 +24,7 @@ ports/aether/port.sh list
 ports/aether/port.sh form
 ports/aether/port.sh reading
 ports/aether/port.sh relay
+ports/aether/port.sh characters
 ports/aether/tasks/build/tasks
 ```
 
@@ -72,7 +73,7 @@ checked with; `port.sh` says when those here are others, and
 - `port.sh <app>` — theme, translate, `fixups.patch`, nothing left
   untranslated, build, and the check below.
 - `<app>/port.inc` — the app's source, and the controls to tap in the
-  check. It is where a type the translator can not see goes; the seven apps
+  check. It is where a type the translator can not see goes; the eight apps
   so far need none.
 
 A message is a tag and its parts, as moi's is a list: a part is a number,
@@ -151,9 +152,17 @@ What that does not hold:
 - Motion. His elements move to a new place along a curve; the oracle lets
   his settle and compares where they end. The port's are there at once, a
   panel that slides among them.
+- What an app's own painter draws (Characters' line of code points): neither
+  side paints in the check. In the window that line, when it is too long,
+  stays at its start, as his does where motion is reduced. `MOI_MARQUEE=1`
+  has it go by, by his rule, but AeVG keeps some of all it paints and the app
+  then grows by 65 MB a second. See [GAPS.md](GAPS.md).
 - Work that fails, reports on its way, has a time limit or a lane: `perform`
   has none of these yet, and the translator leaves them untranslated. His
   workers run four at a time, the port's as many as there are cores.
+- A count of graphemes, where a virama has no consonant before it, which
+  ordinary text has not: `std.unicode` counts one fewer. Its tables are Unicode 18's, moi's
+  17's. Emoji are drawn as boxes: Open Sans has none.
 - A field's editing. The port's caret is at the end of the text: typing
   adds there and BackSpace takes from there. His editor moves the caret,
   selects, pastes and composes.
@@ -188,6 +197,7 @@ What that does not hold:
 | `form` | `examples/form.moi` | translated, no fixups; 8 elements as his, at first and after each of nine steps: Enter in the empty field (refused, the error shown), a name typed, the box ticked and unticked from the keyboard, Enter (saving, the form faint), the save's timer, Reset |
 | `reading` | `examples/reading.moi` | translated, no fixups; 14 elements as his, at first and after each of nineteen steps: the theme and the unit changed, the slider pressed and moved by keys, pages and minutes added, by the pointer and Enter, up to the goal and against it, the radios moved by arrow keys |
 | `relay` | `examples/relay` (`main.moi`, `relay/count.moi`) | translated, no fixups; 6 elements as his, at first and after each of seven steps: a count started, the first two partial counts arriving, Cancel with both threads at work, a second count, one of its partial counts, and all the rest up to Finished, 78,498 |
+| `characters` | `examples/characters` (`main.moi`, `characters/model.moi`) | translated, no fixups; 8 elements as his, at first and after each of seventeen steps: the settle timer, the worker's result bringing the panel in, typing, BackSpace over a letter and an emoji of two code points, Clear, a result dropped because of a later letter, a text longer than the preview |
 
 A signal is a module `var`, a computed value a function, and a memoized
 view an ordinary function: the port describes the whole view again after
