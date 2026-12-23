@@ -1,14 +1,22 @@
 // moi_ui.ae -- moi's view tree, drawn by AeVG: the elements a view function
-// describes (moi/view/tree's constructors), laid out by moi's rules
-// (scheme/moi/layout.sls: flexible shares, linear and stack placement;
-// scheme/moi/view/tree.sls: each kind's default size) and painted as moi's
-// default painter does (scheme/moi/view.sls), in the theme tools/aether.ss
-// reads out of moi. The window is the host's; everything in it is one AeVG
-// scene in canvas pixels.
+// describes (moi/view/tree's constructors and wrappers), laid out by moi's
+// rules (scheme/moi/layout.sls: shares, linear and stack placement;
+// scheme/moi/view/tree.sls: each kind's own size, a container's measured
+// one, a scroll view's content) and painted as moi's default painter does
+// (scheme/moi/view.sls), in the theme tools/aether.ss reads out of moi. The
+// window is the host's; everything in it is one AeVG scene in canvas pixels.
 //
 // A view is described again after every event, as moi's is: the elements
 // are made fresh, and a builder word makes one in the element its block is
-// in. A click goes to the button under it, whose message goes to the app.
+// in. A wrapper (size, typography, keyed ...) makes none: what it says is
+// held for the element its block makes, as moi's returns that element with
+// an option more. A click goes to the control under it, whose message goes
+// to the app.
+//
+// Not here yet, and so not in any port: motion (an element is at its
+// destination at once, so transition only names a curve), scrolling (a
+// scroll view shows its content from the top), keyboard focus, the pressed
+// state, and text too long for its box (moi cuts it; this draws it all).
 //
 // Hand-written, not generated: tools/aether.ss emits calls to these.
 // Translated in part from moi, Copyright (c) 2026 Mohammadreza Hajianpour.
@@ -29,8 +37,27 @@ import std.string (string_split, string_array_size, string_array_get, string_arr
 extern box_closure(f: fn) -> ptr
 
 exports (
-    run, dump, on_view, on_message, inset, column, spacer, label, button
+    Msg, msg, msg_n, msg_s, Share, fill, fixed, flex,
+    run, dump, on_view, on_message,
+    inset, surface, column, row, scroll_view, spacer, label, button, icon_button, checkmark,
+    size, keyed, selected, typography, corner_radius, transition
 )
+
+// A message: its tag, and what it carries. '(increment) is msg("increment"),
+// (list :toggle id) is msg_n("toggle", id).
+struct Msg { tag: string, n: int, s: string }
+
+msg(tag: string) -> Msg { return Msg { tag: tag, n: 0, s: "" } }
+msg_n(tag: string, n: int) -> Msg { return Msg { tag: tag, n: n, s: "" } }
+msg_s(tag: string, s: string) -> Msg { return Msg { tag: tag, n: 0, s: s } }
+
+// layout.sls's share of a span: a weight of what is left, between limits.
+// high < 0 is no upper limit; weight < 0 is no dimension given (moi's #f).
+struct Share { weight: float, low: float, high: float }
+
+fill() -> Share { return Share { weight: -1.0, low: 0.0, high: -1.0 } }
+fixed(n: float) -> Share { return Share { weight: 0.0, low: n, high: n } }
+flex(weight: float, low: float, high: float) -> Share { return Share { weight: weight, low: low, high: high } }
 
 const k_root = 0
 const k_inset = 1
@@ -38,21 +65,26 @@ const k_column = 2
 const k_spacer = 3
 const k_label = 4
 const k_button = 5
+const k_surface = 6
+const k_row = 7
+const k_scroll = 8
+const k_checkbox = 9
 
-// The elements of the view as last described, a slot each: handle h is
-// slot h - 1, so 0 is none. Each name is el_: a module var's name is in
-// scope in every function of the module.
-var el_kind: int[] = []
-var el_parent: int[] = []
-var el_key: string[] = []
-var el_name: string[] = []
-var el_arg: float[] = []
-var el_align: string[] = []
-var el_msg: string[] = []
-var el_x: float[] = []
-var el_y: float[] = []
-var el_w: float[] = []
-var el_h: float[] = []
+// An element of the view as last described. wset and hset say what size
+// gave it: 0 nothing, 1 #f, 2 a length or a share (ww, wlo, whi).
+struct El {
+    kind: int, parent: int, key: string, name: string,
+    pad: float, align: string,
+    wset: int, ww: float, wlo: float, whi: float,
+    hset: int, hw: float, hlo: float, hhi: float,
+    icon: string, fsize: float, weight: string, tcolor: string, rad: float,
+    selected: bool, value: bool,
+    mtag: string, mn: int, ms: string,
+    x: float, y: float, w: float, h: float
+}
+
+// Handle h is els[h - 1], so 0 is none
+var els: El[] = []
 
 var mu_scene: ptr = null
 var mu_canvas = 0
@@ -60,71 +92,151 @@ var mu_w = 360
 var mu_h = 640
 var mu_render: ptr = null
 var mu_dispatch: ptr = null
-var mu_hover = ""
+var mu_hover = 0
 var mu_font: ptr = null
+var mu_bold: ptr = null
+
+// What the wrappers around the next element said. The outermost was called
+// first and is applied last in moi, so the first to say a thing keeps it.
+var p_key = ""
+var p_keyed = false
+var p_wset = 0
+var p_w = Share { weight: -1.0, low: 0.0, high: -1.0 }
+var p_hset = 0
+var p_h = Share { weight: -1.0, low: 0.0, high: -1.0 }
+var p_fsize = 0.0
+var p_weight = ""
+var p_tcolor = ""
+var p_rad = -1.0
+var p_selected = false
 
 h_of(_ctx: ptr) -> int { return ptr_to_long(_ctx) as int }
 
-make_el(p: int, k: int, key: string, name: string, a: float, align: string, msg: string) -> int {
-    el_kind.push(k)
-    el_parent.push(p)
-    el_key.push(key)
-    el_name.push(name)
-    el_arg.push(a)
-    el_align.push(align)
-    el_msg.push(msg)
-    el_x.push(0.0)
-    el_y.push(0.0)
-    el_w.push(0.0)
-    el_h.push(0.0)
-    return el_kind.len
+make_el(p: int, k: int, key: string, name: string, pad: float, align: string, icon: string, value: bool, m: Msg) -> int {
+    e = El {
+        kind: k, parent: p, key: key, name: name, pad: pad, align: align,
+        wset: p_wset, ww: p_w.weight, wlo: p_w.low, whi: p_w.high,
+        hset: p_hset, hw: p_h.weight, hlo: p_h.low, hhi: p_h.high,
+        icon: icon, fsize: p_fsize, weight: p_weight, tcolor: p_tcolor, rad: p_rad,
+        selected: p_selected, value: value,
+        mtag: m.tag, mn: m.n, ms: m.s,
+        x: 0.0, y: 0.0, w: 0.0, h: 0.0
+    }
+    if p_keyed { e.key = p_key }
+    els.push(e)
+    p_key = ""
+    p_keyed = false
+    p_wset = 0
+    p_hset = 0
+    p_fsize = 0.0
+    p_weight = ""
+    p_tcolor = ""
+    p_rad = -1.0
+    p_selected = false
+    return els.len
 }
 
 // ---- the builder words: moi/view/tree's constructors ----
 
 // (tree/inset key padding child)
-inset(_ctx: ptr, key: string, pad: float) -> int { return make_el(h_of(_ctx), k_inset, key, "", pad, "", "") }
+inset(_ctx: ptr, key: string, pad: float) -> int { return make_el(h_of(_ctx), k_inset, key, "", pad, "", "", false, msg("")) }
+
+// (tree/surface key finish padding child): a solid panel. glass is not here.
+surface(_ctx: ptr, key: string, finish: string, pad: float) -> int { return make_el(h_of(_ctx), k_surface, key, "", pad, "", "", false, msg("")) }
 
 // (tree/column key gap align children ...)
-column(_ctx: ptr, key: string, gap: float, align: string) -> int { return make_el(h_of(_ctx), k_column, key, "", gap, align, "") }
+column(_ctx: ptr, key: string, gap: float, align: string) -> int { return make_el(h_of(_ctx), k_column, key, "", gap, align, "", false, msg("")) }
+
+// (tree/row key gap align children ...)
+row(_ctx: ptr, key: string, gap: float, align: string) -> int { return make_el(h_of(_ctx), k_row, key, "", gap, align, "", false, msg("")) }
+
+// (tree/scroll-view key content), down the page
+scroll_view(_ctx: ptr, key: string) -> int { return make_el(h_of(_ctx), k_scroll, key, "", 0.0, "", "", false, msg("")) }
 
 // (tree/spacer key)
-spacer(_ctx: ptr, key: string) -> int { return make_el(h_of(_ctx), k_spacer, key, "", 0.0, "", "") }
+spacer(_ctx: ptr, key: string) -> int { return make_el(h_of(_ctx), k_spacer, key, "", 0.0, "", "", false, msg("")) }
 
 // (tree/label key name)
-label(_ctx: ptr, key: string, name: string) -> int { return make_el(h_of(_ctx), k_label, key, name, 0.0, "", "") }
+label(_ctx: ptr, key: string, name: string) -> int { return make_el(h_of(_ctx), k_label, key, name, 0.0, "", "", false, msg("")) }
 
-// (tree/button key name message): the message's tag
-button(_ctx: ptr, key: string, name: string, msg: string) -> int { return make_el(h_of(_ctx), k_button, key, name, 0.0, "", msg) }
+// (tree/button key name message)
+button(_ctx: ptr, key: string, name: string, m: Msg) -> int { return make_el(h_of(_ctx), k_button, key, name, 0.0, "", "", false, m) }
 
-// What the view is in: the window, all of it
-root_el(_ctx: ptr) -> int { return make_el(0, k_root, "", "", 0.0, "", "") }
+// (tree/icon-button key icon name message): star, plus or close
+icon_button(_ctx: ptr, key: string, icon: string, name: string, m: Msg) -> int { return make_el(h_of(_ctx), k_button, key, name, 0.0, "", icon, false, m) }
 
-call0(f: fn) { f() }
-call1s(f: fn, s: string) { f(s) }
+// (tree/checkmark key name checked? message): a checkbox that is its mark alone
+checkmark(_ctx: ptr, key: string, name: string, checked: bool, m: Msg) -> int { return make_el(h_of(_ctx), k_checkbox, key, name, 0.0, "", "check", checked, m) }
 
-describe() {
-    el_kind = make([]int, 0)
-    el_parent = make([]int, 0)
-    el_key = make([]string, 0)
-    el_name = make([]string, 0)
-    el_arg = make([]float, 0)
-    el_align = make([]string, 0)
-    el_msg = make([]string, 0)
-    el_x = make([]float, 0)
-    el_y = make([]float, 0)
-    el_w = make([]float, 0)
-    el_h = make([]float, 0)
-    root_el() { call0(mu_render) }
-    place(1, 0.0, 0.0, mu_w as float, mu_h as float)
+// ---- the wrappers: each gives back the element its block is in, so the
+// element its block makes is made there ----
+
+// (tree/size width height el)
+size(_ctx: ptr, w: Share, h: Share) -> int {
+    if p_wset == 0 {
+        p_w = w
+        p_wset = 2
+        if w.weight < 0.0 { p_wset = 1 }
+    }
+    if p_hset == 0 {
+        p_h = h
+        p_hset = 2
+        if h.weight < 0.0 { p_hset = 1 }
+    }
+    return h_of(_ctx)
 }
 
-// ---- layout ----
+// (tree/keyed key el)
+keyed(_ctx: ptr, key: string) -> int {
+    if !p_keyed {
+        p_key = key
+        p_keyed = true
+    }
+    return h_of(_ctx)
+}
+
+// (tree/selected flag el)
+selected(_ctx: ptr, flag: bool) -> int {
+    p_selected = flag
+    return h_of(_ctx)
+}
+
+// (tree/typography size weight color el): 0 and "" for moi's #f
+typography(_ctx: ptr, fsize: float, weight: string, tcolor: string) -> int {
+    if p_fsize == 0.0 { p_fsize = fsize }
+    if p_weight == "" { p_weight = weight }
+    if p_tcolor == "" { p_tcolor = tcolor }
+    return h_of(_ctx)
+}
+
+// (tree/corner-radius radius el)
+corner_radius(_ctx: ptr, r: float) -> int {
+    if p_rad < 0.0 { p_rad = r }
+    return h_of(_ctx)
+}
+
+// (tree/transition curve el): the curve an element moves to a new place
+// by. Nothing moves here yet.
+transition(_ctx: ptr, curve: string) -> int { return h_of(_ctx) }
+
+// What the view is in: the window, all of it
+root_el(_ctx: ptr) -> int { return make_el(0, k_root, "", "", 0.0, "", "", false, msg("")) }
+
+call0(f: fn) { f() }
+call3(f: fn, tag: string, n: int, s: string) { f(tag, n, s) }
+
+describe() {
+    els = make([]El, 0)
+    root_el() { call0(mu_render) }
+    place(1, 0.0, 0.0, mu_w as float, mu_h as float, 0)
+}
+
+// ---- what an element is, by its options: tree.sls ----
 
 // An element's children, in the order they were described
 kids_of(h: int) -> int[] {
     out = make([]int, 0)
-    for i in 0..el_parent.len { if el_parent[i] == h { out.push(i + 1) } }
+    for i in 0..els.len { if els[i].parent == h { out.push(i + 1) } }
     return out
 }
 
@@ -134,86 +246,227 @@ ceil(f: float) -> float {
     return n as float
 }
 
+fmin(a: float, b: float) -> float { if a < b { return a } return b }
+fmax(a: float, b: float) -> float { if a > b { return a } return b }
+
+// element-font-size: its own, or its type's, body for a label and control
+// for the rest
 font_size(h: int) -> float {
-    if el_kind[h - 1] == k_label { return type_size("body") }
+    if els[h - 1].fsize > 0.0 { return els[h - 1].fsize }
+    if els[h - 1].kind == k_label { return type_size("body") }
     return type_size("control")
 }
 
-// tree.sls default-height: a kind's own height, or -1 for a share of what
-// is left
+// node-radius
+radius_of(h: int) -> float {
+    if els[h - 1].rad >= 0.0 { return els[h - 1].rad }
+    if els[h - 1].kind == k_surface { return radius("panel") }
+    return radius("control")
+}
+
+// node-text-color: primary is the theme's accent
+text_colour(h: int) -> long {
+    c = els[h - 1].tcolor
+    if c == "" { return color("text") }
+    if c == "primary" { return color("accent") }
+    return color(c)
+}
+
+is_len(weight: float, low: float, high: float) -> bool { return weight == 0.0 && low == high }
+
+// default-height: a kind's own height, or -1 for none
 default_height(h: int) -> float {
-    k = el_kind[h - 1]
+    k = els[h - 1].kind
     line = ceil(1.5 * font_size(h))
-    if k == k_label { if line > 32.0 { return line } return 32.0 }
-    if k == k_button {
-        need = line + 2.0 * space("ring")
-        if need > space("control") { return need }
-        return space("control")
-    }
+    if k == k_label { return fmax(32.0, line) }
+    if k == k_button || k == k_checkbox { return fmax(space("control"), line + 2.0 * space("ring")) }
     return -1.0
 }
 
-// layout.sls allocate, for shares that are a fixed length or weight 1 with
-// no limits: the fixed ones keep theirs, shrunk together if they do not
-// fit, and the rest share what is left
-allocate(sizes: float[], span: float) -> float[] {
-    need = 0.0
-    flexes = 0
-    for s in sizes { if s >= 0.0 { need = need + s } else { flexes = flexes + 1 } }
-    out = make([]float, 0)
-    for s in sizes {
-        if need > span {
-            if s >= 0.0 { out.push(s * span / need) } else { out.push(0.0) }
-        } else if s >= 0.0 { out.push(s) }
-        else { out.push((span - need) / (flexes as float)) }
+// layout.sls item: no dimension is a share of what is left
+dimension(set: int, weight: float, low: float, high: float) -> Share {
+    if set != 2 || weight < 0.0 { return flex(1.0, 0.0, -1.0) }
+    return flex(weight, low, high)
+}
+
+// constraint, across: preferred-width. An icon's control is square.
+width_share(h: int) -> Share {
+    e = els[h - 1]
+    if e.wset != 0 { return dimension(e.wset, e.ww, e.wlo, e.whi) }
+    if e.icon != "" { return fixed(space("control")) }
+    return flex(1.0, 0.0, -1.0)
+}
+
+// constraint, down: the height size gave it, #f too, or its kind's own
+height_share(h: int) -> Share {
+    e = els[h - 1]
+    if e.hset != 0 { return dimension(e.hset, e.hw, e.hlo, e.hhi) }
+    d = default_height(h)
+    if d < 0.0 { return flex(1.0, 0.0, -1.0) }
+    return fixed(d)
+}
+
+is_container(k: int) -> bool { return k == k_inset || k == k_surface || k == k_row || k == k_column }
+
+// measure-content: what an element takes along an axis, in a width
+measure(h: int, across: bool, width: float) -> float {
+    e = els[h - 1]
+    k = e.kind
+    if across {
+        if e.wset == 2 && is_len(e.ww, e.wlo, e.whi) { return e.wlo }
+        if e.wset == 0 && e.icon != "" { return space("control") }
+    } else if e.hset == 2 && is_len(e.hw, e.hlo, e.hhi) { return e.hlo }
+    w = width
+    if e.wset == 2 && is_len(e.ww, e.wlo, e.whi) { w = fmin(width, e.wlo) }
+    inner = w
+    if k == k_inset || k == k_surface { inner = fmax(0.0, w - 2.0 * e.pad) }
+    if !across {
+        d = default_height(h)
+        if d >= 0.0 { return d }
     }
-    return out
+    kids = kids_of(h)
+    if k == k_inset || k == k_surface {
+        if kids.len == 0 { return 2.0 * e.pad }
+        return 2.0 * e.pad + measure(kids[0], across, inner)
+    }
+    along = (across && k == k_row) || (!across && k == k_column)
+    if along {
+        total = 0.0
+        for c in kids { total = total + measure(c, across, inner) }
+        if kids.len > 1 { total = total + ((kids.len - 1) as float) * e.pad }
+        return total
+    }
+    if k == k_row || k == k_column {
+        most = 0.0
+        for c in kids { most = fmax(most, measure(c, across, inner)) }
+        return most
+    }
+    return 0.0
+}
+
+// ---- layout.sls ----
+
+// fit: a share's size in what there is
+fit(s: Share, available: float) -> float {
+    if s.high >= 0.0 { return fmin(available, s.high) }
+    return available
+}
+
+// allocate: the least each needs, then what is left by weight, given again
+// to the rest whenever one reaches its most. Too little shrinks all alike.
+allocate(sizes: Share[], span: float) -> float[] {
+    required = 0.0
+    for s in sizes { required = required + s.low }
+    lengths = make([]float, 0)
+    if required > span {
+        for s in sizes { lengths.push(s.low * span / required) }
+        return lengths
+    }
+    for s in sizes { lengths.push(s.low) }
+    remaining = span - required
+    going = true
+    while going {
+        total = 0.0
+        for i in 0..sizes.len {
+            if !(sizes[i].high >= 0.0 && lengths[i] >= sizes[i].high) { total = total + sizes[i].weight }
+        }
+        if total == 0.0 || remaining <= 0.0 { return lengths }
+        capped = false
+        used = 0.0
+        for i in 0..sizes.len {
+            w = sizes[i].weight
+            if sizes[i].high >= 0.0 && lengths[i] >= sizes[i].high { w = 0.0 }
+            proposed = lengths[i] + remaining * w / total
+            next = fit(sizes[i], proposed)
+            if next < proposed { capped = true }
+            lengths[i] = next
+            used = used + next
+        }
+        if !capped { going = false }
+        remaining = span - used
+    }
+    return lengths
 }
 
 offset(align: string, room: float) -> float {
     if align == "center" { return room / 2.0 }
-    if align == "end" { return room }
+    if align == "end" || align == "right" { return room }
     return 0.0
 }
 
-// tree.sls arrange: an element's box, and its children's in it
-place(h: int, x: float, y: float, w: float, hh: float) {
-    el_x[h - 1] = x
-    el_y[h - 1] = y
-    el_w[h - 1] = w
-    el_h[h - 1] = hh
-    k = el_kind[h - 1]
-    kids = kids_of(h)
-    if k == k_root || k == k_inset {
-        // layout.sls stack, centred both ways
-        pad = el_arg[h - 1]
-        ix = x + pad
-        iy = y + pad
-        iw = w - 2.0 * pad
-        ih = hh - 2.0 * pad
-        if iw < 0.0 { iw = 0.0 }
-        if ih < 0.0 { ih = 0.0 }
-        for c in kids {
-            ch = default_height(c)
-            if ch < 0.0 || ch > ih { ch = ih }
-            place(c, ix, iy + (ih - ch) / 2.0, iw, ch)
+// tree.sls arrange's child-constraint: in a scroll view, a container that
+// runs the way the view scrolls is as long as its content
+child_shares(parent: int, c: int, width: float, axis: int, across: bool) -> Share {
+    e = els[c - 1]
+    pk = els[parent - 1].kind
+    runs = (axis == 1 && pk == k_column) || (axis == 2 && pk == k_row)
+    if runs && is_container(e.kind) {
+        if axis == 1 && !across && !(e.hset == 2) {
+            n = measure(c, false, width)
+            if n > 0.0 { return fixed(n) }
         }
-    } else if k == k_column {
-        // layout.sls linear, down
+        if axis == 2 && across && !(e.wset == 2) {
+            n = measure(c, true, width)
+            if n > 0.0 { return fixed(n) }
+        }
+    }
+    if across { return width_share(c) }
+    return height_share(c)
+}
+
+// tree.sls arrange and build: an element's box, and its children's in it.
+// axis is the way the nearest scroll view around it scrolls: 0 none, 1
+// down, 2 across.
+place(h: int, x: float, y: float, w: float, hh: float, axis: int) {
+    els[h - 1].x = x
+    els[h - 1].y = y
+    els[h - 1].w = w
+    els[h - 1].h = hh
+    k = els[h - 1].kind
+    kids = kids_of(h)
+    if k == k_root {
+        for c in kids { place(c, x, y, w, hh, axis) }
+    } else if k == k_inset || k == k_surface {
+        // layout.sls stack, centred both ways, in the box less its padding
+        pad = els[h - 1].pad
+        ix = x + fmin(pad, w)
+        iy = y + fmin(pad, hh)
+        iw = fmax(0.0, w - 2.0 * pad)
+        ih = fmax(0.0, hh - 2.0 * pad)
+        for c in kids {
+            cw = fit(child_shares(h, c, w, axis, true), iw)
+            ch = fit(child_shares(h, c, w, axis, false), ih)
+            place(c, ix + (iw - cw) / 2.0, iy + (ih - ch) / 2.0, cw, ch, axis)
+        }
+    } else if k == k_scroll {
+        // the content is as long as it measures, and no shorter than the view
+        for c in kids {
+            over = fmax(0.0, measure(c, false, w) - hh)
+            place(c, x, y, w, hh + over, 1)
+        }
+    } else if k == k_column || k == k_row {
+        // layout.sls linear
+        along = k == k_row
+        span = hh
+        cross = w
+        if along {
+            span = w
+            cross = hh
+        }
         n = kids.len
         gaps = n - 1
         if gaps < 0 { gaps = 0 }
-        gap = el_arg[h - 1]
-        if gaps > 0 && gap > hh / (gaps as float) { gap = hh / (gaps as float) }
-        sizes = make([]float, 0)
-        for c in kids { sizes.push(default_height(c)) }
-        room = hh - (gaps as float) * gap
-        if room < 0.0 { room = 0.0 }
-        lengths = allocate(sizes, room)
+        gap = els[h - 1].pad
+        if gaps > 0 { gap = fmin(gap, span / (gaps as float)) } else { gap = fmin(gap, span) }
+        sizes = make([]Share, 0)
+        for c in kids { sizes.push(child_shares(h, c, w, axis, along)) }
+        lengths = allocate(sizes, fmax(0.0, span - (gaps as float) * gap))
         pos = 0.0
         for i in 0..n {
-            // no child here has a width of its own: each is as wide as the column
-            place(kids[i], x + offset(el_align[h - 1], 0.0), y + pos, w, lengths[i])
+            a = fit(child_shares(h, kids[i], w, axis, !along), cross)
+            shift = offset(els[h - 1].align, cross - a)
+            if along { place(kids[i], x + pos, y + shift, lengths[i], a, axis) }
+            else { place(kids[i], x + shift, y + pos, a, lengths[i], axis) }
             pos = pos + lengths[i] + gap
         }
     }
@@ -225,52 +478,105 @@ colour(c: long) -> string {
     return "rgb(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255})"
 }
 
-find_font() -> ptr {
-    if mu_font != null { return mu_font }
+find_font(name: string) -> ptr {
     exe = argv0()
     for base in [dirname(exe), "."] {
         for up in ["/../../fonts", "/fonts", "/../fonts", "/../../../fonts"] {
-            f = "${base}${up}/OpenSans-Regular.ttf"
-            if mu_font == null && file_exists(f) == 1 { mu_font = vg.font_open(f) }
+            f = "${base}${up}/${name}"
+            if file_exists(f) == 1 { return vg.font_open(f) }
         }
     }
+    return null
+}
+
+// moi's four weights, in the two this has: semibold and bold are bold
+font_of(h: int) -> ptr {
+    if mu_font == null { mu_font = find_font("OpenSans-Regular.ttf") }
+    if mu_bold == null { mu_bold = find_font("OpenSans-Bold.ttf") }
+    wt = els[h - 1].weight
+    if (wt == "bold" || wt == "semibold") && mu_bold != null { return mu_bold }
     return mu_font
 }
 
 // view.sls centered: one line in the middle of the box
 centred(rn: ptr, h: int, x: float, w: float, c: long) {
-    t = el_name[h - 1]
+    t = els[h - 1].name
     if t == "" { return }
-    fh = find_font()
+    fh = font_of(h)
     s = font_size(h)
     tw = vg.text_paths_width_in(fh, t, s)
     asc = vg.text_paths_ascent_in(fh, s)
     th = asc + vg.text_paths_descent_in(fh, s)
-    top = el_y[h - 1] + el_h[h - 1] / 2.0 - th / 2.0
+    top = els[h - 1].y + els[h - 1].h / 2.0 - th / 2.0
     p = vg.text_path_in(rn, fh, x + (w - tw) / 2.0, top + asc, s, t)
     vg.fill(p, colour(c))
 }
 
+// A shape given in a unit square, as moi's fill-path takes it, at (x, y)
+// and side across
+shape(rn: ptr, pts: float[], x: float, y: float, side: float, c: long) {
+    d = ""
+    for i in 0..(pts.len / 2) {
+        cmd = "L"
+        if i == 0 { cmd = "M" }
+        d = "${d}${cmd}${x + pts[2 * i] * side} ${y + pts[2 * i + 1] * side} "
+    }
+    vg.fill(vg.path(rn, "${d}Z"), colour(c))
+}
+
 paint(rn: ptr, h: int) {
-    k = el_kind[h - 1]
-    x = el_x[h - 1]
-    y = el_y[h - 1]
-    w = el_w[h - 1]
-    hh = el_h[h - 1]
+    e = els[h - 1]
+    k = e.kind
     if k == k_root {
-        vg.fill(vg.rect(rn, x, y, w, hh), colour(color("background")))
+        vg.fill(vg.rect(rn, e.x, e.y, e.w, e.h), colour(color("background")))
+    } else if k == k_surface {
+        vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, radius_of(h)), colour(color("surface")))
     } else if k == k_label {
-        centred(rn, h, x, w, color("text"))
-    } else if k == k_button {
+        centred(rn, h, e.x, e.w, text_colour(h))
+    } else if k == k_button || k == k_checkbox {
         ring = space("ring")
-        r = radius("control")
-        vg.fill(vg.rrect(rn, x + ring, y + ring, w - 2.0 * ring, hh - 2.0 * ring, r), colour(color("outline")))
+        r = radius_of(h)
+        plain = e.icon != ""
+        primary = k == k_button && e.selected
+        over = mu_hover == h
+        border = 1.0
+        if plain || primary { border = 0.0 }
         face = "control"
-        if mu_hover != "" && mu_hover == el_key[h - 1] { face = "hover" }
-        vg.fill(vg.rrect(rn, x + ring + 1.0, y + ring + 1.0, w - 2.0 * ring - 2.0, hh - 2.0 * ring - 2.0, r - 1.0), colour(color(face)))
-        edge = ring + r / 2.0
-        if r / 2.0 > 8.0 { edge = ring + 8.0 }
-        centred(rn, h, x + edge, w - 2.0 * edge, color("text"))
+        if over { face = "hover" }
+        if primary {
+            face = "accent"
+            if over { face = "accent-hover" }
+        }
+        if !plain && !primary {
+            vg.fill(vg.rrect(rn, e.x + ring, e.y + ring, e.w - 2.0 * ring, e.h - 2.0 * ring, r), colour(color("outline")))
+        }
+        if !plain || primary || over {
+            vg.fill(vg.rrect(rn, e.x + ring + border, e.y + ring + border, e.w - 2.0 * (ring + border), e.h - 2.0 * (ring + border), fmax(0.0, r - border)), colour(color(face)))
+        }
+        tint = color("text")
+        if primary { tint = color("on-accent") }
+        if k == k_checkbox {
+            // paint-check: the mark alone, in the middle
+            side = fmax(18.0, 3.0 + font_size(h))
+            mx = e.x + (e.w - side) / 2.0
+            my = e.y + (e.h - side) / 2.0
+            mr = radius("mark")
+            if e.value {
+                vg.fill(vg.rrect(rn, mx, my, side, side, mr), colour(color("accent")))
+                shape(rn, [0.17, 0.50, 0.27, 0.40, 0.43, 0.56, 0.73, 0.24, 0.83, 0.34, 0.43, 0.77], mx, my, side, color("on-accent"))
+            } else {
+                vg.fill(vg.rrect(rn, mx, my, side, side, mr), colour(color("outline")))
+                vg.fill(vg.rrect(rn, mx + 2.0, my + 2.0, side - 4.0, side - 4.0, fmax(0.0, mr - 2.0)), colour(color("control")))
+            }
+        } else if e.icon == "star" {
+            // paint-icon
+            side = fmin(24.0, 0.54 * fmin(e.w, e.h))
+            shape(rn, [0.5, 0.0, 0.65, 0.32, 1.0, 0.38, 0.75, 0.63, 0.81, 0.98, 0.5, 0.81, 0.19, 0.98, 0.25, 0.63, 0.0, 0.38, 0.35, 0.32],
+                  e.x + (e.w - side) / 2.0, e.y + (e.h - side) / 2.0, side, tint)
+        } else {
+            edge = ring + fmin(8.0, r / 2.0)
+            centred(rn, h, e.x + edge, e.w - 2.0 * edge, tint)
+        }
     }
     for c in kids_of(h) { paint(rn, c) }
 }
@@ -281,29 +587,37 @@ refresh() {
     vg.scene_present(mu_scene)
 }
 
-// The button under (x, y), or 0
+// The control under (x, y), or 0
 hit(x: float, y: float) -> int {
     found = 0
-    for i in 0..el_kind.len {
-        if el_kind[i] == k_button && x >= el_x[i] && x < el_x[i] + el_w[i] && y >= el_y[i] && y < el_y[i] + el_h[i] { found = i + 1 }
+    for i in 0..els.len {
+        e = els[i]
+        if (e.kind == k_button || e.kind == k_checkbox) && x >= e.x && x < e.x + e.w && y >= e.y && y < e.y + e.h { found = i + 1 }
     }
     return found
 }
 
-fire(x: float, y: float) {
+// A tap: the message of the control under it, to the app, and the view of
+// what the app then holds
+tap(x: float, y: float) -> bool {
     h = hit(x, y)
-    if h == 0 { return }
-    call1s(mu_dispatch, el_msg[h - 1])
+    if h == 0 { return false }
+    call3(mu_dispatch, els[h - 1].mtag, els[h - 1].mn, els[h - 1].ms)
     describe()
-    refresh()
+    return true
+}
+
+fire(x: float, y: float) {
+    if tap(x, y) {
+        mu_hover = hit(x, y)
+        refresh()
+    }
 }
 
 moved(x: float, y: float) {
     h = hit(x, y)
-    over = ""
-    if h > 0 { over = el_key[h - 1] }
-    if over != mu_hover {
-        mu_hover = over
+    if h != mu_hover {
+        mu_hover = h
         refresh()
     }
 }
@@ -312,7 +626,7 @@ moved(x: float, y: float) {
 
 // (view/run initial update view), in three words: on_view's block
 // describes the view of the app's model, on_message's gives its update a
-// message, by its tag, and run opens the window
+// message, and run opens the window
 on_view(render: @keep fn) { mu_render = box_closure(render) }
 
 on_message(dispatch: @keep fn) { mu_dispatch = box_closure(dispatch) }
@@ -336,13 +650,58 @@ kind_name(k: int) -> string {
     if k == k_spacer { return "spacer" }
     if k == k_label { return "label" }
     if k == k_button { return "button" }
+    if k == k_surface { return "surface" }
+    if k == k_row { return "row" }
+    if k == k_scroll { return "scroll" }
+    if k == k_checkbox { return "checkbox" }
     return "root"
+}
+
+// A length to a hundredth, as tools/aether.ss --oracle writes moi's
+num(f: float) -> string {
+    sign = ""
+    v = f
+    if v < 0.0 {
+        sign = "-"
+        v = 0.0 - v
+    }
+    n = (v * 100.0 + 0.5) as int
+    whole = n / 100
+    frac = n % 100
+    if frac == 0 { return "${sign}${whole}" }
+    if frac % 10 == 0 { return "${sign}${whole}.${frac / 10}" }
+    if frac < 10 { return "${sign}${whole}.0${frac}" }
+    return "${sign}${whole}.${frac}"
+}
+
+// The element a tap names: "key", or "ancestor/key" where a key is not
+// the only one
+find_el(spec: string) -> int {
+    parts = string_split(spec, "/")
+    n = string_array_size(parts)
+    key = string_array_get(parts, n - 1)
+    above = ""
+    if n > 1 { above = string_array_get(parts, 0) }
+    found = 0
+    for i in 0..els.len {
+        if found == 0 && els[i].key == key {
+            ok = above == ""
+            p = els[i].parent
+            while p > 0 {
+                if els[p - 1].key == above { ok = true }
+                p = els[p - 1].parent
+            }
+            if ok { found = i + 1 }
+        }
+    }
+    string_array_free(parts)
+    return found
 }
 
 // The view as laid out in a w by h window, a line an element, as
 // tools/aether.ss --oracle writes moi's own: no window is opened. taps
-// names buttons by key, with spaces between: each is tapped first, in
-// order, its message given to the app and the view described again.
+// names controls, with spaces between: each is tapped in its middle first,
+// in order.
 dump(w: int, h: int, taps: string) {
     mu_w = w
     mu_h = h
@@ -350,17 +709,20 @@ dump(w: int, h: int, taps: string) {
     keys = string_split(taps, " ")
     for t in 0..string_array_size(keys) {
         key = string_array_get(keys, t)
-        tapped = false
-        for i in 0..el_kind.len {
-            if !tapped && key != "" && el_kind[i] == k_button && el_key[i] == key {
-                tapped = true
-                call1s(mu_dispatch, el_msg[i])
-            }
+        if key != "" {
+            f = find_el(key)
+            if f == 0 { println("no element ${key}") }
+            else { tap(els[f - 1].x + els[f - 1].w / 2.0, els[f - 1].y + els[f - 1].h / 2.0) }
         }
-        if tapped { describe() }
     }
     string_array_free(keys)
-    for i in 1..el_kind.len {
-        println("${el_key[i]} ${kind_name(el_kind[i])} ${el_x[i]} ${el_y[i]} ${el_w[i]} ${el_h[i]} ${el_name[i]}")
+    for i in 1..els.len {
+        e = els[i]
+        state = "-"
+        if e.kind == k_checkbox {
+            state = "off"
+            if e.value { state = "on" }
+        } else if e.selected { state = "selected" }
+        println("${e.key} ${kind_name(e.kind)} ${num(e.x)} ${num(e.y)} ${num(e.w)} ${num(e.h)} ${state} ${num(font_size(i + 1))} ${num(radius_of(i + 1))} ${text_colour(i + 1)} ${e.name}")
     }
 }

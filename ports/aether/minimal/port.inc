@@ -5,5 +5,5 @@
 (module "minimal")
 (title "minimal")
 (types)
-;buttons, by key, tapped in turn: the port is held to moi after them
+;controls, by key, tapped in turn: the port is held to moi after them
 (taps "button#0" "button#0" "button#0")

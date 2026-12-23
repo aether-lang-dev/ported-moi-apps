@@ -4,6 +4,7 @@
 #
 #   ports/aether/port.sh [app]          # default: minimal
 #   AETHER_UI_ROOT=/path/to/aether-ui ports/aether/port.sh signals
+#   ports/aether/port.sh --pin          # the Aether and aether-ui here are the ones to build with
 #
 # Steps, each of which stops the run if it fails:
 #   1. moi's pinned Chez, built by his own ./moi if it is not there;
@@ -15,6 +16,10 @@
 #   6. the app built with aether-ui's build.sh, into <app>/build/;
 #   7. the port's view as it lays it out, line for line what moi's own
 #      headless tree gives for the same window (tools/aether.ss --oracle).
+#
+# ports/aether/pins names the Aether and aether-ui the ports were last
+# built and checked with. Another is used, and said: the check is what
+# says whether it will do.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,6 +27,17 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 APP="${1:-minimal}"
 PORT="$HERE/$APP"
 UI_ROOT="${AETHER_UI_ROOT:-$HOME/scm/aether-ui}"
+
+AE_NOW="$(ae --version 2>/dev/null | sed -n '1s/^ae \([^ ]*\).*/\1/p')"
+UI_NOW="$(git -C "$UI_ROOT" rev-parse --short=8 HEAD 2>/dev/null || true)"
+if [ "$APP" = "--pin" ]; then
+    printf 'aether %s\naether-ui %s\n' "$AE_NOW" "$UI_NOW" > "$HERE/pins"
+    cat "$HERE/pins"; exit 0
+fi
+[ "$(sed -n 's/^aether //p' "$HERE/pins")" = "$AE_NOW" ] ||
+    echo "port.sh: note: Aether here is $AE_NOW, the ports were last checked with $(sed -n 's/^aether //p' "$HERE/pins")" >&2
+[ "$(sed -n 's/^aether-ui //p' "$HERE/pins")" = "$UI_NOW" ] ||
+    echo "port.sh: note: aether-ui here is $UI_NOW, the ports were last checked with $(sed -n 's/^aether-ui //p' "$HERE/pins")" >&2
 
 [ -f "$PORT/port.inc" ] || { echo "port.sh: no port $APP ($PORT/port.inc)" >&2; exit 1; }
 [ -f "$UI_ROOT/ui/module.ae" ] || {

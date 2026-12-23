@@ -13,5 +13,13 @@ Checked at that commit on macOS arm64: `./moi test` 184 passed; the example
 projects' tests all pass (Sona 31, Tally 7, Folio 3, Daybreak 2, Tasks,
 Characters, Relay and Palette 1 each).
 
-Aether 0.1010.0 and aether-ui `839446ef` are what the ports were last built
-with; nothing is pinned yet.
+`ports/aether/pins` names the Aether and aether-ui the ports were last
+built and checked with. `port.sh` says so when those here are others, and
+still runs: the check is what says whether they will do. `port.sh --pin`
+after a run that passes makes those here the ones.
+
+## When he changes an app
+
+Merge `main` into `aether-port` and run `port.sh <app>`. The generated
+file's header names, for each of the app's files, the last of his commits
+to change it, so `git diff` on the `.ae` shows which app moved and why.
