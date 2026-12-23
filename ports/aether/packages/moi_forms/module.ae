@@ -1,0 +1,161 @@
+// moi_forms -- what a form asks of what is typed in it: moi-forms 0.6.0 in
+// Aether.
+//
+//   r = moi_forms.max_length(180, "Use 180 characters or fewer")
+//   moi_forms.check(r, text)                  // the message, or none
+//   moi_forms.errors([moi_forms.field("title", text, [moi_forms.required("Give it a name"), r])])
+//
+// A rule looks at some text and gives a message, or none when there is
+// nothing wrong with it. In moi-forms it is a function; here it is a value
+// that check asks, so that it can be kept in a struct or a list. A field has
+// any number of rules, and the first with something to say is the one that is
+// heard. errors keeps the order the fields are in.
+//
+// All of moi-forms is here. Its validate-fields is a macro that makes the list
+// errors is given, with each value and rule worked out in turn, and refuses
+// two fields of one key: here field makes one, and Aether works out what a
+// call is given in turn; two of one key are not refused.
+//
+// Translated from moi-forms (src/moi-forms.sls), Copyright (c) 2026
+// Mohammadreza Hajianpour. Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE beside this file.
+
+import std.string
+
+exports (
+    Rule, Field, FieldError,
+    trim, required, max_length, satisfies, optional,
+    check, validate, field, errors, dirty, submit
+)
+
+const is_required = 0
+const is_length = 1
+const is_test = 2
+const is_optional = 3
+
+// kind says which of the four it is; limit is max_length's, test what
+// satisfies asks, and inner the rule that optional is round
+struct Rule { kind: int, message_text: string, limit: int, test: fn, inner: Rule[] }
+
+struct Field { key: string, value: string, rules: Rule[] }
+
+struct FieldError { key: string, text: string }
+
+// char-whitespace?, for a character of so many bytes at i: Unicode's
+// White_Space
+space_at(s: string, i: int) -> int {
+    c = s[i]
+    if c < 128 { return if c == 32 || (c >= 9 && c <= 13) { 1 } else { 0 } }
+    n = string.length(s)
+    if c == 0xC2 && i + 1 < n { return if s[i + 1] == 0x85 || s[i + 1] == 0xA0 { 2 } else { 0 } }
+    if i + 2 >= n { return 0 }
+    b = s[i + 1]
+    d = s[i + 2]
+    if c == 0xE1 && b == 0x9A && d == 0x80 { return 3 }
+    if c == 0xE2 && b == 0x80 && ((d >= 0x80 && d <= 0x8A) || d == 0xA8 || d == 0xA9 || d == 0xAF) { return 3 }
+    if c == 0xE2 && b == 0x81 && d == 0x9F { return 3 }
+    if c == 0xE3 && b == 0x80 && d == 0x80 { return 3 }
+    return 0
+}
+
+// The text without the white space at either end of it
+trim(s: string) -> string {
+    from = 0
+    to = string.length(s)
+    while from < to {
+        n = space_at(s, from)
+        if n == 0 { break }
+        from = from + n
+    }
+    while from < to {
+        // back to where the last character starts
+        at = to - 1
+        while at > from && (s[at] & 192) == 128 { at = at - 1 }
+        if space_at(s, at) != to - at { break }
+        to = at
+    }
+    return string.substring(s, from, to)
+}
+
+blank(s: string) -> bool { return trim(s) == "" }
+
+characters(s: string) -> int {
+    n = 0
+    for i in 0..string.length(s) { if (s[i] & 192) != 128 { n = n + 1 } }
+    return n
+}
+
+always() -> fn { return |value: string| { return true } }
+
+// Something other than white space
+required(message_text: string) -> Rule {
+    return Rule { kind: is_required, message_text: message_text, limit: 0, test: always(), inner: [] }
+}
+
+// So many characters at the most
+max_length(n: int, message_text: string) -> Rule {
+    if n < 0 { panic("forms: expected a nonnegative length: ${n}") }
+    return Rule { kind: is_length, message_text: message_text, limit: n, test: always(), inner: [] }
+}
+
+// Whatever test, which is given the text and says true or false, asks
+satisfies(test: @keep fn, message_text: string) -> Rule {
+    return Rule { kind: is_test, message_text: message_text, limit: 0, test: test, inner: [] }
+}
+
+// The rule, where anything but white space has been typed
+optional(rule: Rule) -> Rule {
+    inner = make([]Rule, 0)
+    inner.push(rule)
+    return Rule { kind: is_optional, message_text: "", limit: 0, test: always(), inner: inner }
+}
+
+asked(test: fn, value: string) -> bool {
+    let yes: bool = call(test, value)
+    return yes
+}
+
+// What a rule says of some text
+check(rule: Rule, value: string) -> string? {
+    if rule.kind == is_optional { return if blank(value) { none } else { check(rule.inner[0], value) } }
+    ok = true
+    if rule.kind == is_required { ok = !blank(value) }
+    else if rule.kind == is_length { ok = characters(value) <= rule.limit }
+    else { ok = asked(rule.test, value) }
+    return if ok { none } else { rule.message_text }
+}
+
+// What the first rule with something to say says
+validate(value: string, rules: Rule[]) -> string? {
+    for rule in rules {
+        said = check(rule, value)
+        if said != none { return said }
+    }
+    return none
+}
+
+field(key: string, value: string, rules: Rule[]) -> Field {
+    own = make([]Rule, 0)
+    for rule in rules { own.push(rule) }
+    return Field { key: key, value: value, rules: own }
+}
+
+// What is wrong, field by field, in the order they are given
+errors(fields: Field[]) -> FieldError[] {
+    out = make([]FieldError, 0)
+    for f in fields {
+        said = validate(f.value, f.rules)
+        if said != none { out.push(FieldError { key: f.key, text: said! }) }
+    }
+    return out
+}
+
+// Whether what is there is other than what was
+dirty(original: string, current: string) -> bool { return original != current }
+
+// valid is called when nothing is wrong, and invalid, given what is, when
+// something is
+submit(fields: Field[], valid: fn, invalid: fn) {
+    issues = errors(fields)
+    if issues.len == 0 { valid() } else { invalid(issues) }
+}

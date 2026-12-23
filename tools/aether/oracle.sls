@@ -24,11 +24,16 @@
   ;; is the window, "360 640"; MOI_ORACLE_STEPS the steps taken first, with
   ;; spaces between:
   ;;   key, or above/key   a press and a release in the middle of the control
-  ;;   key@f               the same, the fraction f of the way across it
+  ;;   key@f               the same, the fraction f of the way across it, and
+  ;;                       key@f:g so far across and the fraction g down
   ;;   key~v               the wheel turned v steps over it
-  ;;   key=text            a field tapped, and text typed
+  ;;   key%hold            the same, held for a second
+  ;;   key%dx:dy           a drag from the middle of it, that far; key@f:g%dx:dy
+  ;;                       from there in it
+  ;;   key=text            a field tapped, and text typed, ␣ in it being a space
   ;;   key^enter           a key, to whatever has the keyboard
   ;;   !key                the timer key coming due, if it is set
+  ;;   +seconds            so much later: what time it is, no timer going
   ;;   <key                all that the work or the source key sends, as it
   ;;                       comes, until it has given its result or his app has
   ;;                       stopped it
@@ -38,19 +43,15 @@
   ;;   <key:tag:1:2        the message (tag 1 2) of those it sends: two threads
   ;;                       send in no order of their own, so the step says which
   ;;
-  ;; After the elements it writes the dialog that is up, if one is, and each
-  ;; other window with what is painted in it (host.sls).
+  ;; After the elements it writes what each of them that has a painter of its
+  ;; own paints: a line for each box, picture, label or shape, with where moi's
+  ;; transforms put it (canvas.sls). The painters are told that motion is
+  ;; reduced, as the port's are, and everything that moves has come to rest.
+  ;; Then the dialog that is up, if one is, each other window with what is
+  ;; painted in it, and what has been done with sounds (host.sls).
   ;;
   ;; Copyright (c) 2026 Paul Hammant. MIT: see LICENSE at the root of this tree.
 
-  (define (num v)
-    (let* ([neg (< v 0)] [n (exact (floor (+ (* (abs (inexact v)) 100) 1/2)))]
-           [whole (quotient n 100)] [frac (remainder n 100)])
-      (string-append (if neg "-" "") (number->string whole)
-        (cond [(zero? frac) ""]
-              [(zero? (remainder frac 10)) (format ".~a" (quotient frac 10))]
-              [(< frac 10) (format ".0~a" frac)]
-              [else (format ".~a" frac)]))))
   (define (words s)
     (let loop ([cs (string->list s)] [word '()] [acc '()])
       (define (flush) (if (null? word) acc (cons (list->string (reverse word)) acc)))
@@ -152,12 +153,27 @@
       (cond [(not (asked)) (display "no dialog is up\n") (exit 1)]
             [(string=? name "") (answer! 'cancelled)]
             [else (answer! (list (document (string-append (getenv "MOI_FILES") "/" name) (string=? (asked) "folder"))))]))
-    (define (point name across k)
+    (define (point name across down k)
       (let ([b (tree:node-bounds (named name))])
-        (k (+ (l:x b) (* (l:width b) across)) (+ (l:y b) (/ (l:height b) 2)))))
-    (define (middle name k) (point name 1/2 k))
-    (define (press name across)
-      (point name across (lambda (x y)
+        (k (+ (l:x b) (* (l:width b) across)) (+ (l:y b) (* (l:height b) down)))))
+    (define (middle name k) (point name 1/2 1/2 k))
+    (define (spaced text) (list->string (map (lambda (c) (if (char=? c #\␣) #\space c)) (string->list text))))
+    ;; a long press, or a drag: what comes of each part of it
+    (define (gesture! where what)
+      (placed where
+        (lambda (x y)
+          (step! (screen:send! page (list 'down x y 0)))
+          (if (string=? what "hold") (step! (screen:send! page (list 'up x y 1.0)))
+              (let* ([i (cut what #\:)] [x (+ x (string->number (substring what 0 i)))] [y (+ y (string->number (rest what i)))])
+                (step! (screen:send! page (list 'move x y 0.5)))
+                (step! (screen:send! page (list 'up x y 1.0))))))))
+    ;; "key", its middle, or "key@f" or "key@f:g"
+    (define (placed where k)
+      (let* ([i (cut where #\@)] [at (and i (rest where i))] [j (and at (cut at #\:))])
+        (point (if i (substring where 0 i) where)
+               (if i (string->number (if j (substring at 0 j) at)) 1/2) (if j (string->number (rest at j)) 1/2) k)))
+    (define (press where)
+      (placed where (lambda (x y)
         (screen:send! page (list 'down x y 0))
         (screen:send! page (list 'up x y 0.08)))))
     (define (steps!)
@@ -167,6 +183,7 @@
      (for-each
       (lambda (spec)
         (cond
+          [(char=? #\+ (string-ref spec 0)) (later! (string->number (rest spec 0)))]
           [(char=? #\! (string-ref spec 0)) (due! (string->symbol (rest spec 0)))]
           [(char=? #\< (string-ref spec 0)) (await! (rest spec 0))]
           [(char=? #\> (string-ref spec 0)) (choose! (rest spec 0))]
@@ -176,12 +193,11 @@
                   (lambda (x y) (screen:send! page (list 'wheel (string->number (rest spec i)) 0 x y)))))]
           [(cut spec #\=)
            => (lambda (i)
-                (step! (press (substring spec 0 i) 1/2))
-                (step! (screen:send! page (list 'text (rest spec i)))))]
+                (step! (press (substring spec 0 i)))
+                (step! (screen:send! page (list 'text (spaced (rest spec i))))))]
+          [(cut spec #\%) => (lambda (i) (gesture! (substring spec 0 i) (rest spec i)))]
           [(cut spec #\^) => (lambda (i) (step! (screen:send! page (list 'key (string->symbol (rest spec i))))))]
-          [(cut spec #\@)
-           => (lambda (i) (step! (press (substring spec 0 i) (string->number (rest spec i)))))]
-          [else (step! (press spec 1/2))])
+          [else (step! (press spec))])
         (screen:render! page (show model) w h)
         ;; where his motion ends: the port has none, and is there at once
         (let settle ([n 0])
@@ -227,6 +243,17 @@
                         (if (string? name) name ""))))
           (newline)))
       (tree:nodes page))
+    (tree:set-reduced-motion! page #t)
+    (for-each
+      (lambda (n)
+        (let ([b (tree:node-visible-bounds n)] [painter (tree:node-painter n)])
+          (when (and painter (positive? (l:width b)) (positive? (l:height b)) (< (l:x b) w) (< (l:y b) h)
+                     (> (+ (l:x b) (l:width b)) 0) (> (+ (l:y b) (l:height b)) 0))
+            (display (format "paint ~a\n" (key n)))
+            (parameterize ([noting '()])
+              ((tree:make-frame-painter) 0 #t (lambda () (painter page n)))
+              (for-each (lambda (line) (display line) (newline)) (reverse (noting)))))))
+      (tree:nodes page))
     (when (asked) (display (string-append "dialog " (asked) "\n")))
     (for-each
       (lambda (pane)
@@ -237,5 +264,6 @@
             (newline))
           (vector-ref pane 4)))
       (panes))
+    (for-each (lambda (line) (display (format "sound ~a\n" line))) (heard))
     (flush-output-port (current-output-port))
     (exit 0)))

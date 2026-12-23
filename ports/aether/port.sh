@@ -20,7 +20,12 @@
 #      host with tools/aether/oracle.sls in place of its (view/run ...),
 #      and run there. That needs cmake and ninja, as any moi build does.
 #      Where the port has fixtures/, each side reads and writes a copy of
-#      its own of them, and the two are the same after every step.
+#      its own of them, and the two are the same after every step. An app
+#      that keeps its own files is told by the variable port.inc names,
+#      (data "DAYBREAK_DATA"), that they are kept there. (from "fixtures-x"
+#      "step" ...) is a run of its own, that starts with the files in that
+#      directory of the port's; and an app with data is started once more
+#      on what the last step of each run left.
 #
 # ports/aether/pins names the Aether and aether-ui the ports were last
 # built and checked with. Another is used, and said: the check is what
@@ -111,17 +116,23 @@ command -v cmake >/dev/null && command -v ninja >/dev/null || {
 # one time for both, 2024-03-20 12:00 UTC, which is the first of a Jalali year
 export MOI_CLOCK=1710936000
 FILES="$PORT/build/files"
+DATA="$(sed -n 's/^(data "\([A-Z_]*\)")$/\1/p' "$PORT/port.inc")"
+FIXTURES="fixtures"
 check() {
     rm -rf "$FILES"
     for SIDE in moi port; do
         mkdir -p "$FILES/$SIDE"
-        if [ -d "$PORT/fixtures" ]; then cp -R "$PORT/fixtures/." "$FILES/$SIDE/"; fi
+        if [ -d "$PORT/$FIXTURES" ]; then cp -R "$PORT/$FIXTURES/." "$FILES/$SIDE/"; fi
     done
+    compare "$@"
+}
+# on the files as they are
+compare() {
     # his host opens no window for --smoke, and SDL's dummy driver shows none
-    # that the app opens
-    (cd "$ROOT/build/$HOST/native" && SDL_VIDEO_DRIVER=dummy MOI_FILES="$FILES/moi" MOI_ORACLE_SIZE="360 640" MOI_ORACLE_STEPS="$*" ./moi --smoke 2>"$PORT/build/moi.err") > "$PORT/build/moi.layout" || {
+    # that the app opens; nor is any sound heard from its dummy one
+    (cd "$ROOT/build/$HOST/native" && env ${DATA:+"$DATA=$FILES/moi"} SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy MOI_FILES="$FILES/moi" MOI_ORACLE_SIZE="360 640" MOI_ORACLE_STEPS="$*" ./moi --smoke 2>"$PORT/build/moi.err") > "$PORT/build/moi.layout" || {
         cat "$PORT/build/moi.layout" >&2; echo "port.sh: moi's own run of the app failed, after: $*" >&2; exit 1; }
-    MOI_FILES="$FILES/port" MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout"
+    env ${DATA:+"$DATA=$FILES/port"} MOI_FILES="$FILES/port" MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout"
     diff "$PORT/build/moi.layout" "$PORT/build/port.layout" || {
         echo "port.sh: the port's layout (>) is not moi's (<), after: $*" >&2; exit 1; }
     # what the app has written, byte for byte, and that it has written nothing else
@@ -139,13 +150,34 @@ check() {
         echo "port.sh: the port's files are not moi's (both are in $FILES), after step $#: $*" >&2; exit 1
     fi
 }
-check
-# after each tap in turn, not only the last: a later tap may put back what an
+# after each step in turn, not only the last: a later one may put back what an
 # earlier one changed
-SOFAR=""
-for TAP in $TAPS; do
-    SOFAR="$SOFAR $TAP"
+COUNT=0
+run() {
+    check
+    SOFAR=""
+    for TAP in "$@"; do
+        SOFAR="$SOFAR $TAP"
+        COUNT=$((COUNT + 1))
+        # shellcheck disable=SC2086
+        check $SOFAR
+    done
+    ELEMENTS="$(grep -c -v -E '^(paint|rect|label|path|image|shadow|sound|dialog|window) ' "$PORT/build/moi.layout" || true)"
+    # an app that keeps files, started again on the ones it has
+    if [ -n "$DATA" ]; then compare; fi
+}
+set -f   # a step is no pattern for the shell
+# shellcheck disable=SC2086
+run $TAPS
+SAID="$ELEMENTS elements as moi's, at first and after each of:${TAPS:- no taps}"
+MORE="$(sed -n 's/^(from \(.*\))$/\1/p' "$PORT/port.inc" | tr -d '"')"
+while IFS= read -r LINE <&3; do
+    [ -n "$LINE" ] || continue
+    FIXTURES="${LINE%% *}"
+    STEPS="${LINE#"$FIXTURES"}"
+    [ -d "$PORT/$FIXTURES" ] || { echo "port.sh: no $PORT/$FIXTURES" >&2; exit 1; }
     # shellcheck disable=SC2086
-    check $SOFAR
-done
-echo "port.sh: $APP ok, $(wc -l < "$PORT/build/moi.layout" | tr -d ' ') elements as moi's, at first and after each of:${TAPS:- no taps}"
+    run $STEPS
+    SAID="$SAID; from $FIXTURES:$STEPS"
+done 3<<< "$MORE"
+echo "port.sh: $APP ok, $COUNT steps, $SAID"

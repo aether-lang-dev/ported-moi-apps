@@ -35,13 +35,15 @@ import std.fs
 import std.fs (file_exists, dir_exists, dir_list_count, dir_list_free, dir_list_get)
 import std.list
 import std.heap
+import std.math
+import std.mem
 import std.mem (ptr_to_long, long_to_ptr)
 import std.os (argv0, os_getenv, getpid, kill, now_monotonic_ms, now_unix_ms, platform, spawn_proc, wait)
 import std.path (dirname)
 import std.strbuilder
 import std.string
 import std.string (string_split, string_array_size, string_array_get, string_array_free, string_get_float, string_get_long,
-                   string_length, string_char_at, string_substring, string_trim, string_get_int)
+                   string_length, string_char_at, string_substring, string_trim, string_get_int, string_replace_all)
 import std.sync
 import std.unicode (grapheme_len, grapheme_substring)
 import std.worker
@@ -50,6 +52,13 @@ extern box_closure(f: fn) -> ptr
 // Whether a window is open still: the backends all say, ui/module.ae has no
 // word for it (GAPS.md)
 extern aether_ui_window_is_open_impl(win_handle: int) -> int
+// A picture's bytes as pixels, which vg.image_bytes would make again of them
+// for each time it is drawn
+extern aether_ui_image_decode_rgba_impl(data: ptr, length: int, out_w: ptr, out_h: ptr) -> ptr
+extern malloc(size: int) -> ptr
+extern free(p: ptr)
+// The C library's own, for which std.time has no word (GAPS.md)
+extern localtime_r(seconds: ptr, out: ptr) -> ptr @c_import
 
 exports (
     Msg, Part, msg, msg_n, msg_s, msg_of, int_part, float_part, text_part, bool_part, texts_part,
@@ -71,12 +80,24 @@ exports (
     primary_window, window_title, open_window, close_window, paint_window,
     stack, at, offset, slide, themed, type_style, switch_button, radio, slider, progress_bar,
     Bounds, screen_box, safe_box, Insets, insets, system_bars, keep_awake,
-    imod, imin, imax, fmin, fmax, fclamp
+    imod, imin, imax, fmin, fmax, fclamp,
+    no_msg, same_message, same_list, transition_by, inert_element, presence, gestures, on_back, on_submit, autofocus, scroll_request,
+    Curve, spring, tween, animate, animated, root_animation, reduced_motion,
+    derived_theme, theme_color, theme_font, theme_size,
+    interaction, pressed_element, node_name, element_keyed, scroll_position, scroll_limit,
+    bounds, fit_text, canvas_translate, canvas_scale, canvas_rotate, canvas_opacity, canvas_restore,
+    canvas_rounded_rect, canvas_fill_path, canvas_image, canvas_shadow, assets, sound_asset, haptic,
+    idiv, ldiv, ash, iround, iceil, ifloor, fmagnitude, imagnitude, characters, number_of, padded, has_int,
+    CivilDate, utc_date, date_at, date_here,
+    maybe_part, symbol_part, int_of, is_int, is_list, is_bool, is_symbol, is_end,
+    Source, open_source, read_datum, write_datum, save_file, is_there, delete_file, rename_file, environment, preferences_directory
 )
 
 // A message, as moi's is a list: its tag, and what it carries. A part is a
 // number, some text or a word, true or not, or a list of such. The app mostly
 // knows which of them each is, by the tag; kind is for where it asks.
+// What is read from a file as Scheme's data may be a symbol too, the end of
+// the file, or something that is none of these.
 struct Part { kind: int, n: int, f: float, s: string, parts: Part[] }
 struct Msg { tag: string, parts: Part[] }
 
@@ -84,6 +105,9 @@ const p_number = 0
 const p_text = 1
 const p_bool = 2
 const p_list = 3
+const p_symbol = 4
+const p_end = 5
+const p_other = 6
 
 int_part(n: int) -> Part { return Part { kind: p_number, n: n, f: n as float, s: "", parts: [] } }
 float_part(f: float) -> Part { return Part { kind: p_number, n: f as int, f: f, s: "", parts: [] } }
@@ -107,6 +131,16 @@ rows_part(rows: string[][]?) -> Part {
     return Part { kind: p_list, n: 0, f: 0.0, s: "", parts: parts }
 }
 no_part() -> Part { return bool_part(false) }
+maybe_part(n: int?) -> Part { return if n == none { no_part() } else { int_part(n!) } }
+symbol_part(s: string) -> Part { return Part { kind: p_symbol, n: 0, f: 0.0, s: s, parts: [] } }
+// The number a part is, or none for moi's #f
+int_of(p: Part) -> int? { return if p.kind == p_number { p.n } else { none } }
+
+is_int(p: Part) -> bool { return p.kind == p_number }
+is_list(p: Part) -> bool { return p.kind == p_list }
+is_bool(p: Part) -> bool { return p.kind == p_bool }
+is_symbol(p: Part, name: string) -> bool { return p.kind == p_symbol && p.s == name }
+is_end(p: Part) -> bool { return p.kind == p_end }
 
 // (string? x), and whether x is anything but #f
 is_text(p: Part) -> bool { return p.kind == p_text }
@@ -140,6 +174,23 @@ msg_and(m: Msg, last: Part) -> Msg {
     own.push(last)
     return Msg { tag: m.tag, parts: own }
 }
+
+// What moi's #f is where a message may be: what is done with none
+no_msg() -> Msg { return msg("") }
+
+// equal?, of two messages
+same_message(a: Msg, b: Msg) -> bool { return a.tag == b.tag && same_parts(a.parts, b.parts) }
+same_parts(a: Part[], b: Part[]) -> bool {
+    if a.len != b.len { return false }
+    for i in 0..a.len {
+        if a[i].kind != b[i].kind || a[i].f != b[i].f || a[i].n != b[i].n || a[i].s != b[i].s || !same_parts(a[i].parts, b[i].parts) { return false }
+    }
+    return true
+}
+
+// eq?, of two lists: whether they are one and the same in memory. Two that
+// have nothing in them always are, as '() is.
+same_list(a: ptr, n: int, b: ptr, k: int) -> bool { return n == k && (n == 0 || a == b) }
 
 // What a form says is wrong with a field: the field's key, and the message
 struct FieldError { key: string, text: string }
@@ -191,6 +242,7 @@ struct El {
     disabled: bool, inert: bool, compact: bool, form: bool, plain: bool, text: string, err: string,
     valign: string, theme: string, ftype: string, dx: float, dy: float,
     num: float, low: float, high: float, step: float, group: string,
+    path: string, autofocus: bool, submit: Msg, back: Msg, request: int, amount: float, token: int, limit: float,
     x: float, y: float, w: float, h: float
 }
 
@@ -237,6 +289,34 @@ var p_moved = false
 var p_dx = 0.0
 var p_dy = 0.0
 
+var p_autofocus = false
+var p_submit = Msg { tag: "", parts: [] }
+var p_back = Msg { tag: "", parts: [] }
+var p_request = 0
+var p_amount = 0.0
+var p_token = 0
+var p_channel: string[] = []
+var p_goal: float[] = []
+var p_curve: Curve[] = []
+var p_gestures: ptr = null
+
+// The values an element is animated by: the element, the value's name, where
+// it is going and the curve it goes by
+var an_h: int[] = []
+var an_name: string[] = []
+var an_goal: float[] = []
+var an_curve: Curve[] = []
+
+// What is asked of a gesture made on an element: the element, and the function
+var gs_h: int[] = []
+var gs_fn: ptr[] = []
+
+// The elements in the order moi's tree lists them, each before those in it.
+// els is not in that order: a lazy column's rows are made last.
+var mu_order: int[] = []
+// Those that ask for the keyboard, by path, and had their chance at it
+var mu_offered: string[] = []
+
 // A lazy column's rows: the element, and the function that describes row i
 var lz_h: int[] = []
 var lz_fn: ptr[] = []
@@ -261,22 +341,30 @@ var tm_last: long[] = []
 var tm_id: int[] = []
 var tm_secs: float[] = []
 
-// The control the keyboard is in, by key
+// The control the keyboard is in, by path
 var mu_focus = ""
 // Whether the last input was a key, when what has the keyboard shows it
 var mu_keyed = false
-// The slider a press is on, by key, where the press was, and whether it has
-// been dragged since
-var mu_grab = ""
+// Whether the pointer is down, on what, by path, where and when, and whether
+// it has been dragged since; and the scroll view it is dragging, and from how
+// far down that was
+var mu_down = false
+var mu_press = ""
 var mu_gx = 0.0
 var mu_gy = 0.0
+var mu_since = 0.0
 var mu_dragged = false
+var mu_drag = ""
+var mu_drag_from = 0.0
 var mu_windowed = false
 
-// How far each scroll view is scrolled, by key: the elements are made
-// again for every view, and this is what stays
+// How far each scroll view is scrolled, by path, and the request to go
+// somewhere it had last, if it had one: the elements are made again for every
+// view, and this is what stays, for as long as the scroll view does
 var sc_key: string[] = []
 var sc_pos: float[] = []
+var sc_asked: bool[] = []
+var sc_token: int[] = []
 
 h_of(_ctx: ptr) -> int { return ptr_to_long(_ctx) as int }
 
@@ -293,10 +381,31 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
         disabled: p_disabled, inert: p_inert, compact: p_compact, form: false, plain: false, text: "", err: "",
         valign: "", theme: p_theme, ftype: p_ftype, dx: p_dx, dy: p_dy,
         num: 0.0, low: 0.0, high: 0.0, step: 0.0, group: "",
+        path: "", autofocus: p_autofocus, submit: p_submit, back: p_back, request: p_request, amount: p_amount, token: p_token, limit: 0.0,
         x: 0.0, y: 0.0, w: 0.0, h: 0.0
     }
     if p_keyed { e.key = p_key }
+    // which element it is from one view to the next: its keys, from the top
+    if p > 0 { e.path = "${els[p - 1].path}/${e.key}" }
     els.push(e)
+    for i in 0..p_channel.len {
+        an_h.push(els.len)
+        an_name.push(p_channel[i])
+        an_goal.push(p_goal[i])
+        an_curve.push(p_curve[i])
+    }
+    p_channel = make([]string, 0)
+    p_goal = make([]float, 0)
+    p_curve = make([]Curve, 0)
+    if p_gestures != null {
+        gs_h.push(els.len)
+        gs_fn.push(p_gestures)
+        p_gestures = null
+    }
+    p_autofocus = false
+    p_submit = Msg { tag: "", parts: [] }
+    p_back = Msg { tag: "", parts: [] }
+    p_request = 0
     if p_painter != null {
         pt_h.push(els.len)
         pt_fn.push(p_painter)
@@ -522,6 +631,204 @@ type_style(_ctx: ptr, name: string) -> int {
     return h_of(_ctx)
 }
 
+// (tree/transition curve el), by a curve of the app's own
+transition_by(_ctx: ptr, curve: Curve) -> int { return h_of(_ctx) }
+
+// (tree/inert flag el): it and what is in it take no input
+inert_element(_ctx: ptr, flag: bool) -> int {
+    if flag { p_inert = true }
+    return h_of(_ctx)
+}
+
+// (tree/presence key open? in out el): a place for what is there only when
+// it is open. moi slides it in and out; it is there or not at once here.
+presence(_ctx: ptr, key: string) -> int { return stack(_ctx, key, "left", "start") }
+
+// (tree/gestures handler el): handler is given what is done to the element,
+// ("tap" x y), ("long-press" x y), ("drag" x y dx dy) or ("drag-end" x y dx
+// dy), and says what message that is, or no_msg
+gestures(handler: @keep fn) { if p_gestures == null { p_gestures = box_closure(handler) } }
+
+// (tree/on-back message el), on the view's own element: what Escape says
+on_back(_ctx: ptr, m: Msg) -> int {
+    p_back = m
+    return h_of(_ctx)
+}
+
+// (tree/on-submit message el): what Enter in a field says
+on_submit(_ctx: ptr, m: Msg) -> int {
+    p_submit = m
+    return h_of(_ctx)
+}
+
+// (tree/autofocus el): the keyboard goes to it when it is first there
+autofocus(_ctx: ptr) -> int {
+    p_autofocus = true
+    return h_of(_ctx)
+}
+
+// (tree/scroll-to amount token el), or scroll-by: once for each token
+scroll_request(_ctx: ptr, by: bool, amount: float, token: int) -> int {
+    if p_request == 0 {
+        p_request = if by { 2 } else { 1 }
+        p_amount = amount
+        p_token = token
+    }
+    return h_of(_ctx)
+}
+
+// ---- values that move: motion.sls, and tree.sls's channels ----
+
+// How a value goes to a new place. For a spring, kind is "spring", rate its
+// frequency in radians a second and damping its ratio; for a tween, kind is
+// its easing and rate the seconds it takes.
+struct Curve { kind: string, rate: float, damping: float }
+
+spring(hz: float, damping: float) -> Curve { return Curve { kind: "spring", rate: 2.0 * 3.141592653589793 * hz, damping: damping } }
+tween(seconds: float, easing: string = "ease-in-out") -> Curve { return Curve { kind: easing, rate: seconds, damping: 0.0 } }
+
+// (tree/animate name goal curve el): a value the element's painter asks for
+// by its name. It is at its goal at once, as it is in moi where motion is
+// reduced, but where MOI_MOTION is set (README.md).
+animate(_ctx: ptr, name: string, goal: float, curve: Curve) -> int {
+    p_channel.push(name)
+    p_goal.push(goal)
+    p_curve.push(curve)
+    return h_of(_ctx)
+}
+
+// (tree/animated node name)
+animated(h: int, name: string) -> float {
+    for i in 0..an_h.len {
+        if an_h[i] == h && an_name[i] == name {
+            t = track_at("${els[h - 1].path} ${name}")
+            return if t < 0 { an_goal[i] } else { tr[t].x }
+        }
+    }
+    panic("animated: unknown channel ${name}")
+}
+
+// (tree/root-animation tree name): the same of the view's own element
+root_animation(name: string) -> float { return animated(top_el(), name) }
+
+// (tree/reduced-motion? tree)
+reduced_motion() -> bool { return !mu_motion || ui.reduced_motion() == 1 }
+
+// Whether values are to move: only where MOI_MOTION is set, in a window
+var mu_motion = false
+
+// A value on its way, by the path of its element and its name: where it is,
+// how fast it goes, where to, where from, how fast it set out and how long
+// ago. One that is not moving is at its goal.
+struct Track { key: string, x: float, v: float, goal: float, origin: float, speed: float, elapsed: float, curve: Curve, moving: bool }
+var tr: Track[] = []
+var mu_ticks = 0
+var mu_tick = 0.0
+
+track_at(key: string) -> int {
+    for i in 0..tr.len { if tr[i].key == key { return i } }
+    return -1
+}
+
+// motion.sls retarget, for each value of the view as it is now. One that was
+// not there before is at its goal.
+retarget() {
+    if reduced_motion() {
+        tr = make([]Track, 0)
+        return
+    }
+    next = make([]Track, 0)
+    going = false
+    for i in 0..an_h.len {
+        key = "${els[an_h[i] - 1].path} ${an_name[i]}"
+        goal = an_goal[i]
+        c = an_curve[i]
+        t = Track { key: key, x: goal, v: 0.0, goal: goal, origin: goal, speed: 0.0, elapsed: 0.0, curve: c, moving: false }
+        old = track_at(key)
+        if old >= 0 {
+            was = tr[old]
+            same = was.curve.kind == c.kind && was.curve.rate == c.rate && was.curve.damping == c.damping
+            if was.goal == goal && (same || !was.moving) { t = was }
+            else {
+                v = if c.kind == "spring" { was.v } else { 0.0 }
+                t = Track { key: key, x: was.x, v: v, goal: goal, origin: was.x, speed: v, elapsed: 0.0, curve: c, moving: c.rate > 0.0 }
+            }
+        }
+        if t.moving { going = true }
+        next.push(t)
+    }
+    tr = next
+    if going && mu_ticks == 0 {
+        mu_tick = -1.0
+        mu_ticks = ui.on_frame() callback |now: float| { ticked() }
+    }
+}
+
+// A frame: each value a little further, and the view painted
+ticked() {
+    now = (now_monotonic_ms() as float) / 1000.0
+    dt = if mu_tick < 0.0 { 0.0 } else { fmin(0.1, now - mu_tick) }
+    mu_tick = now
+    going = false
+    for i in 0..tr.len {
+        if tr[i].moving {
+            tr[i] = advanced(tr[i], dt)
+            if tr[i].moving { going = true }
+        }
+    }
+    if !going && mu_ticks != 0 {
+        ui.frame_cancel(mu_ticks)
+        mu_ticks = 0
+    }
+    refresh()
+}
+
+// motion.sls advance: a tween by its easing, a spring by the damped
+// oscillator from where it set out
+advanced(t: Track, dt: float) -> Track {
+    time = t.elapsed + dt
+    rate = t.curve.rate
+    done = Track { key: t.key, x: t.goal, v: 0.0, goal: t.goal, origin: t.goal, speed: 0.0, elapsed: 0.0, curve: t.curve, moving: false }
+    if t.curve.kind != "spring" {
+        if time >= rate { return done }
+        u = time / rate
+        r = 1.0 - u
+        p = u * u * (3.0 - 2.0 * u)
+        slope = 6.0 * u * r
+        if t.curve.kind == "linear" { p = u; slope = 1.0 }
+        else if t.curve.kind == "ease-in" { p = u * u; slope = 2.0 * u }
+        else if t.curve.kind == "ease-out" { p = u * (2.0 - u); slope = 2.0 * r }
+        far = t.goal - t.origin
+        return Track { key: t.key, x: t.origin + p * far, v: slope * far / rate, goal: t.goal, origin: t.origin, speed: t.speed, elapsed: time, curve: t.curve, moving: true }
+    }
+    d = t.curve.damping
+    x = t.origin - t.goal
+    v = t.speed
+    a = rate * d
+    b = rate * math.sqrt(fmagnitude(1.0 - d * d))
+    slow = if d > 1.0 { rate * rate / (a + b) } else { a }
+    if slow * time > 750.0 { return done }
+    c = 0.0
+    s = 0.0
+    if d < 1.0 {
+        e = math.exp(-a * time)
+        c = e * math.cos(b * time)
+        s = e * (math.sin(b * time) / b)
+    } else if d > 1.0 {
+        p = math.exp(-slow * time)
+        q = math.exp(-(a + b) * time)
+        c = 0.5 * (p + q)
+        s = (p - q) / (2.0 * b)
+    } else {
+        c = math.exp(-a * time)
+        s = time * c
+    }
+    off = x * c + (v + a * x) * s
+    speed = v * c - (a * v + rate * rate * x) * s
+    if fmagnitude(off) < 0.0001 && fmagnitude(speed) < 0.001 { return done }
+    return Track { key: t.key, x: t.goal + off, v: speed, goal: t.goal, origin: t.origin, speed: t.speed, elapsed: time, curve: t.curve, moving: true }
+}
+
 // (tree/keyed key el)
 keyed(_ctx: ptr, key: string) -> int {
     if !p_keyed {
@@ -610,6 +917,30 @@ scroll_to(key: string, pos: float) {
     }
     sc_key.push(key)
     sc_pos.push(pos)
+    sc_asked.push(false)
+    sc_token.push(0)
+}
+
+// tree.sls make-scroll-lane: how far down a scroll view is, over being how
+// far it can go: where it was, or where it is asked to be, once for each
+// request
+lane(h: int, over: float) -> float {
+    e = els[h - 1]
+    pos = fmin(over, fmax(0.0, scrolled(e.path)))
+    at = -1
+    for i in 0..sc_key.len { if sc_key[i] == e.path { at = i } }
+    if e.request != 0 && (at < 0 || !sc_asked[at] || sc_token[at] != e.token) {
+        pos = fmin(over, fmax(0.0, e.amount + (if e.request == 2 { pos } else { 0.0 })))
+    }
+    scroll_to(e.path, pos)
+    for i in 0..sc_key.len {
+        if sc_key[i] == e.path {
+            sc_asked[i] = e.request != 0
+            sc_token[i] = e.token
+        }
+    }
+    els[h - 1].limit = over
+    return pos
 }
 
 // The form an element is in, or 0
@@ -1057,6 +1388,49 @@ chars(s: string) -> int[] {
     return out
 }
 
+// (substring s from to), by characters
+characters(s: string, from: int, to: int) -> string {
+    n = 0
+    start = -1
+    end = string_length(s)
+    for i in 0..string_length(s) {
+        if (string_char_at(s, i) & 192) != 128 {
+            if n == from { start = i }
+            if n == to { end = i }
+            n = n + 1
+        }
+    }
+    if start < 0 { start = string_length(s) }
+    if from > to || to > n { panic("substring: ${from} and ${to} are not in it") }
+    return string_substring(s, start, end)
+}
+
+// (string->number s), of a whole number written in digits. Anything else is
+// none here, though some of it is a number to Scheme.
+number_of(s: string) -> int? {
+    n = string_length(s)
+    if n == 0 || n > 9 { return none }
+    v = 0
+    for i in 0..n {
+        c = string_char_at(s, i)
+        if c < 48 || c > 57 { return none }
+        v = v * 10 + c - 48
+    }
+    return v
+}
+
+// ~2,'0d: with noughts before to so many wide
+padded(n: int, wide: int) -> string {
+    out = "${n}"
+    while string_length(out) < wide { out = "0${out}" }
+    return out
+}
+
+has_int(xs: int[], n: int) -> bool {
+    for x in xs { if x == n { return true } }
+    return false
+}
+
 // (char-whitespace? c): Unicode's White_Space
 is_space(c: int) -> bool {
     if c < 128 { return c == 32 || (c >= 9 && c <= 13) }
@@ -1126,10 +1500,69 @@ describe() {
     lz_fn = make([]ptr, 0)
     pt_h = make([]int, 0)
     pt_fn = make([]ptr, 0)
+    an_h = make([]int, 0)
+    an_name = make([]string, 0)
+    an_goal = make([]float, 0)
+    an_curve = make([]Curve, 0)
+    gs_h = make([]int, 0)
+    gs_fn = make([]ptr, 0)
+    th_name = make([]string, 0)
+    th_base = make([]string, 0)
+    th_font = make([]string, 0)
+    tk_theme = make([]string, 0)
+    tk_key = make([]string, 0)
+    tk_size = make([]float, 0)
+    tk_colour = make([]long, 0)
     root_el() { call0(mu_render) }
     place(1, 0.0, 0.0, mu_w as float, mu_h as float, 0)
+    mu_order = make([]int, 0)
+    in_order(1)
+    // a scroll view that is gone is not where it was when it comes back
+    keys = make([]string, 0)
+    poss = make([]float, 0)
+    asked = make([]bool, 0)
+    tokens = make([]int, 0)
+    for i in 0..sc_key.len {
+        here = false
+        for e in els { if (e.kind == k_scroll || e.kind == k_lazy) && e.path == sc_key[i] { here = true } }
+        if here {
+            keys.push(sc_key[i])
+            poss.push(sc_pos[i])
+            asked.push(sc_asked[i])
+            tokens.push(sc_token[i])
+        }
+    }
+    sc_key = keys
+    sc_pos = poss
+    sc_asked = asked
+    sc_token = tokens
+    // the first new one that asks for the keyboard has it
+    offered = make([]string, 0)
+    given = false
+    for h in mu_order {
+        e = els[h - 1]
+        if e.autofocus {
+            offered.push(e.path)
+            if !given && !has_text(mu_offered, e.path) && is_control(e.kind) && available(h) {
+                mu_focus = e.path
+                given = true
+            }
+        }
+    }
+    mu_offered = offered
     // a control that is gone, or takes no input now, gives the keyboard up
     if focused() == 0 { mu_focus = "" }
+    retarget()
+}
+
+in_order(h: int) {
+    mu_order.push(h)
+    for c in kids_of(h) { in_order(c) }
+}
+
+has_text(xs: string[], x: string) -> bool {
+    for y in xs { if y == x { return true } }
+    return false
 }
 
 // ---- the window and the system: canvas.sls, view.sls, system.sls ----
@@ -1207,14 +1640,377 @@ supports(name: string) -> bool {
     panic("supports: ${name} is not known here")
 }
 
+// In the check, the seconds the steps +seconds have let go by
+var mu_gone = 0
+
 // (time-second (current-time)): seconds from 1970, in UTC. With no window
 // MOI_CLOCK says what time it is, so that what an app dates can be compared.
 current_seconds() -> long {
     if !mu_windowed {
         told = os_getenv("MOI_CLOCK")
-        if told != null { return string_get_long(told) }
+        if told != null { return string_get_long(told) + mu_gone }
     }
     return now_unix_ms() / 1000
+}
+
+// ---- dates, as Scheme's date and time of SRFI 19 have them ----
+
+// A day of the Gregorian calendar, week_day from 0 for Sunday
+struct CivilDate { year: int, month: int, day: int, week_day: int }
+
+// The days from 1970 to a day, and the day that many after: Howard Hinnant's
+// days_from_civil and civil_from_days, which hold for any year
+days_to(year: int, month: int, day: int) -> long {
+    let y: long = year
+    if month <= 2 { y = y - 1 }
+    era = ldiv(y, 400)
+    yoe = y - era * 400
+    doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1
+    return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468
+}
+
+// (date->time-utc (make-date nanosecond second minute hour day month year
+// offset)), as seconds from 1970
+utc_date(nanosecond: int, second: int, minute: int, hour: int, day: int, month: int, year: int, offset: int) -> long {
+    return days_to(year, month, day) * 86400 + hour * 3600 + minute * 60 + second - offset
+}
+
+// (time-utc->date time offset)
+date_at(seconds: long, offset: int) -> CivilDate {
+    days = ldiv(seconds + offset, 86400)
+    z = days + 719468
+    era = ldiv(z, 146097)
+    doe = z - era * 146097
+    yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    mp = (5 * doy + 2) / 153
+    day = (doy - (153 * mp + 2) / 5 + 1) as int
+    month = (if mp < 10 { mp + 3 } else { mp - 9 }) as int
+    year = yoe + era * 400
+    if month <= 2 { year = year + 1 }
+    week = days + 4
+    return CivilDate { year: year as int, month: month, day: day, week_day: (week - ldiv(week, 7) * 7) as int }
+}
+
+// (current-date): the day it is where this is. std.time knows UTC and no
+// other (GAPS.md), so the C library is asked: its tm starts with nine ints.
+date_here() -> CivilDate {
+    now = current_seconds()
+    at = malloc(8)
+    tm = malloc(128)
+    mem.set_long(at, 0, now)
+    found = localtime_r(at, tm) != null
+    year = mem.get_int(tm, 20) + 1900
+    month = mem.get_int(tm, 16) + 1
+    day = mem.get_int(tm, 12)
+    week = mem.get_int(tm, 24)
+    free(at)
+    free(tm)
+    if !found { panic("current-date: the time is not known") }
+    return CivilDate { year: year, month: month, day: day, week_day: week }
+}
+
+// ---- files, and Scheme's data in them: what an app's own store uses ----
+
+// (getenv name), or none
+environment(name: string) -> string? {
+    v = os_getenv(name)
+    if v == null { return none }
+    return v
+}
+
+// (storage/preferences-directory app): where SDL, whose word moi's host asks,
+// keeps an app's files for the user, made if it is not there
+preferences_directory(app: string) -> string {
+    home = os_getenv("HOME")
+    dir = "${home}/Library/Application Support"
+    if platform() != "darwin" {
+        dir = "${home}/.local/share"
+        own = os_getenv("XDG_DATA_HOME")
+        if own != null && string_length(own) > 0 { dir = "${own}" }
+    }
+    dir = "${dir}/moi/${app}"
+    if platform() == "windows" || home == null || fs.mkdir_p(dir) != "" { panic("preferences-directory: cannot open application storage") }
+    return "${dir}/"
+}
+
+is_there(path: string) -> bool { return file_exists(path) == 1 || dir_exists(path) == 1 }
+
+// What fails in these is an error raised in Scheme, and a panic here
+delete_file(path: string) { fs.delete(path) }
+rename_file(from: string, to: string) { if fs.rename(from, to) != "" { panic("rename-file: ${from}") } }
+save_file(path: string, text: string) { if fs.write_binary(path, string.bytes(text)) != "" { panic("open-output-file: ${path}") } }
+
+// (open-input-file path): all that is in it, and how far it has been read
+struct Source { codes: int[], at: int }
+
+open_source(path: string) -> Source {
+    data, err = fs.read_bytes(path)
+    if err != "" { panic("open-input-file: ${path}") }
+    codes = make([]int, 0)
+    // a byte order mark is a character like any other to read
+    if data.len >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF { codes.push(0xFEFF) }
+    for c in chars(decoded(data)) { codes.push(c) }
+    return Source { codes: codes, at: 0 }
+}
+
+datum(kind: int, n: float, s: string, parts: Part[]) -> Part {
+    own = make([]Part, 0)
+    for p in parts { own.push(p) }
+    return Part { kind: kind, n: n as int, f: n, s: s, parts: own }
+}
+
+peek_code(p: *Source) -> int { return if p.at < p.codes.len { p.codes[p.at] } else { -1 } }
+
+take_code(p: *Source) -> int {
+    c = peek_code(p)
+    if c < 0 { panic("read: unexpected end-of-file") }
+    p.at = p.at + 1
+    return c
+}
+
+ends_token(c: int) -> bool { return c < 0 || is_space(c) || c == 40 || c == 41 || c == 91 || c == 93 || c == 34 || c == 59 || c == 35 || c == 123 || c == 125 }
+
+// White space and comments: ; to the end of the line, #| ... |#, which may
+// have others in it, and #; and what comes after that
+skip_blank(p: *Source) {
+    while true {
+        c = peek_code(p)
+        next = if p.at + 1 < p.codes.len { p.codes[p.at + 1] } else { -1 }
+        if c >= 0 && is_space(c) { p.at = p.at + 1 }
+        else if c == 59 { while peek_code(p) >= 0 && peek_code(p) != 10 { p.at = p.at + 1 } }
+        else if c == 35 && next == 124 {
+            depth = 1
+            p.at = p.at + 2
+            while depth > 0 {
+                a = take_code(p)
+                if a == 124 && peek_code(p) == 35 {
+                    p.at = p.at + 1
+                    depth = depth - 1
+                } else if a == 35 && peek_code(p) == 124 {
+                    p.at = p.at + 1
+                    depth = depth + 1
+                }
+            }
+        } else if c == 35 && next == 59 {
+            p.at = p.at + 2
+            gone = read_datum(p)
+            if gone.kind == p_end { panic("read: unexpected end-of-file") }
+        } else { return }
+    }
+}
+
+// (read p): the next thing in it. What an app keeps is lists, symbols, whole
+// numbers, text and true or false, and these are read as Scheme reads them;
+// a fraction, a vector, a character and the rest of what Scheme can write are
+// p_other, which is none of those. So is a whole number an int can not hold.
+read_datum(p: *Source) -> Part {
+    skip_blank(p)
+    c = peek_code(p)
+    if c < 0 { return datum(p_end, 0.0, "", []) }
+    if c == 40 || c == 91 {
+        p.at = p.at + 1
+        return read_list(p, if c == 40 { 41 } else { 93 })
+    }
+    if c == 41 || c == 93 { panic("read: unexpected close") }
+    if c == 34 { return datum(p_text, 0.0, read_text_in(p), []) }
+    // 'x, `x and ,x are lists of two
+    if c == 39 || c == 96 || c == 44 {
+        p.at = p.at + 1
+        inner = read_datum(p)
+        if inner.kind == p_end { panic("read: unexpected end-of-file") }
+        return datum(p_list, 0.0, "", [symbol_part("quote"), inner])
+    }
+    if c == 35 {
+        next = if p.at + 1 < p.codes.len { p.codes[p.at + 1] } else { -1 }
+        if next == 40 {
+            p.at = p.at + 2
+            read_list(p, 41)
+            return datum(p_other, 0.0, "", [])
+        }
+        p.at = p.at + 1
+        word = "#${read_token(p, true)}"
+        if word == "#t" || word == "#T" || word == "#true" { return bool_part(true) }
+        if word == "#f" || word == "#F" || word == "#false" { return bool_part(false) }
+        n = based_number(word)
+        if n != none { return datum(p_number, n!, "", []) }
+        return datum(p_other, 0.0, "", [])
+    }
+    word = read_token(p, false)
+    n = based_number(word)
+    if n != none {
+        // an int's worth, or it is no number that can be kept here
+        return datum(if fmagnitude(n!) < 2147483647.0 { p_number } else { p_other }, n!, "", [])
+    }
+    if number_like(word) { return datum(p_other, 0.0, "", []) }
+    return symbol_part(word)
+}
+
+read_list(p: *Source, close: int) -> Part {
+    parts = make([]Part, 0)
+    dotted = false
+    while true {
+        skip_blank(p)
+        c = peek_code(p)
+        if c < 0 { panic("read: unexpected end-of-file") }
+        if c == close {
+            p.at = p.at + 1
+            return datum(if dotted { p_other } else { p_list }, 0.0, "", parts)
+        }
+        if c == 46 && ends_token(if p.at + 1 < p.codes.len { p.codes[p.at + 1] } else { -1 }) {
+            if parts.len == 0 || dotted { panic("read: unexpected dot") }
+            dotted = true
+            p.at = p.at + 1
+        } else { parts.push(read_datum(p)) }
+    }
+}
+
+// The text between two quotes, what stands for a character after a \ put right
+read_text_in(p: *Source) -> string {
+    out = strbuilder.new(0)
+    p.at = p.at + 1
+    while true {
+        c = take_code(p)
+        if c == 34 { return strbuilder.finish(out) }
+        if c == 92 {
+            c = take_code(p)
+            if c == 120 || c == 88 {
+                v = 0
+                d = take_code(p)
+                while d != 59 {
+                    v = v * 16 + digit_in(d, 16)
+                    d = take_code(p)
+                }
+                c = v
+            } else if c >= 48 && c <= 55 {
+                b = digit_in(take_code(p), 8)
+                c = (c - 48) * 64 + b * 8 + digit_in(take_code(p), 8)
+            } else if c == 110 { c = 10 }
+            else if c == 116 { c = 9 }
+            else if c == 114 { c = 13 }
+            else if c == 97 { c = 7 }
+            else if c == 98 { c = 8 }
+            else if c == 118 { c = 11 }
+            else if c == 102 { c = 12 }
+            else if c == 10 || c == 32 || c == 9 {
+                // the end of a line, and the white space either side of it
+                while c == 32 || c == 9 { c = take_code(p) }
+                if c != 10 { panic("read: invalid string character") }
+                while peek_code(p) == 32 || peek_code(p) == 9 { p.at = p.at + 1 }
+                c = -1
+            } else if c != 34 && c != 92 && c != 39 { panic("read: invalid string character") }
+        }
+        if c >= 0 { strbuilder.append_codepoint(out, c) }
+    }
+}
+
+digit_in(c: int, base: int) -> int {
+    v = 99
+    if c >= 48 && c <= 57 { v = c - 48 }
+    else if c >= 97 && c <= 102 { v = c - 87 }
+    else if c >= 65 && c <= 70 { v = c - 55 }
+    if v >= base { panic("read: invalid number") }
+    return v
+}
+
+read_token(p: *Source, hashed: bool) -> string {
+    out = strbuilder.new(0)
+    while !ends_token(peek_code(p)) || (peek_code(p) == 35 && hashed) {
+        c = take_code(p)
+        // #\( and the like: the character after it, whatever it is
+        if c == 92 && hashed { c = take_code(p) }
+        strbuilder.append_codepoint(out, c)
+    }
+    return strbuilder.finish(out)
+}
+
+// A whole number as Scheme writes one, and as #x1F and #b101 write one
+based_number(word: string) -> float? {
+    base = 10
+    i = 0
+    n = string_length(word)
+    if n > 2 && string_char_at(word, 0) == 35 {
+        c = string_char_at(word, 1) | 32
+        if c == 120 { base = 16 } else if c == 98 { base = 2 } else if c == 111 { base = 8 } else if c != 100 { return none }
+        i = 2
+    }
+    sign = 1.0
+    if i < n && (string_char_at(word, i) == 43 || string_char_at(word, i) == 45) {
+        if string_char_at(word, i) == 45 { sign = -1.0 }
+        i = i + 1
+    }
+    if i >= n { return none }
+    v = 0.0
+    while i < n {
+        c = string_char_at(word, i)
+        d = 99
+        if c >= 48 && c <= 57 { d = c - 48 }
+        else if (c | 32) >= 97 && (c | 32) <= 102 { d = (c | 32) - 87 }
+        if d >= base { return none }
+        v = v * (base as float) + (d as float)
+        i = i + 1
+    }
+    return sign * v
+}
+
+// Whether a word that is no whole number is some other number: 1.5, 1/2, .5
+number_like(word: string) -> bool {
+    digits = 0
+    for i in 0..string_length(word) {
+        c = string_char_at(word, i)
+        if c >= 48 && c <= 57 { digits = digits + 1 }
+        else if c != 46 && c != 47 && c != 43 && c != 45 && !((c == 101 || c == 69) && digits > 0) { return false }
+    }
+    return digits > 0
+}
+
+// (write x p): x as Scheme writes it, to be read again
+write_datum(out: ptr, x: Part) {
+    if x.kind == p_number { strbuilder.append(out, "${x.f as long}") }
+    else if x.kind == p_bool { strbuilder.append(out, if x.n != 0 { "#t" } else { "#f" }) }
+    else if x.kind == p_symbol { strbuilder.append(out, x.s) }
+    else if x.kind == p_text { write_text_in(out, x.s) }
+    else if x.kind == p_list {
+        strbuilder.append(out, "(")
+        for i in 0..x.parts.len {
+            if i > 0 { strbuilder.append(out, " ") }
+            write_datum(out, x.parts[i])
+        }
+        strbuilder.append(out, ")")
+    } else { panic("write: not known here") }
+}
+
+write_text_in(out: ptr, s: string) {
+    strbuilder.append(out, "\"")
+    for c in chars(s) {
+        if c == 34 { strbuilder.append(out, "\\\"") }
+        else if c == 92 { strbuilder.append(out, "\\\\") }
+        else if c >= 7 && c <= 13 { strbuilder.append(out, "\\${string_substring("abtnvfr", c - 7, c - 6)}") }
+        else if c < 32 || c == 0x7F || c == 0x85 || c == 0x2028 {
+            digits = "0123456789ABCDEF"
+            code = ""
+            v = c
+            while v > 0 || code == "" {
+                code = "${string_substring(digits, v % 16, v % 16 + 1)}${code}"
+                v = v / 16
+            }
+            strbuilder.append(out, "\\x${code};")
+        } else { strbuilder.append_codepoint(out, c) }
+    }
+    strbuilder.append(out, "\"")
+}
+
+// (haptic-effect): a tap felt in the hand. aether-ui has no word for it
+// (GAPS.md), so nothing is.
+haptic() { }
+
+// The bytes of a sound that comes with the app, or none of them
+sound_asset(name: string) -> byte[] {
+    path = asset_path(name)
+    if path == "" { return [] }
+    data, err = fs.read_bytes(path)
+    if err != "" { return [] }
+    return data
 }
 
 // (canvas/asset-bytes "packages/moi-pdf/metrics.bin"): a file that comes with
@@ -1479,6 +2275,20 @@ imod(a: int, b: int) -> int {
     if b < 0 { return r - b }
     return r + b
 }
+// (div a b), which goes down, as that has it
+idiv(a: int, b: int) -> int { return (a - imod(a, b)) / b }
+ldiv(a: long, b: long) -> long {
+    r = a % b
+    if r < 0 { r = r + (if b < 0 { -b } else { b }) }
+    return (a - r) / b
+}
+// (ash v n): shifted up by n bits, or down by as many as it is below zero
+ash(v: int, n: int) -> int { return if n >= 0 { v << n } else { v >> (-n) } }
+iround(f: float) -> int { return round_even(f) as int }
+iceil(f: float) -> int { return ceil(f) as int }
+ifloor(f: float) -> int { return floor(f) }
+fmagnitude(f: float) -> float { return if f < 0.0 { -f } else { f } }
+imagnitude(n: int) -> int { return if n < 0 { -n } else { n } }
 imin(a: int, b: int) -> int { if a < b { return a } return b }
 imax(a: int, b: int) -> int { if a > b { return a } return b }
 
@@ -1499,9 +2309,80 @@ theme_of(h: int) -> string {
     return "night"
 }
 
-// A colour of the theme the element is in. The rest of a theme is alike in
-// Night and Day, which --theme checks, so sizes and spaces ask for none.
-tone(h: int, k: string) -> long { return color(theme_of(h), k) }
+// (theme/derive base (group token value) ...): a theme that is another but for
+// what is said of it. It is known by a name, as the two it is made from are,
+// and is made afresh with each view: its name, what it is made from and its
+// font, and each token that is its own, a size's as "space ring".
+var th_name: string[] = []
+var th_base: string[] = []
+var th_font: string[] = []
+var tk_theme: string[] = []
+var tk_key: string[] = []
+var tk_size: float[] = []
+var tk_colour: long[] = []
+
+derived_theme(base: string) -> string {
+    name = "derived ${th_name.len + 1}"
+    th_name.push(name)
+    th_base.push(base)
+    th_font.push(font_in(base))
+    return name
+}
+
+token(theme: string, key: string, size: float, c: long) {
+    tk_theme.push(theme)
+    tk_key.push(key)
+    tk_size.push(size)
+    tk_colour.push(c)
+}
+theme_color(theme: string, k: string, c: long) { token(theme, "color ${k}", 0.0, c) }
+theme_size(theme: string, group: string, k: string, size: float) { token(theme, "${group} ${k}", size, 0) }
+theme_font(theme: string, font: string) { for i in 0..th_name.len { if th_name[i] == theme { th_font[i] = font } } }
+
+// What a theme is made from, or "" for Night and Day
+base_of(theme: string) -> string {
+    for i in 0..th_name.len { if th_name[i] == theme { return th_base[i] } }
+    return ""
+}
+
+// The last said of a token is what holds
+token_at(theme: string, key: string) -> int {
+    found = -1
+    for i in 0..tk_key.len { if tk_theme[i] == theme && tk_key[i] == key { found = i } }
+    return found
+}
+
+colour_in(theme: string, k: string) -> long {
+    base = base_of(theme)
+    if base == "" { return color(theme, k) }
+    i = token_at(theme, "color ${k}")
+    return if i >= 0 { tk_colour[i] } else { colour_in(base, k) }
+}
+
+// The font a theme's words are in: an asset's name, or "" for the system's
+font_in(theme: string) -> string {
+    for i in 0..th_name.len { if th_name[i] == theme { return th_font[i] } }
+    return ""
+}
+
+// A size of the theme the element is in. Night's and Day's are alike, which
+// --theme checks; one derived from them may have its own.
+size_of(h: int, group: string, k: string) -> float {
+    theme = theme_of(h)
+    base = base_of(theme)
+    while base != "" {
+        i = token_at(theme, "${group} ${k}")
+        if i >= 0 { return tk_size[i] }
+        theme = base
+        base = base_of(theme)
+    }
+    if group == "space" { return space(k) }
+    if group == "radius" { return radius(k) }
+    return type_size(k)
+}
+
+// A colour of the theme the element is in
+tone(h: int, k: string) -> long { return colour_in(theme_of(h), k) }
 
 // control?
 is_control(k: int) -> bool {
@@ -1518,14 +2399,14 @@ type_of_el(h: int) -> string {
 // element-font-size: its own, or its type's
 font_size(h: int) -> float {
     if els[h - 1].fsize > 0.0 { return els[h - 1].fsize }
-    return type_size(type_of_el(h))
+    return size_of(h, "type", type_of_el(h))
 }
 
 // node-radius
 radius_of(h: int) -> float {
     if els[h - 1].rad >= 0.0 { return els[h - 1].rad }
-    if els[h - 1].kind == k_surface { return radius("panel") }
-    return radius("control")
+    if els[h - 1].kind == k_surface { return size_of(h, "radius", "panel") }
+    return size_of(h, "radius", "control")
 }
 
 // node-text-color: primary is the theme's accent
@@ -1543,7 +2424,7 @@ is_len(weight: float, low: float, high: float) -> bool { return weight == 0.0 &&
 // moi breaks a long message into lines; one line is taken here.
 error_height(h: int) -> float {
     if els[h - 1].err == "" { return 0.0 }
-    return ceil(1.6 * type_size("caption"))
+    return ceil(1.6 * size_of(h, "type", "caption"))
 }
 
 // default-height: a kind's own height, or -1 for none
@@ -1551,9 +2432,9 @@ default_height(h: int) -> float {
     k = els[h - 1].kind
     line = ceil(1.5 * font_size(h))
     if k == k_label { return fmax(32.0, line) }
-    if k == k_slider { return fmax(64.0, 40.0 + type_size("body")) }
-    if k == k_button || k == k_checkbox || k == k_switch || k == k_radio || k == k_progress { return fmax(space("control"), line + 2.0 * space("ring")) }
-    if k == k_field { return fmax(space("field"), line + 2.0 * space("ring")) + error_height(h) }
+    if k == k_slider { return fmax(64.0, 40.0 + size_of(h, "type", "body")) }
+    if k == k_button || k == k_checkbox || k == k_switch || k == k_radio || k == k_progress { return fmax(size_of(h, "space", "control"), line + 2.0 * size_of(h, "space", "ring")) }
+    if k == k_field { return fmax(size_of(h, "space", "field"), line + 2.0 * size_of(h, "space", "ring")) + error_height(h) }
     return -1.0
 }
 
@@ -1567,7 +2448,7 @@ dimension(set: int, weight: float, low: float, high: float) -> Share {
 width_share(h: int) -> Share {
     e = els[h - 1]
     if e.wset != 0 { return dimension(e.wset, e.ww, e.wlo, e.whi) }
-    if e.icon != "" { return fixed(space("control")) }
+    if e.icon != "" { return fixed(size_of(h, "space", "control")) }
     return flex(1.0, 0.0, -1.0)
 }
 
@@ -1588,7 +2469,7 @@ measure(h: int, across: bool, width: float) -> float {
     k = e.kind
     if across {
         if e.wset == 2 && is_len(e.ww, e.wlo, e.whi) { return e.wlo }
-        if e.wset == 0 && e.icon != "" { return space("control") }
+        if e.wset == 0 && e.icon != "" { return size_of(h, "space", "control") }
     } else if e.hset == 2 && is_len(e.hw, e.hlo, e.hhi) { return e.hlo }
     w = width
     if e.wset == 2 && is_len(e.ww, e.wlo, e.whi) { w = fmin(width, e.wlo) }
@@ -1729,8 +2610,7 @@ place(h: int, x0: float, y0: float, w: float, hh: float, axis: int) {
         cw = fmax(0.0, w - e.ps - e.pe)
         for c in kids {
             over = fmax(0.0, measure(c, false, cw) + e.pt + e.pb - hh)
-            pos = fmin(over, fmax(0.0, scrolled(e.key)))
-            scroll_to(e.key, pos)
+            pos = lane(h, over)
             place(c, x + e.ps, y + e.pt - pos, cw, fmax(0.0, hh + over - e.pt - e.pb), 1)
         }
     } else if k == k_lazy {
@@ -1738,8 +2618,7 @@ place(h: int, x0: float, y0: float, w: float, hh: float, axis: int) {
         e = els[h - 1]
         extent = e.pad
         over = fmax(0.0, extent * (e.count as float) + e.pt + e.pb - hh)
-        pos = fmin(over, fmax(0.0, scrolled(e.key)))
-        scroll_to(e.key, pos)
+        pos = lane(h, over)
         start = pos - e.pt
         first = floor(start / extent) - 2
         last = (ceil((start + hh) / extent) as int) + 2
@@ -1800,11 +2679,35 @@ regular() -> ptr {
 
 // moi's four weights, in the two this has: semibold and bold are bold
 font_of(h: int) -> ptr {
+    own = font_in(theme_of(h))
+    if own != "" {
+        asset = asset_font(own)
+        if asset != null { return asset }
+    }
     regular()
     if mu_bold == null { mu_bold = find_font("OpenSans-Bold.ttf") }
     wt = els[h - 1].weight
     if (wt == "bold" || wt == "semibold") && mu_bold != null { return mu_bold }
     return mu_font
+}
+
+// Where the app's own files are, from the root of moi's tree
+var mu_assets = ""
+assets(dir: string) { mu_assets = dir }
+
+asset_path(name: string) -> string { return find_file(["/../../../..", "", "/../../..", "/../.."], "${mu_assets}/${name}") }
+
+// The fonts of the app's own that have been asked for, by name
+var af_name: string[] = []
+var af_font: ptr[] = []
+asset_font(name: string) -> ptr {
+    for i in 0..af_name.len { if af_name[i] == name { return af_font[i] } }
+    path = asset_path(name)
+    let font: ptr = null
+    if path != "" { font = vg.font_open(path) }
+    af_name.push(name)
+    af_font.push(font)
+    return font
 }
 
 // view.sls centered: one line in the middle of the box
@@ -1942,20 +2845,244 @@ node_bounds(h: int) -> Bounds {
     return Bounds { x: e.x, y: e.y, width: e.w, height: e.h }
 }
 
-// (canvas/measure-text size text)
-measure_text(size: float, text: string) -> Bounds {
-    fh = regular()
+// The brush: the canvas's (a b c d x y), by which what is drawn is moved,
+// turned and scaled, how faint it is, and the box it shows in
+struct Brush { a: float, b: float, c: float, d: float, x: float, y: float, alpha: float, left: float, top: float, right: float, bottom: float }
+var br = Brush { a: 1.0, b: 0.0, c: 0.0, d: 1.0, x: 0.0, y: 0.0, alpha: 1.0, left: 0.0, top: 0.0, right: -1.0, bottom: -1.0 }
+var brs: Brush[] = []
+
+// With no window, whether what an element's painter draws is written down
+var mu_noting = false
+
+fresh_brush() {
+    br = Brush { a: 1.0, b: 0.0, c: 0.0, d: 1.0, x: 0.0, y: 0.0, alpha: 1.0, left: 0.0, top: 0.0, right: -1.0, bottom: -1.0 }
+    brs = make([]Brush, 0)
+}
+
+// (canvas/translate x y (fn [] ...)) and its like: what is drawn after it,
+// until canvas_restore. Each is moi's transform, in the numbers it is given.
+transformed(a: float, b: float, c: float, d: float, x: float, y: float) {
+    brs.push(br)
+    br = Brush {
+        a: br.a * a + br.c * b, b: br.b * a + br.d * b, c: br.a * c + br.c * d, d: br.b * c + br.d * d,
+        x: br.x + br.a * x + br.c * y, y: br.y + br.b * x + br.d * y,
+        alpha: br.alpha, left: br.left, top: br.top, right: br.right, bottom: br.bottom
+    }
+}
+canvas_translate(x: float, y: float) { transformed(1.0, 0.0, 0.0, 1.0, x, y) }
+canvas_scale(x: float, y: float) { transformed(x, 0.0, 0.0, y, 0.0, 0.0) }
+canvas_rotate(angle: float) {
+    s = math.sin(angle)
+    c = math.cos(angle)
+    transformed(c, s, -s, c, 0.0, 0.0)
+}
+canvas_opacity(value: float) {
+    if value < 0.0 || value > 1.0 { panic("opacity: expected a value from 0 to 1") }
+    brs.push(br)
+    br.alpha = value * br.alpha
+}
+canvas_restore() {
+    n = brs.len - 1
+    br = brs[n]
+    rest = make([]Brush, 0)
+    for i in 0..n { rest.push(brs[i]) }
+    brs = rest
+}
+
+// Where a point is drawn
+at_x(x: float, y: float) -> float { return br.x + br.a * x + br.c * y }
+at_y(x: float, y: float) -> float { return br.y + br.b * x + br.d * y }
+
+// What is drawn, written down for the check: where three corners of its box
+// are, how faint it is, and the part of the window it shows in if not all
+note_drawn(what: string, b: Bounds, rest: string) {
+    line = "${what} ${num(at_x(b.x, b.y))} ${num(at_y(b.x, b.y))} ${num(at_x(b.x + b.width, b.y))} ${num(at_y(b.x + b.width, b.y))} ${num(at_x(b.x, b.y + b.height))} ${num(at_y(b.x, b.y + b.height))} ${rest} ${num(br.alpha)}"
+    if br.right >= 0.0 { line = "${line} in ${num(br.left)} ${num(br.top)} ${num(br.right)} ${num(br.bottom)}" }
+    mu_note = "${mu_note}${line}\n"
+}
+
+// (layout/bounds x y width height)
+bounds(x: float, y: float, width: float, height: float) -> Bounds { return Bounds { x: x, y: y, width: width, height: height } }
+
+// A shape filled, as faint as the brush is
+filled(p: ptr, c: long) {
+    vg.fill(p, colour(c))
+    if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
+}
+
+// (canvas/rounded-rect box radius color)
+canvas_rounded_rect(box: Bounds, radius: float, c: long) {
+    if radius < 0.0 { panic("rounded-rect: negative radius") }
+    if !mu_windowed {
+        note_drawn("rect", box, "${num(radius)} ${c}")
+        return
+    }
+    r = fmin(radius, fmin(box.width, box.height) / 2.0)
+    if br.b == 0.0 && br.c == 0.0 && br.a == br.d {
+        filled(vg.rrect(mu_rn, at_x(box.x, box.y), at_y(box.x, box.y), box.width * br.a, box.height * br.a, r * br.a), c)
+        return
+    }
+    // turned, or scaled one way more than the other: four sides and, for the
+    // corners, the curves that stand for a quarter of a circle, each moved
+    k = r * 0.4477152501692064
+    x = box.x
+    y = box.y
+    x2 = x + box.width
+    y2 = y + box.height
+    d = "M${pt(x + r, y)} L${pt(x2 - r, y)} C${pt(x2 - k, y)} ${pt(x2, y + k)} ${pt(x2, y + r)} L${pt(x2, y2 - r)} C${pt(x2, y2 - k)} ${pt(x2 - k, y2)} ${pt(x2 - r, y2)}"
+    filled(vg.path(mu_rn, "${d} L${pt(x + r, y2)} C${pt(x + k, y2)} ${pt(x, y2 - k)} ${pt(x, y2 - r)} L${pt(x, y + r)} C${pt(x, y + k)} ${pt(x + k, y)} ${pt(x + r, y)} Z"), c)
+}
+pt(x: float, y: float) -> string { return "${at_x(x, y)} ${at_y(x, y)}" }
+
+// (canvas/fill-path points color)
+canvas_fill_path(points: float[][], c: long) {
+    if !mu_windowed {
+        d = ""
+        for p in points { d = "${d}${num(at_x(p[0], p[1]))} ${num(at_y(p[0], p[1]))} " }
+        mu_note = "${mu_note}path ${d}${c} ${num(br.alpha)}\n"
+        return
+    }
+    d = ""
+    for p in points {
+        cmd = if d == "" { "M" } else { "L" }
+        d = "${d}${cmd}${pt(p[0], p[1])} "
+    }
+    filled(vg.path(mu_rn, "${d}Z"), c)
+}
+
+// The pictures that have been drawn, as the pixels the host makes of them
+var im_name: string[] = []
+var im_data: ptr[] = []
+var im_w: int[] = []
+var im_h: int[] = []
+
+picture(name: string) -> int {
+    for i in 0..im_name.len { if im_name[i] == name { return i } }
+    let pixels: ptr = null
+    w = 0
+    h = 0
+    path = asset_path(name)
+    if path != "" {
+        data, err = fs.read_bytes(path)
+        if err == "" {
+            size = malloc(8)
+            pixels = aether_ui_image_decode_rgba_impl(data, data.len, size, long_to_ptr(ptr_to_long(size) + 4))
+            w = mem.get_int(size, 0)
+            h = mem.get_int(size, 4)
+            free(size)
+        }
+    }
+    im_name.push(name)
+    im_data.push(pixels)
+    im_w.push(w)
+    im_h.push(h)
+    return im_name.len - 1
+}
+
+// (canvas/image path box). One that is turned is drawn unturned, in the box
+// it would take: AeVG turns no picture (GAPS.md).
+canvas_image(name: string, box: Bounds) {
+    if !mu_windowed {
+        note_drawn("image", box, name)
+        return
+    }
+    i = picture(name)
+    if im_data[i] == null { return }
+    xs = [at_x(box.x, box.y), at_x(box.x + box.width, box.y), at_x(box.x, box.y + box.height), at_x(box.x + box.width, box.y + box.height)]
+    ys = [at_y(box.x, box.y), at_y(box.x + box.width, box.y), at_y(box.x, box.y + box.height), at_y(box.x + box.width, box.y + box.height)]
+    x = xs[0]
+    y = ys[0]
+    x2 = x
+    y2 = y
+    for j in 1..4 {
+        x = fmin(x, xs[j])
+        y = fmin(y, ys[j])
+        x2 = fmax(x2, xs[j])
+        y2 = fmax(y2, ys[j])
+    }
+    p = vg.image(mu_rn, x, y, x2 - x, y2 - y)
+    vg.image_set_pixels(p, im_data[i], im_w[i], im_h[i])
+    if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
+}
+
+// (canvas/shadow box radius blur color), as moi draws it where his renderer
+// has no blur: four boxes, each larger and fainter than the last
+canvas_shadow(box: Bounds, corner: float, blur: float, c: long) {
+    if !mu_windowed {
+        note_drawn("shadow", box, "${num(corner)} ${num(blur)} ${c}")
+        return
+    }
+    out = [0.8, 0.55, 0.3, 0.0]
+    weight = [0.06, 0.12, 0.18, 0.27]
+    for i in 0..4 {
+        pad = blur * out[i]
+        canvas_opacity(weight[i])
+        canvas_rounded_rect(bounds(box.x - pad, box.y - pad, box.width + 2.0 * pad, box.height + 2.0 * pad), corner + pad, c)
+        canvas_restore()
+    }
+}
+
+font_named(font: string) -> ptr {
+    if font != "" {
+        own = asset_font(font)
+        if own != null { return own }
+    }
+    return regular()
+}
+
+// (canvas/measure-text size text font). With no window it is moi's headless
+// tree's rule, on both sides of the check.
+measure_text(size: float, text: string, font: string = "") -> Bounds {
+    if !mu_windowed { return bounds(0.0, 0.0, 0.6 * size * (grapheme_len(text) as float), 1.2 * size) }
+    fh = font_named(font)
     return Bounds { x: 0.0, y: 0.0, width: vg.text_paths_width_in(fh, text, size), height: vg.text_paths_ascent_in(fh, size) + vg.text_paths_descent_in(fh, size) }
+}
+
+// (canvas/fit-text text size font width): the text, or as much of it as
+// there is room for and three dots, cut between what a reader takes for
+// characters
+fit_text(text: string, size: float, font: string, width: float) -> string {
+    fits = |s: string| { return measure_text(size, s, font).width <= width }
+    if width <= 0.0 || text == "" { return "" }
+    if fits(text) { return text }
+    if !fits("…") { return "" }
+    low = 0
+    high = grapheme_len(text)
+    best = "…"
+    while high - low > 1 {
+        mid = (low + high) / 2
+        s = "${grapheme_substring(text, 0, mid)}…"
+        if fits(s) {
+            low = mid
+            best = s
+        } else { high = mid }
+    }
+    return best
 }
 
 // (canvas/with ([clip box]) ...): what is drawn until canvas_unclip shows
 // only in the box
 canvas_clip(box: Bounds) {
+    brs.push(br)
+    left = fmax(br.left, at_x(box.x, box.y))
+    top = fmax(br.top, at_y(box.x, box.y))
+    right = fmax(0.0, at_x(box.x + box.width, box.y + box.height))
+    bottom = fmax(0.0, at_y(box.x + box.width, box.y + box.height))
+    if br.right >= 0.0 {
+        right = fmin(right, br.right)
+        bottom = fmin(bottom, br.bottom)
+    }
+    br.left = left
+    br.top = top
+    br.right = right
+    br.bottom = bottom
     mu_rns.push(mu_rn)
+    if !mu_windowed { return }
     mu_rn = clipped(mu_rn, box.x, box.y, box.width, box.height)
 }
 
 canvas_unclip() {
+    canvas_restore()
     n = mu_rns.len - 1
     mu_rn = mu_rns[n]
     rest = make([]ptr, 0)
@@ -1963,15 +3090,88 @@ canvas_unclip() {
     mu_rns = rest
 }
 
-// (canvas/label x y size color text): x and y are its top left corner
-canvas_label(x: float, y: float, size: float, c: long, text: string) {
+// (canvas/label x y size color text font): x and y are its top left corner
+canvas_label(x: float, y: float, size: float, c: long, text: string, font: string = "") {
+    if !mu_windowed && mu_noting {
+        note_drawn("label", bounds(x, y, size, size), "${c} ${if font == "" { "-" } else { font }} ${text}")
+        return
+    }
     if !mu_windowed {
         mu_note = "${mu_note}label ${num(x)} ${num(y)} ${num(size)} ${c} ${text}\n"
         return
     }
     if text == "" { return }
-    fh = regular()
-    vg.fill(vg.text_path_in(mu_rn, fh, x, y + vg.text_paths_ascent_in(fh, size), size, text), colour(c))
+    fh = font_named(font)
+    base = y + vg.text_paths_ascent_in(fh, size)
+    if br.a == 1.0 && br.b == 0.0 && br.c == 0.0 && br.d == 1.0 {
+        filled(vg.text_path_in(mu_rn, fh, br.x + x, br.y + base, size, text), c)
+        return
+    }
+    p = vg.text_path_in(mu_rn, fh, x, base, size, text)
+    vg.transform(p, "matrix(${br.a} ${br.b} ${br.c} ${br.d} ${br.x} ${br.y})")
+    filled(p, c)
+}
+
+// ---- what a painter asks of the tree ----
+
+// (tree/interaction tree node)
+interaction(h: int) -> string {
+    if !enabled(h) { return "disabled" }
+    if inert(h) { return "idle" }
+    if mu_down && !mu_dragged && mu_press == els[h - 1].path { return "pressed" }
+    if mu_keyed && focused() == h { return "focus" }
+    if mu_hover == h { return "hover" }
+    return "idle"
+}
+
+// (tree/pressed tree): the element the pointer is down on, or 0
+pressed_element() -> int {
+    if !mu_down || mu_dragged { return 0 }
+    return element_at(mu_press)
+}
+
+node_name(h: int) -> string { return els[h - 1].name }
+
+// The first element that has that key, or 0
+element_keyed(key: string) -> int {
+    for h in mu_order { if els[h - 1].key == key { return h } }
+    return 0
+}
+
+// The element of that path, or 0
+element_at(path: string) -> int {
+    if path == "" { return 0 }
+    for i in 0..els.len { if els[i].path == path { return i + 1 } }
+    return 0
+}
+
+scroll_position(h: int) -> float { return scrolled(els[h - 1].path) }
+scroll_limit(h: int) -> float { return els[h - 1].limit }
+
+// tree.sls node-visible-bounds: as much of an element as the scroll views
+// around it show
+visible_box(h: int) -> Bounds {
+    b = node_bounds(h)
+    p = els[h - 1].parent
+    while p > 0 {
+        if els[p - 1].kind == k_scroll || els[p - 1].kind == k_lazy {
+            o = node_bounds(p)
+            x = fmax(b.x, o.x)
+            y = fmax(b.y, o.y)
+            w = fmin(b.x + b.width, o.x + o.width) - x
+            hh = fmin(b.y + b.height, o.y + o.height) - y
+            // a hair's breadth, which is a row that ends where the view
+            // begins, is nothing
+            b = bounds(x, y, if w < 0.0000001 { 0.0 } else { w }, if hh < 0.0000001 { 0.0 } else { hh })
+        }
+        p = els[p - 1].parent
+    }
+    return b
+}
+
+// view.sls draw: whether any of an element is there to paint
+on_show(b: Bounds) -> bool {
+    return b.width > 0.0 && b.height > 0.0 && b.x < (mu_w as float) && b.y < (mu_h as float) && b.x + b.width > 0.0 && b.y + b.height > 0.0
 }
 
 // The lines going by: which, and when each began
@@ -2053,7 +3253,11 @@ paint_all(rn: @keep ptr) {
 paint_own(rn: @keep ptr, h: int) {
     for i in 0..pt_h.len {
         if pt_h[i] == h {
-            mu_rn = rn
+            // it draws in its own box and no further
+            b = visible_box(h)
+            if !on_show(b) { return }
+            fresh_brush()
+            mu_rn = clipped(rn, b.x, b.y, b.width, b.height)
             call1i(pt_fn[i], h)
             return
         }
@@ -2067,24 +3271,27 @@ paint_own(rn: @keep ptr, h: int) {
     } else if k == k_label {
         centred(rn, h, e.x, e.w, text_colour(h))
     } else if k == k_skeleton {
-        vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, radius("mark")), colour(tone(h, "control")))
+        vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, size_of(h, "radius", "mark")), colour(tone(h, "control")))
     } else if k == k_progress {
         paint_range(rn, h)
     } else if is_control(k) {
-        ring = space("ring")
+        ring = size_of(h, "space", "ring")
         r = radius_of(h)
         plain = e.icon != "" || e.plain
         primary = k == k_button && e.selected
         over = mu_hover == h
         border = 1.0
         if plain || primary { border = 0.0 }
+        down = pressed_element() == h
         face = "control"
         if over { face = "hover" }
+        if down { face = "pressed" }
         if primary {
             face = "accent"
             if over { face = "accent-hover" }
+            if down { face = "accent-pressed" }
         }
-        ringed = mu_focus == e.key && enabled(h) && (mu_keyed || k == k_field)
+        ringed = mu_focus == e.path && enabled(h) && (mu_keyed || k == k_field)
         if ringed {
             vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, r + ring), colour(tone(h, "focus")))
         }
@@ -2093,7 +3300,7 @@ paint_own(rn: @keep ptr, h: int) {
             if e.err != "" { edge_colour = "danger" }
             vg.fill(vg.rrect(rn, e.x + ring, e.y + ring, e.w - 2.0 * ring, e.h - 2.0 * ring, r), colour(tone(h, edge_colour)))
         }
-        if !plain || primary || over || ringed {
+        if !plain || primary || over || down || ringed {
             vg.fill(vg.rrect(rn, e.x + ring + border, e.y + ring + border, e.w - 2.0 * (ring + border), e.h - 2.0 * (ring + border), fmax(0.0, r - border)), colour(tone(h, face)))
         }
         tint = tone(h, "text")
@@ -2105,25 +3312,25 @@ paint_own(rn: @keep ptr, h: int) {
             // none, a caret after it, and what is wrong underneath
             edge = ring + 1.0
             ih = e.h - 2.0 * edge - error_height(h)
-            tx = e.x + fmax(edge, space("md"))
+            tx = e.x + fmax(edge, size_of(h, "space", "md"))
             tw = 0.0
             if e.text != "" { tw = left_line(rn, h, e.text, tx, e.y + edge, ih, font_size(h), tone(h, "text")) }
             else { left_line(rn, h, e.name, tx, e.y + edge, ih, font_size(h), tone(h, "muted")) }
-            if mu_focus == e.key && enabled(h) {
+            if mu_focus == e.path && enabled(h) {
                 bar = fmin(ih, 1.3 * font_size(h))
                 vg.fill(vg.rect(rn, tx + tw, e.y + edge + (ih - bar) / 2.0, 2.0, bar), colour(tone(h, "accent")))
             }
-            if e.err != "" { left_line(rn, h, e.err, e.x + space("lg"), e.y + edge + ih, error_height(h), type_size("caption"), tone(h, "danger")) }
+            if e.err != "" { left_line(rn, h, e.err, e.x + size_of(h, "space", "lg"), e.y + edge + ih, error_height(h), size_of(h, "type", "caption"), tone(h, "danger")) }
         } else if k == k_checkbox {
             // paint-check: the mark in the middle, or before its label
             side = fmax(18.0, 3.0 + font_size(h))
             mx = e.x + (e.w - side) / 2.0
             if e.icon == "" {
-                mx = e.x + space("lg")
-                left_line(rn, h, e.name, mx + side + space("sm"), e.y, e.h, font_size(h), tone(h, "text"))
+                mx = e.x + size_of(h, "space", "lg")
+                left_line(rn, h, e.name, mx + side + size_of(h, "space", "sm"), e.y, e.h, font_size(h), tone(h, "text"))
             }
             my = e.y + (e.h - side) / 2.0
-            mr = radius("mark")
+            mr = size_of(h, "radius", "mark")
             if e.value {
                 vg.fill(vg.rrect(rn, mx, my, side, side, mr), colour(tone(h, "accent")))
                 shape(rn, [0.17, 0.50, 0.27, 0.40, 0.43, 0.56, 0.73, 0.24, 0.83, 0.34, 0.43, 0.77], mx, my, side, tone(h, "on-accent"))
@@ -2149,14 +3356,65 @@ refresh() {
     vg.scene_present(mu_scene)
 }
 
-// The control under (x, y), or 0
-hit(x: float, y: float) -> int {
+// tree.sls target: what is under (x, y): the last in moi's order of the
+// controls, the scroll views that have somewhere to go and what has gestures.
+// One that is disabled is in the way of what is under it, and what it is in
+// may be scrolled still; one that is inert, or gone from the front, is as if
+// nothing were there.
+target(x: float, y: float) -> int {
     found = 0
-    for i in 0..els.len {
-        e = els[i]
-        if is_control(e.kind) && available(i + 1) && inside(i + 1, x, y) && in_view(i + 1, x, y) { found = i + 1 }
+    for h in mu_order {
+        if (is_control(els[h - 1].kind) || scrollable(h) || gesture_of(h) != null) && inside(h, x, y) && in_view(h, x, y) {
+            if available(h) { found = h }
+            else {
+                found = 0
+                if !inert(h) { found = scroller(els[h - 1].parent, 0.0) }
+            }
+        }
     }
     return found
+}
+
+scrollable(h: int) -> bool { return (els[h - 1].kind == k_scroll || els[h - 1].kind == k_lazy) && els[h - 1].limit > 0.0 }
+
+// tree.sls pick-axis: the nearest scroll view from h up that can go that way,
+// or the nearest that can go at all, or 0
+scroller(h: int, way: float) -> int {
+    first = 0
+    p = h
+    while p > 0 {
+        if scrollable(p) && available(p) {
+            if first == 0 { first = p }
+            pos = scroll_position(p)
+            if (way > 0.0 && pos < els[p - 1].limit) || (way < 0.0 && pos > 0.0) { return p }
+        }
+        p = els[p - 1].parent
+    }
+    return first
+}
+
+gesture_of(h: int) -> ptr {
+    for i in 0..gs_h.len { if gs_h[i] == h { return gs_fn[i] } }
+    return null
+}
+
+// What a gesture made on h says to the app
+gesture(h: int, event: Msg) -> Msg {
+    if h == 0 { return no_msg() }
+    f = gesture_of(h)
+    if f == null { return no_msg() }
+    return asked_of(f, event)
+}
+asked_of(f: fn, event: Msg) -> Msg {
+    let m: Msg = call(f, event)
+    return m
+}
+
+// The control under (x, y), or 0
+hit(x: float, y: float) -> int {
+    h = target(x, y)
+    if h == 0 || !is_control(els[h - 1].kind) { return 0 }
+    return h
 }
 
 inside(h: int, x: float, y: float) -> bool {
@@ -2179,40 +3437,112 @@ in_view(h: int, x: float, y: float) -> bool {
 // steps, a step two rows for a lazy column and 44 for the rest. v > 0 is
 // toward the top. moi eases there; this is there at once.
 wheel(x: float, y: float, v: float) -> bool {
-    found = 0
-    for i in 0..els.len {
-        if (els[i].kind == k_scroll || els[i].kind == k_lazy) && inside(i + 1, x, y) && in_view(i + 1, x, y) { found = i + 1 }
-    }
+    h = target(x, y)
+    if h == 0 || v == 0.0 { return false }
+    found = scroller(h, -v)
     if found == 0 { return false }
     e = els[found - 1]
     step = 44.0
     if e.kind == k_lazy { step = fmin(144.0, fmin(2.0 * e.pad, 0.875 * e.h)) }
-    scroll_to(e.key, scrolled(e.key) - v * step)
+    scroll_to(e.path, scrolled(e.path) - v * step)
     describe()
     return true
 }
 
-// A tap: the message of the control under it, to the app, and the view of
-// what the app then holds
-tap(x: float, y: float) -> bool {
-    h = hit(x, y)
-    was = mu_focus
-    mu_focus = ""
+// ---- the pointer: tree.sls pointer! ----
+
+// Down at (x, y), at that second. What it is on takes the keyboard, if it is
+// a control; anything else takes the keyboard from what had it.
+press(x: float, y: float, second: float) {
+    h = target(x, y)
     mu_keyed = false
-    mu_grab = ""
-    if h == 0 { return was != "" }
-    // what is tapped takes the keyboard; a field says nothing yet
-    mu_focus = els[h - 1].key
-    if els[h - 1].kind == k_field { return true }
-    // a slider waits for where it is let go of
-    if els[h - 1].kind == k_slider {
-        mu_grab = els[h - 1].key
-        mu_gx = x
-        mu_gy = y
-        mu_dragged = false
+    mu_focus = ""
+    if h != 0 && is_control(els[h - 1].kind) { mu_focus = els[h - 1].path }
+    mu_down = h != 0
+    mu_press = if h == 0 { "" } else { els[h - 1].path }
+    mu_gx = x
+    mu_gy = y
+    mu_since = second
+    mu_dragged = false
+    mu_drag = ""
+}
+
+// Moved to (x, y): whether there is anything new to draw. A press becomes a
+// drag 8 from where it was: of a slider, or of the scroll view it is in, or
+// a gesture of the element's.
+drag(x: float, y: float) -> bool {
+    if !mu_down { return false }
+    dx = x - mu_gx
+    dy = y - mu_gy
+    began = !mu_dragged && dx * dx + dy * dy > 64.0
+    if began { mu_dragged = true }
+    if !mu_dragged { return false }
+    if mu_drag != "" {
+        scroll_to(mu_drag, mu_drag_from - dy)
+        describe()
         return true
     }
-    tell(els[h - 1].msg)
+    h = element_at(mu_press)
+    if h == 0 { return began }
+    if els[h - 1].kind == k_slider { return available(h) && slider_pointer(h, x) }
+    if began && fmagnitude(dy) >= fmagnitude(dx) {
+        p = scroller(h, -dy)
+        if p != 0 {
+            mu_drag = els[p - 1].path
+            mu_drag_from = scroll_position(p)
+            mu_focus = ""
+            scroll_to(mu_drag, mu_drag_from - dy)
+            describe()
+            return true
+        }
+    }
+    return said(gesture(h, msg_of("drag", [float_part(x), float_part(y), float_part(dx), float_part(dy)]))) || began
+}
+
+// Let go of at (x, y), at that second: a tap, if it is on what was pressed,
+// or a long press after half of one; or the end of a drag. moi's scroll view
+// goes on by itself when it is let go of in passing; here it stops.
+release(x: float, y: float, second: float) -> bool {
+    if !mu_down { return false }
+    mu_down = false
+    if mu_drag != "" {
+        mu_drag = ""
+        return true
+    }
+    h = element_at(mu_press)
+    if h == 0 { return true }
+    dx = x - mu_gx
+    dy = y - mu_gy
+    if dx * dx + dy * dy > 64.0 { mu_dragged = true }
+    if els[h - 1].kind == k_slider {
+        if available(h) { slider_pointer(h, x) }
+        return true
+    }
+    if mu_dragged {
+        said(gesture(h, msg_of("drag-end", [float_part(x), float_part(y), float_part(dx), float_part(dy)])))
+        return true
+    }
+    if target(x, y) != h { return true }
+    at = [float_part(x), float_part(y)]
+    if second - mu_since >= 0.5 && gesture_of(h) != null {
+        said(gesture(h, msg_of("long-press", at)))
+        return true
+    }
+    if !said(activated(h)) { said(gesture(h, msg_of("tap", at))) }
+    return true
+}
+
+// tree.sls activate: what a control says when it is chosen
+activated(h: int) -> Msg {
+    k = els[h - 1].kind
+    if available(h) && (k == k_button || k == k_checkbox || k == k_switch || k == k_radio) { return els[h - 1].msg }
+    return no_msg()
+}
+
+// A message to the app, if it is one, and the view of what the app then holds
+said(m: Msg) -> bool {
+    if m.tag == "" { return false }
+    tell(m)
     describe()
     return true
 }
@@ -2252,18 +3582,8 @@ slider_step(h: int, key: string) -> bool {
     return slider_set(h, e.low + e.step * (k + count))
 }
 
-// The pointer let go of (up), or moved, with a slider under its press: a
-// move counts once it has gone 8 from there
-slid(x: float, y: float, up: bool) -> bool {
-    if mu_grab == "" { return false }
-    h = focused()
-    if h == 0 || els[h - 1].key != mu_grab {
-        mu_grab = ""
-        return false
-    }
-    if (x - mu_gx) * (x - mu_gx) + (y - mu_gy) * (y - mu_gy) > 64.0 { mu_dragged = true }
-    if up { mu_grab = "" }
-    else if !mu_dragged { return false }
+// Where along its track the pointer is
+slider_pointer(h: int, x: float) -> bool {
     t = track_of(h)
     if t.width <= 0.0 { return false }
     e = els[h - 1]
@@ -2275,17 +3595,17 @@ slid(x: float, y: float, up: bool) -> bool {
 radio_move(h: int, back: bool) -> bool {
     all = make([]int, 0)
     here = 0
-    for i in 0..els.len {
-        if els[i].kind == k_radio && els[i].group == els[h - 1].group && available(i + 1) {
-            if i + 1 == h { here = all.len }
-            all.push(i + 1)
+    for i in mu_order {
+        if els[i - 1].kind == k_radio && els[i - 1].group == els[h - 1].group && available(i) {
+            if i == h { here = all.len }
+            all.push(i)
         }
     }
     if all.len < 2 { return false }
     to = (here + 1) % all.len
     if back { to = (here + all.len - 1) % all.len }
     e = els[all[to] - 1]
-    mu_focus = e.key
+    mu_focus = e.path
     tell(e.msg)
     describe()
     return true
@@ -2303,6 +3623,9 @@ key_name(key: string) -> string {
     if key == "End" { return "end" }
     if key == "Page_Up" { return "page-up" }
     if key == "Page_Down" { return "page-down" }
+    if key == "Escape" { return "escape" }
+    if key == "Tab" { return "tab" }
+    if key == "ISO_Left_Tab" { return "backtab" }
     return key
 }
 
@@ -2311,7 +3634,7 @@ focused() -> int {
     if mu_focus == "" { return 0 }
     for i in 0..els.len {
         k = els[i].kind
-        if is_control(k) && els[i].key == mu_focus && available(i + 1) { return i + 1 }
+        if is_control(k) && els[i].path == mu_focus && available(i + 1) { return i + 1 }
     }
     return 0
 }
@@ -2337,6 +3660,12 @@ pressed(name: string) -> bool {
 // BackSpace takes the field's last character, Enter submits its form
 key_to(key: string) -> bool {
     h = focused()
+    if key == "escape" {
+        // out of what has the keyboard, and back, where the view says how
+        mu_focus = ""
+        return said(els[top_el() - 1].back) || h != 0
+    }
+    if key == "tab" || key == "backtab" { return traverse(key == "backtab") }
     if h == 0 { return false }
     enter = key == "enter"
     arrow = key == "left" || key == "right" || key == "up" || key == "down"
@@ -2360,6 +3689,13 @@ key_to(key: string) -> bool {
         describe()
         return true
     }
+    if enter && els[h - 1].submit.tag != "" {
+        if els[h - 1].err != "" { return false }
+        m = els[h - 1].submit
+        mu_focus = ""
+        said(m)
+        return true
+    }
     if enter {
         f = form_of(h)
         if f == 0 || els[f - 1].msg.tag == "" { return false }
@@ -2370,30 +3706,76 @@ key_to(key: string) -> bool {
     return false
 }
 
-fire(x: float, y: float) {
-    if tap(x, y) {
-        mu_hover = hit(x, y)
-        refresh()
+// tree.sls traverse!: Tab, to the control after the one that has the
+// keyboard, or the first on show; and as far of the scroll views it is in as
+// it takes to show it
+traverse(back: bool) -> bool {
+    items = make([]int, 0)
+    for h in mu_order { if is_control(els[h - 1].kind) && available(h) { items.push(h) } }
+    if items.len == 0 { return false }
+    h = focused()
+    to = 0
+    for i in 0..items.len {
+        if items[i] == h {
+            j = if back { i - 1 } else { i + 1 }
+            if j >= 0 && j < items.len { to = items[j] }
+        }
     }
+    for i in 0..items.len {
+        k = if back { items[items.len - 1 - i] } else { items[i] }
+        b = visible_box(k)
+        if to == 0 && b.width > 0.0 && b.height > 0.0 { to = k }
+    }
+    if to == 0 { to = if back { items[items.len - 1] } else { items[0] } }
+    mu_focus = els[to - 1].path
+    reveal(to)
+    return true
+}
+
+reveal(h: int) {
+    path = els[h - 1].path
+    around = make([]string, 0)
+    p = els[h - 1].parent
+    while p > 0 {
+        if els[p - 1].kind == k_scroll || els[p - 1].kind == k_lazy { around.push(els[p - 1].path) }
+        p = els[p - 1].parent
+    }
+    for at in around {
+        i = element_at(path)
+        o = element_at(at)
+        if i != 0 && o != 0 {
+            d = els[i - 1].y - els[o - 1].y
+            end = d + els[i - 1].h - els[o - 1].h
+            by = 0.0
+            if d < 0.0 { by = d } else if end > 0.0 { by = fmin(d, end) }
+            if by != 0.0 {
+                scroll_to(at, scrolled(at) + by)
+                describe()
+            }
+        }
+    }
+}
+
+second_now() -> float { return (now_monotonic_ms() as float) / 1000.0 }
+
+pressed_at(x: float, y: float) {
+    press(x, y, second_now())
+    refresh()
 }
 
 moved(x: float, y: float) {
     mu_px = x
     mu_py = y
-    if slid(x, y, false) {
-        mu_hover = hit(x, y)
-        refresh()
-        return
-    }
+    new = drag(x, y)
     h = hit(x, y)
-    if h != mu_hover {
+    if h != mu_hover || new {
         mu_hover = h
         refresh()
     }
 }
 
 let_go(x: float, y: float) {
-    if slid(x, y, true) {
+    if release(x, y, second_now()) {
         mu_hover = hit(x, y)
         refresh()
     }
@@ -2411,6 +3793,7 @@ on_message(dispatch: @keep fn) { mu_dispatch = box_closure(dispatch) }
 run(title: string) {
     mu_windowed = true
     mu_title = title
+    mu_motion = os_getenv("MOI_MOTION") != null
     tell(msg("start"))
     describe()
     ui.window(mu_title, mu_w, mu_h) {
@@ -2418,7 +3801,7 @@ run(title: string) {
         mu_scene = vg.node_scene(rn)
         mu_canvas = vg.scene_canvas(mu_scene)
         paint_all(rn)
-        ui.canvas_on_click(mu_canvas) callback |x: float, y: float| { fire(x, y) }
+        ui.canvas_on_click(mu_canvas) callback |x: float, y: float| { pressed_at(x, y) }
         ui.canvas_on_release(mu_canvas) callback |x: float, y: float| { let_go(x, y) }
         ui.canvas_on_move(mu_canvas) callback |x: float, y: float| { moved(x, y) }
         ui.canvas_on_text(mu_canvas) callback |text: string| { if typed(text) { refresh() } }
@@ -2464,6 +3847,7 @@ num(f: float) -> string {
         v = 0.0 - v
     }
     n = (v * 100.0 + 0.5) as int
+    if n == 0 { sign = "" }
     whole = n / 100
     frac = n % 100
     if frac == 0 { return "${sign}${whole}" }
@@ -2481,15 +3865,15 @@ find_el(spec: string) -> int {
     above = ""
     if n > 1 { above = string_array_get(parts, 0) }
     found = 0
-    for i in 0..els.len {
-        if found == 0 && els[i].key == key {
+    for i in mu_order {
+        if found == 0 && els[i - 1].key == key {
             ok = above == ""
-            p = els[i].parent
+            p = els[i - 1].parent
             while p > 0 {
                 if els[p - 1].key == above { ok = true }
                 p = els[p - 1].parent
             }
-            if ok { found = i + 1 }
+            if ok { found = i }
         }
     }
     string_array_free(parts)
@@ -2513,16 +3897,51 @@ dump_el(h: int) {
     for c in kids_of(h) { dump_el(c) }
 }
 
-// A press and a release, that far across the element and half way down it
-press_at(h: int, across: float) {
+// The place a step names: key, the middle of that control, or key@0.25 a
+// quarter of the way across it, or key@0.5:0.1 near the top of it too. None
+// is said, and is far off.
+place_of(spec: string) -> Bounds {
+    parts = string_split(spec, "@")
+    h = find_el(string_array_get(parts, 0))
+    across = 0.5
+    down = 0.5
+    if string_array_size(parts) > 1 {
+        at = string_split(string_array_get(parts, 1), ":")
+        across = string_get_float(string_array_get(at, 0))
+        if string_array_size(at) > 1 { down = string_get_float(string_array_get(at, 1)) }
+        string_array_free(at)
+    }
+    string_array_free(parts)
     if h == 0 {
-        println("no element to press")
+        println("no element ${spec}")
+        return bounds(-1.0, -1.0, 0.0, 0.0)
+    }
+    b = node_bounds(h)
+    return bounds(b.x + b.width * across, b.y + b.height * down, 0.0, 0.0)
+}
+
+// A press and a release there
+press_at(spec: string) {
+    p = place_of(spec)
+    press(p.x, p.y, 0.0)
+    release(p.x, p.y, 0.08)
+}
+
+// A gesture from there: "hold", a press for a second, or "dx:dy", a drag
+// that far
+gesture_at(spec: string, what: string) {
+    p = place_of(spec)
+    press(p.x, p.y, 0.0)
+    if what == "hold" {
+        release(p.x, p.y, 1.0)
         return
     }
-    x = els[h - 1].x + els[h - 1].w * across
-    y = els[h - 1].y + els[h - 1].h / 2.0
-    tap(x, y)
-    slid(x, y, true)
+    far = string_split(what, ":")
+    dx = string_get_float(string_array_get(far, 0))
+    dy = string_get_float(string_array_get(far, 1))
+    string_array_free(far)
+    drag(p.x + dx, p.y + dy)
+    release(p.x + dx, p.y + dy, 1.0)
 }
 
 // Whether a message is the one a step spells: its tag and its parts, with
@@ -2602,8 +4021,11 @@ finish_work() {
 // tools/aether.ss --oracle writes moi's own: no window is opened. taps
 // names controls, with spaces between: each is tapped in its middle first,
 // in order. key~v is the wheel turned v steps over key's middle, key=text
-// a field tapped and text typed in it, key^enter that key to whatever has
-// the keyboard, key@0.25 a press a quarter of the way across key, !key
+// a field tapped and text typed in it, ␣ in it being a space, key^enter that key to whatever has
+// the keyboard, key@0.25 a press a quarter of the way across key and key@0.5:0.1 one near
+// the top of it, +60 a minute gone by, key%hold a long press of
+// it, key%0:60 a drag from its middle 60 down (key@0.5:0.1%0:60 from near its
+// top), !key
 // the timer key coming due, and <key and <key:tag:part:part what work or a
 // source sends coming in (await). >name is the dialog that is up answered
 // with the file or folder of that name in the directory MOI_FILES, and >
@@ -2621,32 +4043,45 @@ dump(w: int, h: int, taps: string) {
             turn = string_split(key, "~")
             said = string_split(key, "=")
             push = string_split(key, "^")
-            part = string_split(key, "@")
+            made = string_split(key, "%")
             f = find_el(string_array_get(turn, 0))
-            if string_char_at(key, 0) == 33 { timer_fire(string_substring(key, 1, string_length(key))) }
+            if string_char_at(key, 0) == 43 { mu_gone = mu_gone + string_get_int(string_substring(key, 1, string_length(key))) }
+            else if string_char_at(key, 0) == 33 { timer_fire(string_substring(key, 1, string_length(key))) }
             else if string_char_at(key, 0) == 60 { await(string_substring(key, 1, string_length(key))) }
             else if string_char_at(key, 0) == 62 {
                 name = string_substring(key, 1, string_length(key))
                 if dg_asked == "" { println("no dialog is up") }
                 else { dialog_done(if name == "" { "" } else { "${os_getenv("MOI_FILES")}/${name}" }, dg_asked == "folder") }
             } else if string_array_size(said) > 1 {
-                f = find_el(string_array_get(said, 0))
-                press_at(f, 0.5)
-                typed(string_array_get(said, 1))
+                press_at(string_array_get(said, 0))
+                typed(string_replace_all(string_array_get(said, 1), "␣", " "))
             } else if string_array_size(push) > 1 { pressed(string_array_get(push, 1)) }
-            else if string_array_size(part) > 1 { press_at(find_el(string_array_get(part, 0)), string_get_float(string_array_get(part, 1))) }
-            else if f == 0 { println("no element ${key}") }
+            else if string_array_size(made) > 1 { gesture_at(string_array_get(made, 0), string_array_get(made, 1)) }
+            else if string_array_size(turn) > 1 && f == 0 { println("no element ${key}") }
             else if string_array_size(turn) > 1 { wheel(els[f - 1].x + els[f - 1].w / 2.0, els[f - 1].y + els[f - 1].h / 2.0, string_get_float(string_array_get(turn, 1))) }
-            else { press_at(f, 0.5) }
+            else { press_at(key) }
             string_array_free(turn)
             string_array_free(said)
             string_array_free(push)
-            string_array_free(part)
+            string_array_free(made)
         }
     }
     string_array_free(keys)
     finish_work()
     for c in kids_of(1) { dump_el(c) }
+    // what each element that paints itself paints
+    mu_noting = true
+    for h in mu_order {
+        for i in 0..pt_h.len {
+            if pt_h[i] == h && on_show(visible_box(h)) {
+                mu_note = "paint ${els[h - 1].key}\n"
+                fresh_brush()
+                call1i(pt_fn[i], h)
+                print(mu_note)
+            }
+        }
+    }
+    mu_noting = false
     if dg_asked != "" { println("dialog ${dg_asked}") }
     for p in panes { print("window ${p.w} ${p.h} ${p.title}\n${p.painted}") }
     // nothing is left running

@@ -1,15 +1,16 @@
 (library (aether host)
-  (export ask! asked answer! take-answer! clock
-          opened! closed! painting painted! panes)
+  (export ask! asked answer! take-answer! clock later! today num
+          opened! closed! painting painted! panes noting noted! heard! heard)
   (import (chezscheme))
 
   ;; tools/aether/host.sls -- what the check stands in for of moi's host. A
   ;; system dialog needs somebody to answer it, and a second window somewhere
   ;; to show it. The copy of an app that --oracle makes is given (aether
   ;; documents), (aether window) and (aether canvas) in place of moi's own
-  ;; libraries of those names. Each is moi's, but that a dialog is answered by
-  ;; the step >name (oracle.sls), and that what is painted in a second window
-  ;; is noted too, to be compared. Reading, writing and listing files, and the
+  ;; libraries of those names, and (aether sound) in place of his moi-sound.
+  ;; Each is moi's, but that a dialog is answered by the step >name
+  ;; (oracle.sls), and that what is painted, and what is played, is noted, to be
+  ;; compared. Reading, writing and listing files, and the
   ;; windows themselves, are left to moi's.
   ;;
   ;; Copyright (c) 2026 Paul Hammant. MIT: see LICENSE at the root of this tree.
@@ -24,10 +25,35 @@
   (define (answer! what) (set! asked-for #f) (set! done what))
   (define (take-answer!) (let ([what done]) (set! done #f) what))
 
-  ;; The time, which MOI_CLOCK fixes: seconds from 1970
+  ;; The time, which MOI_CLOCK fixes: seconds from 1970, and those that the
+  ;; steps +seconds have let go by
+  (define gone 0)
+  (define (later! seconds) (set! gone (+ gone seconds)))
   (define (clock)
     (let ([told (getenv "MOI_CLOCK")])
-      (if told (make-time 'time-utc 0 (string->number told)) (current-time))))
+      (if told (make-time 'time-utc 0 (+ gone (string->number told))) (current-time))))
+  ;; (current-date), of that time: where this is, as his is
+  (define (today) (time-utc->date (clock)))
+
+  ;; A length, to a hundredth
+  (define (num v)
+    (let* ([neg (< v 0)] [n (exact (floor (+ (* (abs (inexact v)) 100) 1/2)))]
+           [whole (quotient n 100)] [frac (remainder n 100)])
+      (string-append (if (and neg (> n 0)) "-" "") (number->string whole)
+        (cond [(zero? frac) ""]
+              [(zero? (remainder frac 10)) (format ".~a" (quotient frac 10))]
+              [(< frac 10) (format ".0~a" frac)]
+              [else (format ".~a" frac)]))))
+
+  ;; What an element's painter draws, while it is asked to paint and nothing is
+  ;; drawn: the lines so far, last first, or #f
+  (define noting (make-parameter #f))
+  (define (noted! line) (noting (cons line (noting))))
+
+  ;; What has been done with sounds, oldest first
+  (define sounds '())
+  (define (heard! line) (set! sounds (append sounds (list line))))
+  (define (heard) sounds)
 
   ;; The windows open, oldest first: id, title, width, height, and what is painted
   (define windows '())

@@ -1,0 +1,100 @@
+// moi_sound -- short sounds, loaded once and played over one another: what
+// an app uses of moi-sound, on Aether's std.audio.
+//
+//   clip = moi_sound.load("complete.wav", bytes)     // none if it is no sound
+//   moi_sound.play(clip!, 0.55)
+//   moi_sound.unload(clip!)
+//
+// Each play is a voice of its own, so that one begun before the last has
+// ended does not cut it off. A machine with nothing to play on is no error:
+// load gives none, or play false.
+//
+// Written afresh for this, not translated: moi-sound is Scheme over a mixer in
+// C, and std.audio is Aether's own. moi-sound does more: pitch, pan, looping,
+// fades, groups and a voice to be stopped, all of which std.audio has too.
+//
+// Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE at the root of this tree.
+
+import std.audio
+import std.strbuilder
+
+exports ( load, play, unload, silent, done )
+
+struct Clip { id: int, name: string, data: byte[] }
+
+// A clip being played, or that has been: a source of std.audio's
+struct Voice { clip: int, source: ptr }
+
+var clips: Clip[] = []
+var voices: Voice[] = []
+var next_id = 0
+var opened = false
+var quiet = false
+var said = ""
+
+// Nothing to be heard: what is played is mixed with no device, and done tells
+// what has been asked for, a line for each, for a check
+silent() { quiet = true }
+done() -> string { return said }
+
+note(line: string) { if quiet { said = "${said}sound ${line}\n" } }
+
+ready() -> bool {
+    if !opened { opened = if quiet { audio.open_headless(48000, 2) } else { audio.open() } }
+    return opened
+}
+
+a_source(data: byte[]) -> ptr {
+    if data.len == 0 { return null }
+    // load_wav takes its bytes as a string
+    all = strbuilder.new(data.len)
+    strbuilder.append_slice(all, data)
+    source, err = audio.load_wav(strbuilder.finish(all), data.len)
+    if err != "" { return null }
+    return source
+}
+
+// A sound's bytes, WAV or another kind std.audio reads, as a clip; none when
+// they are no sound, or there is nothing to play on. name is for done.
+load(name: string, data: byte[]) -> int? {
+    if !ready() { return none }
+    source = a_source(data)
+    if source == null { return none }
+    next_id = next_id + 1
+    clips.push(Clip { id: next_id, name: name, data: data })
+    voices.push(Voice { clip: next_id, source: source })
+    note("load ${name}")
+    return next_id
+}
+
+name_of(id: int) -> string {
+    for c in clips { if c.id == id { return c.name } }
+    return ""
+}
+
+// The clip played from its start, at that volume from 0 to 1, by a voice that
+// has nothing to play, or another where all of its voices have
+play(id: int, volume: float) -> bool {
+    let source: ptr = null
+    for v in voices { if source == null && v.clip == id && !audio.is_playing(v.source) { source = v.source } }
+    if source == null {
+        for c in clips { if c.id == id { source = a_source(c.data) } }
+        if source == null { return false }
+        voices.push(Voice { clip: id, source: source })
+    }
+    note("play ${name_of(id)} ${volume}")
+    audio.seek_ms(source, 0)
+    audio.volume(source, volume)
+    return audio.play(source)
+}
+
+unload(id: int) {
+    note("unload ${name_of(id)}")
+    left = make([]Voice, 0)
+    for v in voices { if v.clip == id { audio.unload(v.source) } else { left.push(v) } }
+    voices = left
+    kept = make([]Clip, 0)
+    for c in clips { if c.id != id { kept.push(c) } }
+    clips = kept
+}
