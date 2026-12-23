@@ -32,7 +32,8 @@ import std.fs (file_exists)
 import std.mem (ptr_to_long)
 import std.os (argv0, os_getenv)
 import std.path (dirname)
-import std.string (string_split, string_array_size, string_array_get, string_array_free, string_get_float)
+import std.string (string_split, string_array_size, string_array_get, string_array_free, string_get_float,
+                   string_length, string_char_at, string_substring, string_trim, string_get_int)
 
 extern box_closure(f: fn) -> ptr
 
@@ -41,7 +42,9 @@ exports (
     run, dump, on_view, on_message,
     inset, surface, column, row, scroll_view, lazy_column, spacer, label, button, icon_button, checkmark,
     size, keyed, selected, typography, corner_radius, transition,
-    content_padding, scroll_indicators, live_region
+    content_padding, scroll_indicators, live_region,
+    FieldError, form, field, checkbox, status, disabled, blank,
+    after_timer, every_timer, cancel_timer
 )
 
 // A message: its tag, and what it carries. '(increment) is msg("increment"),
@@ -51,6 +54,9 @@ struct Msg { tag: string, n: int, s: string }
 msg(tag: string) -> Msg { return Msg { tag: tag, n: 0, s: "" } }
 msg_n(tag: string, n: int) -> Msg { return Msg { tag: tag, n: n, s: "" } }
 msg_s(tag: string, s: string) -> Msg { return Msg { tag: tag, n: 0, s: s } }
+
+// What a form says is wrong with a field: the field's key, and the message
+struct FieldError { key: string, text: string }
 
 // layout.sls's share of a span: a weight of what is left, between limits.
 // high < 0 is no upper limit; weight < 0 is no dimension given (moi's #f).
@@ -71,6 +77,8 @@ const k_row = 7
 const k_scroll = 8
 const k_checkbox = 9
 const k_lazy = 10
+const k_field = 11
+const k_skeleton = 12
 
 // An element of the view as last described. wset and hset say what size
 // gave it: 0 nothing, 1 #f, 2 a length or a share (ww, wlo, whi).
@@ -84,6 +92,7 @@ struct El {
     mtag: string, mn: int, ms: string,
     ps: float, pt: float, pe: float, pb: float,
     count: int, first: int,
+    disabled: bool, compact: bool, form: bool, text: string, err: string,
     x: float, y: float, w: float, h: float
 }
 
@@ -116,6 +125,8 @@ var p_weight = ""
 var p_tcolor = ""
 var p_rad = -1.0
 var p_selected = false
+var p_disabled = false
+var p_compact = false
 var p_padded = false
 var p_ps = 0.0
 var p_pt = 0.0
@@ -125,6 +136,24 @@ var p_pb = 0.0
 // A lazy column's rows: the element, and the function that describes row i
 var lz_h: int[] = []
 var lz_fn: ptr[] = []
+
+// What each form says is wrong: the form, the field's key, the message
+var fe_form: int[] = []
+var fe_key: string[] = []
+var fe_msg: string[] = []
+
+// The timers the app has asked for and not had yet: key, whether it
+// repeats, how often it has gone, and the host's timer for it (0 with no
+// window)
+var tm_key: string[] = []
+var tm_every: bool[] = []
+var tm_count: int[] = []
+var tm_id: int[] = []
+var tm_secs: float[] = []
+
+// The control the keyboard is in, by key
+var mu_focus = ""
+var mu_windowed = false
 
 // How far each scroll view is scrolled, by key: the elements are made
 // again for every view, and this is what stays
@@ -143,6 +172,7 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
         mtag: m.tag, mn: m.n, ms: m.s,
         ps: p_ps, pt: p_pt, pe: p_pe, pb: p_pb,
         count: 0, first: 0,
+        disabled: p_disabled, compact: p_compact, form: false, text: "", err: "",
         x: 0.0, y: 0.0, w: 0.0, h: 0.0
     }
     if p_keyed { e.key = p_key }
@@ -156,6 +186,8 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
     p_tcolor = ""
     p_rad = -1.0
     p_selected = false
+    p_disabled = false
+    p_compact = false
     p_padded = false
     p_ps = 0.0
     p_pt = 0.0
@@ -190,6 +222,54 @@ lazy_column(_ctx: ptr, key: string, count: int, extent: float, render: @keep fn)
     lz_h.push(h)
     lz_fn.push(box_closure(render))
     return h
+}
+
+// (tree/form key content errors attempt pending? submit): a scroll view
+// whose fields are told what is wrong with them, that Enter in a field
+// submits, and that takes nothing while pending. attempt, which moi uses to
+// put the keyboard in the first field in error, is not used here yet.
+form(_ctx: ptr, key: string, errors: FieldError[], attempt: int, pending: bool, submit: Msg) -> int {
+    h = make_el(h_of(_ctx), k_scroll, key, "", 0.0, "", "", false, submit)
+    els[h - 1].form = true
+    if pending { els[h - 1].disabled = true }
+    for e in errors {
+        fe_form.push(h)
+        fe_key.push(e.key)
+        fe_msg.push(e.text)
+    }
+    return h
+}
+
+// (tree/field key name text on-change): a line of text to edit. A change
+// is the message (change text).
+field(_ctx: ptr, key: string, name: string, text: string, change: string) -> int {
+    h = make_el(h_of(_ctx), k_field, key, name, 0.0, "", "", false, msg(change))
+    els[h - 1].text = text
+    f = form_of(h)
+    for i in 0..fe_form.len { if fe_form[i] == f && fe_key[i] == key { els[h - 1].err = fe_msg[i] } }
+    return h
+}
+
+// (tree/checkbox key name checked? message): a mark and its label
+checkbox(_ctx: ptr, key: string, name: string, checked: bool, m: Msg) -> int { return make_el(h_of(_ctx), k_checkbox, key, name, 0.0, "", "", checked, m) }
+
+// controls.sls status: a message, and a bar for what is loading, in a
+// column as high as they are
+status(_ctx: ptr, key: string, kind: string, text: string) -> int {
+    p_compact = true
+    c = make_el(h_of(_ctx), k_column, key, "", space("sm"), "center", "", false, msg(""))
+    p_fsize = type_size("body")
+    p_weight = "medium"
+    p_tcolor = "text"
+    if kind == "error" { p_tcolor = "danger" }
+    make_el(c, k_label, "message", text, 0.0, "", "", false, msg(""))
+    if kind == "loading" {
+        p_wset = 1
+        p_hset = 2
+        p_h = fixed(12.0)
+        make_el(c, k_skeleton, "progress", "", 0.0, "", "", false, msg(""))
+    }
+    return c
 }
 
 // (tree/spacer key)
@@ -254,6 +334,12 @@ corner_radius(_ctx: ptr, r: float) -> int {
     return h_of(_ctx)
 }
 
+// (tree/disabled flag el): it and what is in it take no input, and are drawn faint
+disabled(_ctx: ptr, flag: bool) -> int {
+    if flag { p_disabled = true }
+    return h_of(_ctx)
+}
+
 // (tree/transition curve el): the curve an element moves to a new place
 // by. Nothing moves here yet.
 transition(_ctx: ptr, curve: string) -> int { return h_of(_ctx) }
@@ -309,8 +395,83 @@ scroll_to(key: string, pos: float) {
     sc_pos.push(pos)
 }
 
+// The form an element is in, or 0
+form_of(h: int) -> int {
+    p = h
+    while p > 0 {
+        if els[p - 1].form { return p }
+        p = els[p - 1].parent
+    }
+    return 0
+}
+
+// node-enabled?: not disabled, nor in anything that is
+enabled(h: int) -> bool {
+    p = h
+    while p > 0 {
+        if els[p - 1].disabled { return false }
+        p = els[p - 1].parent
+    }
+    return true
+}
+
+// (for-all char-whitespace? (string->list s))
+blank(s: string) -> bool { return string_length(string_trim(s)) == 0 }
+
+// ---- timers: private/timers.sls. The message is (timer key count). ----
+
+timer_at(key: string) -> int {
+    for i in 0..tm_key.len { if tm_key[i] == key { return i } }
+    return -1
+}
+
+cancel_timer(key: string) {
+    i = timer_at(key)
+    if i < 0 { return }
+    if tm_id[i] != 0 { ui.timer_cancel(tm_id[i]) }
+    tm_key[i] = ""
+}
+
+start_timer(key: string, secs: float, repeats: bool) {
+    cancel_timer(key)
+    id = 0
+    if mu_windowed {
+        ms = (secs * 1000.0) as int
+        if repeats { id = ui.timer(ms) callback { timer_due(key) } }
+        else { id = ui.timer_once(ms) callback { timer_due(key) } }
+    }
+    tm_key.push(key)
+    tm_every.push(repeats)
+    tm_count.push(0)
+    tm_id.push(id)
+    tm_secs.push(secs)
+}
+
+// (state/after key seconds): the timer message once, then
+after_timer(key: string, secs: float) { start_timer(key, secs, false) }
+
+// (state/every key seconds): the timer message each time that long has passed
+every_timer(key: string, secs: float) { start_timer(key, secs, true) }
+
+// A timer is due: its message to the app, and the view of what the app then holds
+timer_fire(key: string) -> bool {
+    i = timer_at(key)
+    if i < 0 { return false }
+    tm_count[i] = tm_count[i] + 1
+    n = tm_count[i]
+    if !tm_every[i] { tm_key[i] = "" }
+    call3(mu_dispatch, "timer", n, key)
+    describe()
+    return true
+}
+
+timer_due(key: string) { if timer_fire(key) { refresh() } }
+
 describe() {
     els = make([]El, 0)
+    fe_form = make([]int, 0)
+    fe_key = make([]string, 0)
+    fe_msg = make([]string, 0)
     lz_h = make([]int, 0)
     lz_fn = make([]ptr, 0)
     root_el() { call0(mu_render) }
@@ -366,12 +527,20 @@ text_colour(h: int) -> long {
 
 is_len(weight: float, low: float, high: float) -> bool { return weight == 0.0 && low == high }
 
+// control-metrics.sls: the room under a field for what is wrong with it.
+// moi breaks a long message into lines; one line is taken here.
+error_height(h: int) -> float {
+    if els[h - 1].err == "" { return 0.0 }
+    return ceil(1.6 * type_size("caption"))
+}
+
 // default-height: a kind's own height, or -1 for none
 default_height(h: int) -> float {
     k = els[h - 1].kind
     line = ceil(1.5 * font_size(h))
     if k == k_label { return fmax(32.0, line) }
     if k == k_button || k == k_checkbox { return fmax(space("control"), line + 2.0 * space("ring")) }
+    if k == k_field { return fmax(space("field"), line + 2.0 * space("ring")) + error_height(h) }
     return -1.0
 }
 
@@ -491,6 +660,7 @@ offset(align: string, room: float) -> float {
 child_shares(parent: int, c: int, width: float, axis: int, across: bool) -> Share {
     e = els[c - 1]
     pk = els[parent - 1].kind
+    if !across && e.hset == 0 && e.compact { return fixed(measure(c, false, width)) }
     runs = (axis == 1 && pk == k_column) || (axis == 2 && pk == k_row)
     if runs && is_container(e.kind) {
         if axis == 1 && !across && !(e.hset == 2) {
@@ -644,13 +814,44 @@ shape(rn: ptr, pts: float[], x: float, y: float, side: float, c: long) {
 paint(rn: ptr, h: int) {
     e = els[h - 1]
     k = e.kind
+    faint = !enabled(h) && k != k_surface && (k == k_label || k == k_button || k == k_checkbox || k == k_field || k == k_skeleton)
+    if faint { vg.group_begin(rn, 0.5) }
+    paint_own(rn, h)
+    if faint { vg.group_end(rn, 0.5) }
+    if k == k_scroll || k == k_lazy {
+        // what is scrolled out of the view is cut off at its edge
+        mu_clips = mu_clips + 1
+        vg.defs(rn, "<clipPath id='mu${mu_clips}'><rect x='${e.x}' y='${e.y}' width='${e.w}' height='${e.h}'/></clipPath>")
+        gp = vg.g(rn)
+        vg.clip_path(gp, "mu${mu_clips}")
+        for c in kids_of(h) { paint(gp, c) }
+        return
+    }
+    for c in kids_of(h) { paint(rn, c) }
+}
+
+// One line, its left edge at x, in the middle of the box's height
+left_line(rn: ptr, h: int, t: string, x: float, y: float, hh: float, s: float, c: long) -> float {
+    if t == "" { return 0.0 }
+    fh = font_of(h)
+    asc = vg.text_paths_ascent_in(fh, s)
+    th = asc + vg.text_paths_descent_in(fh, s)
+    vg.fill(vg.text_path_in(rn, fh, x, y + (hh - th) / 2.0 + asc, s, t), colour(c))
+    return vg.text_paths_width_in(fh, t, s)
+}
+
+paint_own(rn: ptr, h: int) {
+    e = els[h - 1]
+    k = e.kind
     if k == k_root {
         vg.fill(vg.rect(rn, e.x, e.y, e.w, e.h), colour(color("background")))
     } else if k == k_surface {
         vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, radius_of(h)), colour(color("surface")))
     } else if k == k_label {
         centred(rn, h, e.x, e.w, text_colour(h))
-    } else if k == k_button || k == k_checkbox {
+    } else if k == k_skeleton {
+        vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, radius("mark")), colour(color("control")))
+    } else if k == k_button || k == k_checkbox || k == k_field {
         ring = space("ring")
         r = radius_of(h)
         plain = e.icon != ""
@@ -664,18 +865,41 @@ paint(rn: ptr, h: int) {
             face = "accent"
             if over { face = "accent-hover" }
         }
-        if !plain && !primary {
-            vg.fill(vg.rrect(rn, e.x + ring, e.y + ring, e.w - 2.0 * ring, e.h - 2.0 * ring, r), colour(color("outline")))
+        if k == k_field && mu_focus == e.key && enabled(h) {
+            vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, r + ring), colour(color("focus")))
+        }
+        if !plain && !primary && enabled(h) {
+            edge_colour = "outline"
+            if e.err != "" { edge_colour = "danger" }
+            vg.fill(vg.rrect(rn, e.x + ring, e.y + ring, e.w - 2.0 * ring, e.h - 2.0 * ring, r), colour(color(edge_colour)))
         }
         if !plain || primary || over {
             vg.fill(vg.rrect(rn, e.x + ring + border, e.y + ring + border, e.w - 2.0 * (ring + border), e.h - 2.0 * (ring + border), fmax(0.0, r - border)), colour(color(face)))
         }
         tint = color("text")
         if primary { tint = color("on-accent") }
-        if k == k_checkbox {
-            // paint-check: the mark alone, in the middle
+        if k == k_field {
+            // private/field.sls: the text, or the name faint where there is
+            // none, a caret after it, and what is wrong underneath
+            edge = ring + 1.0
+            ih = e.h - 2.0 * edge - error_height(h)
+            tx = e.x + fmax(edge, space("md"))
+            tw = 0.0
+            if e.text != "" { tw = left_line(rn, h, e.text, tx, e.y + edge, ih, font_size(h), color("text")) }
+            else { left_line(rn, h, e.name, tx, e.y + edge, ih, font_size(h), color("muted")) }
+            if mu_focus == e.key && enabled(h) {
+                bar = fmin(ih, 1.3 * font_size(h))
+                vg.fill(vg.rect(rn, tx + tw, e.y + edge + (ih - bar) / 2.0, 2.0, bar), colour(color("accent")))
+            }
+            if e.err != "" { left_line(rn, h, e.err, e.x + space("lg"), e.y + edge + ih, error_height(h), type_size("caption"), color("danger")) }
+        } else if k == k_checkbox {
+            // paint-check: the mark in the middle, or before its label
             side = fmax(18.0, 3.0 + font_size(h))
             mx = e.x + (e.w - side) / 2.0
+            if e.icon == "" {
+                mx = e.x + space("lg")
+                left_line(rn, h, e.name, mx + side + space("sm"), e.y, e.h, font_size(h), color("text"))
+            }
             my = e.y + (e.h - side) / 2.0
             mr = radius("mark")
             if e.value {
@@ -695,16 +919,6 @@ paint(rn: ptr, h: int) {
             centred(rn, h, e.x + edge, e.w - 2.0 * edge, tint)
         }
     }
-    if k == k_scroll || k == k_lazy {
-        // what is scrolled out of the view is cut off at its edge
-        mu_clips = mu_clips + 1
-        vg.defs(rn, "<clipPath id='mu${mu_clips}'><rect x='${e.x}' y='${e.y}' width='${e.w}' height='${e.h}'/></clipPath>")
-        gp = vg.g(rn)
-        vg.clip_path(gp, "mu${mu_clips}")
-        for c in kids_of(h) { paint(gp, c) }
-        return
-    }
-    for c in kids_of(h) { paint(rn, c) }
 }
 
 refresh() {
@@ -718,7 +932,7 @@ hit(x: float, y: float) -> int {
     found = 0
     for i in 0..els.len {
         e = els[i]
-        if (e.kind == k_button || e.kind == k_checkbox) && inside(i + 1, x, y) && in_view(i + 1, x, y) { found = i + 1 }
+        if (e.kind == k_button || e.kind == k_checkbox || e.kind == k_field) && enabled(i + 1) && inside(i + 1, x, y) && in_view(i + 1, x, y) { found = i + 1 }
     }
     return found
 }
@@ -760,10 +974,68 @@ wheel(x: float, y: float, v: float) -> bool {
 // what the app then holds
 tap(x: float, y: float) -> bool {
     h = hit(x, y)
-    if h == 0 { return false }
+    was = mu_focus
+    mu_focus = ""
+    if h == 0 { return was != "" }
+    // what is tapped takes the keyboard; a field says nothing yet
+    mu_focus = els[h - 1].key
+    if els[h - 1].kind == k_field { return true }
     call3(mu_dispatch, els[h - 1].mtag, els[h - 1].mn, els[h - 1].ms)
     describe()
     return true
+}
+
+// The control the keyboard is in, or 0
+focused() -> int {
+    if mu_focus == "" { return 0 }
+    for i in 0..els.len {
+        k = els[i].kind
+        if (k == k_field || k == k_button || k == k_checkbox) && els[i].key == mu_focus && enabled(i + 1) { return i + 1 }
+    }
+    return 0
+}
+
+// Text typed: at the end of the field's, which is where the caret is
+// here. moi's editor puts it anywhere, and selects.
+typed(text: string) -> bool {
+    h = focused()
+    if h == 0 || text == "" || els[h - 1].kind != k_field { return false }
+    call3(mu_dispatch, els[h - 1].mtag, 0, "${els[h - 1].text}${text}")
+    describe()
+    return true
+}
+
+// A key: BackSpace takes the field's last character, Return submits its form
+pressed(key: string) -> bool {
+    h = focused()
+    if h == 0 { return false }
+    enter = key == "Return" || key == "enter" || key == "KP_Enter"
+    if els[h - 1].kind != k_field {
+        // Enter and space press the control the keyboard is in
+        if !(enter || key == "space") { return false }
+        call3(mu_dispatch, els[h - 1].mtag, els[h - 1].mn, els[h - 1].ms)
+        describe()
+        return true
+    }
+    if key == "BackSpace" || key == "backspace" {
+        t = els[h - 1].text
+        n = string_length(t)
+        if n == 0 { return false }
+        n = n - 1
+        // a character of several bytes goes whole
+        while n > 0 && (string_char_at(t, n) & 192) == 128 { n = n - 1 }
+        call3(mu_dispatch, els[h - 1].mtag, 0, string_substring(t, 0, n))
+        describe()
+        return true
+    }
+    if enter {
+        f = form_of(h)
+        if f == 0 || els[f - 1].mtag == "" { return false }
+        call3(mu_dispatch, els[f - 1].mtag, els[f - 1].mn, els[f - 1].ms)
+        describe()
+        return true
+    }
+    return false
 }
 
 fire(x: float, y: float) {
@@ -793,6 +1065,7 @@ on_view(render: @keep fn) { mu_render = box_closure(render) }
 on_message(dispatch: @keep fn) { mu_dispatch = box_closure(dispatch) }
 
 run(title: string) {
+    mu_windowed = true
     describe()
     ui.window(title, mu_w, mu_h) {
         rn = vg_px(mu_w, mu_h)
@@ -801,12 +1074,16 @@ run(title: string) {
         paint(rn, 1)
         ui.canvas_on_click(mu_canvas) callback |x: float, y: float| { fire(x, y) }
         ui.canvas_on_move(mu_canvas) callback |x: float, y: float| { moved(x, y) }
+        ui.canvas_on_text(mu_canvas) callback |text: string| { if typed(text) { refresh() } }
+        ui.canvas_on_key(mu_canvas) callback |key: string| { if pressed(key) { refresh() } }
         // the host's wheel is in its own units, away from the user below
         // zero; a tenth of one is taken for a step of moi's
         ui.canvas_on_scroll(mu_canvas) callback |dx: float, dy: float| {
             if wheel(mu_px, mu_py, 0.0 - dy / 10.0) { refresh() }
         }
-        if os_getenv("AETHER_UI_TEST_PORT") != null { ui_enable_test_server(9222) }
+        // the AetherUIDriver, on the port the environment names
+        port = os_getenv("AETHER_UI_TEST_PORT")
+        if port != null { ui_enable_test_server(string_get_int(port)) }
     }
 }
 
@@ -821,6 +1098,8 @@ kind_name(k: int) -> string {
     if k == k_scroll { return "scroll" }
     if k == k_checkbox { return "checkbox" }
     if k == k_lazy { return "lazy-column" }
+    if k == k_field { return "field" }
+    if k == k_skeleton { return "skeleton" }
     return "root"
 }
 
@@ -873,6 +1152,7 @@ dump_el(h: int) {
         state = "off"
         if e.value { state = "on" }
     } else if e.selected { state = "selected" }
+    if !enabled(h) { state = "${state}/disabled" }
     println("${e.key} ${kind_name(e.kind)} ${num(e.x)} ${num(e.y)} ${num(e.w)} ${num(e.h)} ${state} ${num(font_size(h))} ${num(radius_of(h))} ${text_colour(h)} ${e.name}")
     for c in kids_of(h) { dump_el(c) }
 }
@@ -880,7 +1160,9 @@ dump_el(h: int) {
 // The view as laid out in a w by h window, a line an element, as
 // tools/aether.ss --oracle writes moi's own: no window is opened. taps
 // names controls, with spaces between: each is tapped in its middle first,
-// in order. key~v is the wheel turned v steps over key's middle.
+// in order. key~v is the wheel turned v steps over key's middle, key=text
+// a field tapped and text typed in it, key^enter Enter in the field the
+// keyboard is in, and !key the timer key coming due.
 dump(w: int, h: int, taps: string) {
     mu_w = w
     mu_h = h
@@ -890,11 +1172,21 @@ dump(w: int, h: int, taps: string) {
         key = string_array_get(keys, t)
         if key != "" {
             turn = string_split(key, "~")
+            said = string_split(key, "=")
+            push = string_split(key, "^")
             f = find_el(string_array_get(turn, 0))
-            if f == 0 { println("no element ${key}") }
+            if string_char_at(key, 0) == 33 { timer_fire(string_substring(key, 1, string_length(key))) }
+            else if string_array_size(said) > 1 {
+                f = find_el(string_array_get(said, 0))
+                tap(els[f - 1].x + els[f - 1].w / 2.0, els[f - 1].y + els[f - 1].h / 2.0)
+                typed(string_array_get(said, 1))
+            } else if string_array_size(push) > 1 { pressed(string_array_get(push, 1)) }
+            else if f == 0 { println("no element ${key}") }
             else if string_array_size(turn) > 1 { wheel(els[f - 1].x + els[f - 1].w / 2.0, els[f - 1].y + els[f - 1].h / 2.0, string_get_float(string_array_get(turn, 1))) }
             else { tap(els[f - 1].x + els[f - 1].w / 2.0, els[f - 1].y + els[f - 1].h / 2.0) }
             string_array_free(turn)
+            string_array_free(said)
+            string_array_free(push)
         }
     }
     string_array_free(keys)

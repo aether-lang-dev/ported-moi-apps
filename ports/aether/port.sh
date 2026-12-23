@@ -95,6 +95,12 @@ check() {
         echo "port.sh: the port's layout (>) is not moi's (<), after taps: $*" >&2; exit 1; }
 }
 check
-# shellcheck disable=SC2086
-[ -z "$TAPS" ] || check $TAPS
-echo "port.sh: $APP ok, $(wc -l < "$PORT/build/moi.layout" | tr -d ' ') elements as moi's, at first and after:${TAPS:- no taps}"
+# after each tap in turn, not only the last: a later tap may put back what an
+# earlier one changed
+SOFAR=""
+for TAP in $TAPS; do
+    SOFAR="$SOFAR $TAP"
+    # shellcheck disable=SC2086
+    check $SOFAR
+done
+echo "port.sh: $APP ok, $(wc -l < "$PORT/build/moi.layout" | tr -d ' ') elements as moi's, at first and after each of:${TAPS:- no taps}"

@@ -20,6 +20,8 @@ Nothing is sent back upstream. The `upstream` remote's push URL is disabled.
 ports/aether/port.sh minimal     # translate, patch, build, hold to moi
 ports/aether/port.sh signals
 ports/aether/port.sh tasks
+ports/aether/port.sh list
+ports/aether/port.sh form
 ports/aether/tasks/build/tasks
 ```
 
@@ -46,14 +48,16 @@ checked with; `port.sh` says when those here are others, and
 - `moi_ui.ae` — his view tree, hand-written: laid out by his rules
   (`layout.sls`, `tree.sls`) and painted as his default painter does
   (`view.sls`), through AeVG. So far: inset, surface, column, row, scroll
-  view, spacer, label, button, icon button and checkmark, and the wrappers
-  size, keyed, selected, typography, corner radius and transition.
+  view, lazy column, form, field, spacer, label, button, icon button,
+  checkbox, checkmark and status; the wrappers size, keyed, selected,
+  disabled, typography, corner radius, content padding and transition;
+  and the timers `after`, `every` and `cancel`.
 - `moi_theme.ae` — his Night theme, its values read out of moi by
   `tools/aether.ss --theme`.
 - `port.sh <app>` — theme, translate, `fixups.patch`, nothing left
   untranslated, build, and the check below.
 - `<app>/port.inc` — the app's source, and the controls to tap in the
-  check. It is where a type the translator can not see goes; the three apps
+  check. It is where a type the translator can not see goes; the five apps
   so far need none.
 
 The generated file's header says where it is from: moi's commit, and for
@@ -66,9 +70,17 @@ each of the app's files the last of his commits to change it.
 state (a checkbox on or off, a control selected), font size, corner radius,
 text colour and name. The port, run with `MOI_DUMP` set, writes the same
 lines without opening a window. `port.sh` diffs the two, as the app opens
-and again after the taps `port.inc` names. A tap is a press and release in
-the middle of a control: his tree finds his control and gives its message to
-his `update`, the port's finds its own.
+and again after each of the steps `port.inc` names, in turn. A step is one
+of:
+
+- `key`, or `above/key` where a key is not the only one: a press and
+  release in the middle of that control. His tree finds his control and
+  gives its message to his `update`; the port's finds its own.
+- `key~v`: the wheel turned `v` steps over it.
+- `key=text`: a field tapped, and text typed in it.
+- `key^enter`: a key, to whatever has the keyboard.
+- `!key`: the timer `key` coming due. His `update` is given the timer's
+  message; the port's timer is made to go.
 
 What that does not hold:
 
@@ -77,9 +89,17 @@ What that does not hold:
   drawn regular and semibold bold: there are two weights of the font here.
 - Motion. His elements move to a new place along a curve; the oracle lets
   his settle and compares where they end. The port's are there at once.
-- What `moi_ui.ae` does not do at all yet: scrolling (a scroll view shows
-  its content from the top), keyboard focus, the pressed state, a window of
-  another size than 360 by 640, and cutting text too long for its box.
+- A field's editing. The port's caret is at the end of the text: typing
+  adds there and BackSpace takes from there. His editor moves the caret,
+  selects, pastes and composes.
+- The wheel in a real window. The check turns it in moi's steps; how far
+  the host's own wheel units move the view is a guess nobody has yet
+  tried by hand.
+- What `moi_ui.ae` does not do at all yet: the bar that shows how far a
+  view is scrolled, Tab between controls, the focus ring on a button, the
+  pressed state, a window of another size than 360 by 640, cutting text
+  too long for its box, an error message of more than one line, and a
+  form putting the keyboard in its first field in error.
 
 ## The apps
 
@@ -87,7 +107,9 @@ What that does not hold:
 |---|---|---|
 | `minimal` | `examples/minimal.moi` | translated, no fixups; 6 elements as his, at first and after three taps |
 | `signals` | `examples/signals.moi` | translated, no fixups; 5 elements as his, at first and after three taps |
-| `tasks` | `examples/tasks` (`main.moi`, `tasks/card.moi`) | translated, no fixups; 24 elements as his, at first and after four taps: a task completed, one starred, the order reversed, one cleared |
+| `tasks` | `examples/tasks` (`main.moi`, `tasks/card.moi`) | translated, no fixups; 24 elements as his, at first and after each of four taps: a task completed, one starred, the order reversed, one cleared |
+| `list` | `examples/list.moi` | translated, no fixups; 32 elements as his, at first and after each of: a row picked, the wheel turned down the 10,000 rows, a row there picked, the wheel turned back |
+| `form` | `examples/form.moi` | translated, no fixups; 8 elements as his, at first and after each of nine steps: Enter in the empty field (refused, the error shown), a name typed, the box ticked and unticked from the keyboard, Enter (saving, the form faint), the save's timer, Reset |
 
 A signal is a module `var`, a computed value a function, and a memoized
 view an ordinary function: the port describes the whole view again after
