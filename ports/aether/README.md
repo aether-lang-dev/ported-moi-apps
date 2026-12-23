@@ -281,6 +281,11 @@ What that does not hold:
   looks other than it did, the pointer over another control included, AeVG
   keeps 4 to 7 MB for good; a hundred such came to 660 MB. Left alone it does
   not grow. See [GAPS.md](GAPS.md).
+  Those figures are of aether-ui before `7e2bac98`, which mends most of it.
+  With that, measured once in a window: Daybreak starts at some 325 MB, does
+  not grow left alone, grew 8 MB over a hundred clicks, and with
+  `MOI_MOTION=1` grew some 4 MB a second with a processor nearly all taken.
+  Motion is still not how the port runs.
 - A picture that is turned, as the balloon is, a little, when it moves: it is
   drawn unturned. The shadow under Add task is drawn as moi's
   software renderer draws it, not blurred as his others do.
