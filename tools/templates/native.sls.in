@@ -1,4 +1,0 @@
-(library (@name)
-  (export platform-name)
-  (import (chezscheme))
-  (define platform-name (foreign-procedure "@symbol_platform_name" () string)))

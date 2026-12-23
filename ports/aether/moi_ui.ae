@@ -2848,7 +2848,7 @@ draw_line(rn: ptr, fh: ptr, x: float, base: float, s: float, t: string, c: long,
 var mu_assets = ""
 assets(dir: string) { mu_assets = dir }
 
-asset_path(name: string) -> string { return find_file(["/../../../..", "", "/../../..", "/../.."], "${mu_assets}/${name}") }
+asset_path(name: string) -> string { return find_file(["/../../../../upstream", "/upstream", "/../../../..", "", "/../../..", "/../.."], "${mu_assets}/${name}") }
 
 // The fonts of the app's own that have been asked for, by name
 var af_name: string[] = []

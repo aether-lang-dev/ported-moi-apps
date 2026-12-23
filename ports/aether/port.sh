@@ -4,7 +4,14 @@
 #
 #   ports/aether/port.sh [app]          # default: minimal
 #   AETHER_UI_ROOT=/path/to/aether-ui ports/aether/port.sh signals
-#   ports/aether/port.sh --pin          # the Aether and aether-ui here are the ones to build with
+#   ports/aether/port.sh --pin          # the Aether, aether-ui and moi here are the ones to build with
+#   MOI_ROOT=/path/to/moi ports/aether/port.sh tasks
+#
+# moi itself is not in this branch. It is looked for at MOI_ROOT, or in
+# upstream/ beside ports/, which is made the first time as a worktree of
+# this repository's main branch, his as he has it. The translator and the
+# ports are linked into that checkout while this runs, because his tools
+# work from the root of his tree.
 #
 # Steps, each of which stops the run if it fails:
 #   1. moi's pinned Chez, built by his own ./moi if it is not there;
@@ -33,21 +40,47 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../.." && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
+ROOT="${MOI_ROOT:-$REPO/upstream}"
 APP="${1:-minimal}"
 PORT="$HERE/$APP"
 UI_ROOT="${AETHER_UI_ROOT:-$HOME/scm/aether-ui}"
 
+if [ ! -f "$ROOT/scheme/moi/view.sls" ]; then
+    [ -z "${MOI_ROOT:-}" ] || { echo "port.sh: no moi at MOI_ROOT ($ROOT)" >&2; exit 1; }
+    echo "port.sh: checking out moi (this repository's main) at $ROOT" >&2
+    git -C "$REPO" rev-parse --verify -q main >/dev/null || git -C "$REPO" fetch -q origin main:main
+    git -C "$REPO" worktree add -q "$ROOT" main
+fi
+ROOT="$(cd "$ROOT" && pwd)"
+# his tools work from his root: the translator and the ports are found there
+mkdir -p "$ROOT/tools"
+ln -sfn "$REPO/tools/aether.ss" "$ROOT/tools/aether.ss"
+ln -sfn "$REPO/tools/aether" "$ROOT/tools/aether"
+ln -sfn "$REPO/ports" "$ROOT/ports"
+EXCLUDE="$(git -C "$ROOT" rev-parse --git-path info/exclude 2>/dev/null || true)"
+if [ -n "$EXCLUDE" ]; then
+    case "$EXCLUDE" in /*) ;; *) EXCLUDE="$ROOT/$EXCLUDE" ;; esac
+    mkdir -p "$(dirname "$EXCLUDE")"
+    for NAME in /tools/aether.ss /tools/aether /ports; do
+        grep -qxF "$NAME" "$EXCLUDE" 2>/dev/null || echo "$NAME" >> "$EXCLUDE"
+    done
+fi
+
 AE_NOW="$(ae --version 2>/dev/null | sed -n '1s/^ae \([^ ]*\).*/\1/p')"
 UI_NOW="$(git -C "$UI_ROOT" rev-parse --short=8 HEAD 2>/dev/null || true)"
+MOI_NOW="$(git -C "$ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)"
 if [ "$APP" = "--pin" ]; then
-    printf 'aether %s\naether-ui %s\n' "$AE_NOW" "$UI_NOW" > "$HERE/pins"
+    printf 'aether %s\naether-ui %s\nmoi %s\n' "$AE_NOW" "$UI_NOW" "$MOI_NOW" > "$HERE/pins"
     cat "$HERE/pins"; exit 0
 fi
 [ "$(sed -n 's/^aether //p' "$HERE/pins")" = "$AE_NOW" ] ||
     echo "port.sh: note: Aether here is $AE_NOW, the ports were last checked with $(sed -n 's/^aether //p' "$HERE/pins")" >&2
 [ "$(sed -n 's/^aether-ui //p' "$HERE/pins")" = "$UI_NOW" ] ||
     echo "port.sh: note: aether-ui here is $UI_NOW, the ports were last checked with $(sed -n 's/^aether-ui //p' "$HERE/pins")" >&2
+
+[ "$(sed -n 's/^moi //p' "$HERE/pins")" = "$MOI_NOW" ] ||
+    echo "port.sh: note: moi here is $MOI_NOW, the ports were last checked with $(sed -n 's/^moi //p' "$HERE/pins")" >&2
 
 [ -f "$PORT/port.inc" ] || { echo "port.sh: no port $APP ($PORT/port.inc)" >&2; exit 1; }
 [ -f "$UI_ROOT/ui/module.ae" ] || {

@@ -5,10 +5,11 @@ to [Aether](https://github.com/aether-lang-dev/aether) and drawn in an
 [aether-ui](https://github.com/aether-lang-dev/aether-ui) window.
 
 Moi is Mohammadreza Hajianpour's reactive UI toolkit in Chez Scheme, and it
-is where everything here is ported from. Its own README, which this branch
-replaces at the top level, is on the `main` branch:
+is where everything here is ported from. Its sources are not in this branch.
+They are on the `main` branch, which mirrors Moi upstream:
 
-- [Moi's README, as mirrored here](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/README.md)
+- [Moi's README, on `main`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/README.md)
+- [Moi's example apps, on `main`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples), the Chez Scheme the ports are made from
 - [Moi upstream](https://github.com/moi-meta/moi)
 
 The ports are not written by hand. A translator reads each Moi app and
@@ -24,22 +25,25 @@ running in Moi's own host.
 | [`ports/aether/GAPS.md`](ports/aether/GAPS.md) | What the ports found missing in Aether, aether-ui and ae3d, and what has since been fixed |
 | [`ports/aether/packages/`](ports/aether/packages/) | Five of Moi's packages in Aether, for the apps that use them: CSV, dates, PDF, form rules and sound |
 | [`tools/aether.ss`](tools/aether.ss) | The translator. It runs inside Moi's own Chez Scheme and uses Moi's reader and macros |
-| `examples/`, `scheme/`, and the rest | Moi itself, unchanged from upstream. The translator and the check need it |
+| [`tools/aether/`](tools/aether/) | What the check gives Moi's side in place of a window, dialogs and sound |
+
+That is all of it. The translator and the check need Moi itself, which
+`port.sh` checks out beside them the first time it runs.
 
 ## The apps
 
 | Port | Moi's source | What it shows |
 |---|---|---|
-| `minimal` | `examples/minimal.moi` | A counter |
-| `signals` | `examples/signals.moi` | Signals and computed values |
-| `tasks` | `examples/tasks` | A task list: complete, star, reorder, clear |
-| `list` | `examples/list.moi` | A lazy list of 10,000 rows |
-| `form` | `examples/form.moi` | A form with validation and a timed save |
-| `reading` | `examples/reading.moi` | Themes, a slider, radios, keyboard control |
-| `relay` | `examples/relay` | Threads and channels, with cancel |
-| `characters` | `examples/characters` | Text typed and counted on a worker, emoji included |
-| `tally` | `examples/tally` | File dialogs, a second window, export as text, CSV and PDF |
-| `daybreak` | `examples/daybreak` | A full app: tasks with dates, sheets, its own painters, sound, saved files |
+| `minimal` | [`examples/minimal.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/minimal.moi) | A counter |
+| `signals` | [`examples/signals.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/signals.moi) | Signals and computed values |
+| `tasks` | [`examples/tasks`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/tasks) | A task list: complete, star, reorder, clear |
+| `list` | [`examples/list.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/list.moi) | A lazy list of 10,000 rows |
+| `form` | [`examples/form.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/form.moi) | A form with validation and a timed save |
+| `reading` | [`examples/reading.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/reading.moi) | Themes, a slider, radios, keyboard control |
+| `relay` | [`examples/relay`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/relay) | Threads and channels, with cancel |
+| `characters` | [`examples/characters`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/characters) | Text typed and counted on a worker, emoji included |
+| `tally` | [`examples/tally`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/tally) | File dialogs, a second window, export as text, CSV and PDF |
+| `daybreak` | [`examples/daybreak`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/daybreak) | A full app: tasks with dates, sheets, its own painters, sound, saved files |
 
 None of them has a hand-written part or a patch over the translator's
 output.
@@ -53,14 +57,23 @@ ports/aether/tasks/build/tasks    # run it
 
 `port.sh` needs:
 
+- Moi. It is looked for where `MOI_ROOT` says, or else in `upstream/` here,
+  which `port.sh` makes the first time as a git worktree of this
+  repository's `main` branch. It is not part of this branch and git ignores
+  it.
 - Moi's pinned Chez Scheme. Moi's own `./moi` builds it the first time.
 - `cmake` and `ninja`, which Moi's host is built with.
 - `ae` on the `PATH`, and aether-ui at `~/scm/aether-ui` or wherever
   `AETHER_UI_ROOT` says.
 
-[`ports/aether/pins`](ports/aether/pins) names the Aether and aether-ui
+[`ports/aether/pins`](ports/aether/pins) names the Aether, aether-ui and Moi
 versions the ports were last checked with. Run one `port.sh` at a time: Moi's
-build directory is shared by the whole tree.
+build directory is shared by all the ports.
+
+While it runs, `port.sh` links the translator and `ports/` into the Moi
+checkout, because Moi's tools work from the root of its own tree. Daybreak
+reads its pictures, fonts and sound from Moi's `examples/daybreak/assets`, so
+it needs that checkout to run as well as to build.
 
 So far the ports have been built and checked on macOS on Apple silicon only.
 
@@ -79,11 +92,11 @@ services, and parts of text editing.
 
 ## Branches
 
-- `aether-port` is this branch: Moi's history, plus `ports/`, the translator
-  under `tools/`, and this README.
-- `main` mirrors Moi upstream and is never committed to. To follow Moi, merge
-  `main` in and run the ports again. This README will conflict with Moi's in
-  that merge; keep this one.
+- `aether-port` is this branch: `ports/`, the translator under `tools/`,
+  this README and the licence. None of Moi's own files are in it.
+- `main` mirrors Moi upstream and is never committed to. To follow Moi,
+  update `main`, run the ports again, and record the new commit with
+  `ports/aether/port.sh --pin`. Nothing is merged between the two branches.
 
 Nothing is sent back upstream.
 

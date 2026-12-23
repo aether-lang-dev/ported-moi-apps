@@ -9,8 +9,11 @@ what is translated from his source.
 ## Branches
 
 - `main` mirrors `upstream` (moi-meta/moi). Never commit to it.
-- `aether-port` is the port: upstream's history plus this directory and the
-  translator. Merge `main` in, then run the port again, to follow his changes.
+- `aether-port` is the port: this directory, the translator and no file of
+  his. `port.sh` works on a checkout of `main` beside it, `upstream/` at the
+  root unless `MOI_ROOT` names another, made the first time as a worktree.
+  To follow his changes, update `main`, run the ports again, and
+  `port.sh --pin`.
 
 Nothing is sent back upstream. The `upstream` remote's push URL is disabled.
 
@@ -33,18 +36,21 @@ ports/aether/tasks/build/tasks
 Daybreak keeps its tasks where moi's does, in the user's own preferences
 directory (`~/Library/Application Support/moi/Daybreak/` on macOS), unless
 `DAYBREAK_DATA` names a directory that is there already. It finds its
-pictures, fonts and sound in `examples/daybreak/assets`, so it is run from
-where it was built.
+pictures, fonts and sound in `examples/daybreak/assets` of moi's checkout
+(`upstream/` at the root of this repository), so it is run from where it was
+built, with that checkout there.
 
 `port.sh` needs moi's pinned Chez (his own `./moi` builds it the first
 time), `cmake` and `ninja` (his host is built with them, as for any
 `moi build`; SDL3 is fetched and built by his tools the first time), `ae`
 on the PATH, and aether-ui at `~/scm/aether-ui` or `AETHER_UI_ROOT`. His
-build directory, `build/`, is one for the whole tree: run one `port.sh` at
+tools work from the root of his tree, so `port.sh` links `tools/aether.ss`,
+`tools/aether` and `ports` into his checkout while it runs. His
+build directory, `build/` there, is one for the whole tree: run one `port.sh` at
 a time. Where his project pins packages, `port.sh` has his `./moi deps`
 fetch them and check them first: Relay's is `moi-channels`, Tally's
 `moi-csv`, `moi-datetime` and `moi-pdf`, Daybreak's `moi-forms` and
-`moi-sound`. `pins` names the Aether and aether-ui the ports were last
+`moi-sound`. `pins` names the Aether, aether-ui and moi the ports were last
 checked with; `port.sh` says when those here are others, and
 `port.sh --pin` makes those here the ones.
 

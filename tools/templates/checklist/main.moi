@@ -1,6 +1,0 @@
-(import
-  moi/view
-  app/model
-  app/checklist)
-
-(view/run model/initial model/update checklist/page)

@@ -1,4 +1,0 @@
-(import
-  (open sona/app)
-  (open sona/model))
-(-> (deck-new) run-sona)

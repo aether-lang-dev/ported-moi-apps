@@ -1,5 +1,0 @@
-(library (test bindings)
-  (export Item score)
-  (import (chezscheme) (moi syntax))
-  (defstruct Item points)
-  (defn score "Read an item." [(fields Item points)] points))

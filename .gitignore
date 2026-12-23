@@ -1,16 +1,4 @@
-/build/
-/dist/
-.env
-.env.*
-*.jks
-*.keystore
-**/.gradle/
-**/.cxx/
+# moi itself, checked out by ports/aether/port.sh as a worktree of main
+/upstream/
 **/build/
-/tests/services/bin/
-/tests/services/obj/
-/platforms/android/local.properties
-*.iml
-.idea/
-__pycache__/
-*.pyc
+.DS_Store
