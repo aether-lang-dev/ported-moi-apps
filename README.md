@@ -34,16 +34,16 @@ That is all of it. The translator and the check need Moi itself, which
 
 | Port | Moi's source | What it shows |
 |---|---|---|
-| `minimal` | [`examples/minimal.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/minimal.moi) | A counter |
-| `signals` | [`examples/signals.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/signals.moi) | Signals and computed values |
-| `tasks` | [`examples/tasks`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/tasks) | A task list: complete, star, reorder, clear |
-| `list` | [`examples/list.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/list.moi) | A lazy list of 10,000 rows |
-| `form` | [`examples/form.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/form.moi) | A form with validation and a timed save |
-| `reading` | [`examples/reading.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/reading.moi) | Themes, a slider, radios, keyboard control |
-| `relay` | [`examples/relay`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/relay) | Threads and channels, with cancel |
-| `characters` | [`examples/characters`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/characters) | Text typed and counted on a worker, emoji included |
-| `tally` | [`examples/tally`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/tally) | File dialogs, a second window, export as text, CSV and PDF |
-| `daybreak` | [`examples/daybreak`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/daybreak) | A full app: tasks with dates, sheets, its own painters, sound, saved files |
+| [`minimal`](ports/aether/minimal/) | [`examples/minimal.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/minimal.moi) | A counter |
+| [`signals`](ports/aether/signals/) | [`examples/signals.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/signals.moi) | Signals and computed values |
+| [`tasks`](ports/aether/tasks/) | [`examples/tasks`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/tasks) | A task list: complete, star, reorder, clear |
+| [`list`](ports/aether/list/) | [`examples/list.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/list.moi) | A lazy list of 10,000 rows |
+| [`form`](ports/aether/form/) | [`examples/form.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/form.moi) | A form with validation and a timed save |
+| [`reading`](ports/aether/reading/) | [`examples/reading.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/reading.moi) | Themes, a slider, radios, keyboard control |
+| [`relay`](ports/aether/relay/) | [`examples/relay`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/relay) | Threads and channels, with cancel |
+| [`characters`](ports/aether/characters/) | [`examples/characters`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/characters) | Text typed and counted on a worker, emoji included |
+| [`tally`](ports/aether/tally/) | [`examples/tally`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/tally) | File dialogs, a second window, export as text, CSV and PDF |
+| [`daybreak`](ports/aether/daybreak/) | [`examples/daybreak`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/daybreak) | A full app: tasks with dates, sheets, its own painters, sound, saved files |
 
 None of them has a hand-written part or a patch over the translator's
 output.

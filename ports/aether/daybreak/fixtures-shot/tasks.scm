@@ -1,0 +1,6 @@
+(daybreak-v1 7 #t time ((1 "Morning run" 20810 420 2 #t #f #f)
+ (2 "Send the brief" 20810 570 3 #t #t #f)
+ (3 "Lunch with Sam" 20810 750 1 #f #f #f)
+ (4 "Water the plants" 20810 #f 0 #f #f #f)
+ (5 "Read a chapter" 20810 1260 1 #f #t #f)
+ (6 "Book the train" 20811 540 2 #f #f #f)))

@@ -58,14 +58,8 @@ mkdir -p "$ROOT/tools"
 ln -sfn "$REPO/tools/aether.ss" "$ROOT/tools/aether.ss"
 ln -sfn "$REPO/tools/aether" "$ROOT/tools/aether"
 ln -sfn "$REPO/ports" "$ROOT/ports"
-EXCLUDE="$(git -C "$ROOT" rev-parse --git-path info/exclude 2>/dev/null || true)"
-if [ -n "$EXCLUDE" ]; then
-    case "$EXCLUDE" in /*) ;; *) EXCLUDE="$ROOT/$EXCLUDE" ;; esac
-    mkdir -p "$(dirname "$EXCLUDE")"
-    for NAME in /tools/aether.ss /tools/aether /ports; do
-        grep -qxF "$NAME" "$EXCLUDE" 2>/dev/null || echo "$NAME" >> "$EXCLUDE"
-    done
-fi
+# and taken away again, so that nothing of ours is left in his checkout
+trap 'rm -f "$ROOT/tools/aether.ss" "$ROOT/tools/aether" "$ROOT/ports"' EXIT
 
 AE_NOW="$(ae --version 2>/dev/null | sed -n '1s/^ae \([^ ]*\).*/\1/p')"
 UI_NOW="$(git -C "$UI_ROOT" rev-parse --short=8 HEAD 2>/dev/null || true)"
