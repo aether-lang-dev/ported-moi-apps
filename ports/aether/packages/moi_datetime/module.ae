@@ -1,0 +1,179 @@
+// moi_datetime -- a date of the Gregorian or the Jalali (Solar Hijri)
+// calendar, from an instant and written for a reader: part of moi-datetime
+// 0.4.0 in Aether.
+//
+//   d = moi_datetime.local_date(moi_datetime.utc(), 1710892800, "jalali")
+//   moi_datetime.format_date(d, "fa")         // ۱۴۰۳/۰۱/۰۱
+//
+// std.time.calendar has the Gregorian calendar and does its part here; what
+// is translated is the Jalali one, which it has not, and the two locales.
+// Years are 1 to 9999 Gregorian and 1278 to 1479 Jalali. A value out of
+// range is a panic, as it is an error raised in moi-datetime.
+//
+// Of moi-datetime: dates, their conversion, an offset from UTC fixed in
+// seconds, and both styles of format-date. Not here: the IANA time zones and
+// their table, local times, adding days and months, and the instant of a
+// date and time.
+//
+// Translated from moi-datetime (src/moi-datetime.sls), Copyright (c) 2026
+// Mohammadreza Hajianpour. Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE beside this file.
+
+import std.string
+import std.time.calendar
+
+exports (
+    Date, Zone, date, convert, leap_year, days_in_month,
+    utc, fixed_offset, local_date, format_date, format_date_long
+)
+
+// calendar is "gregorian" or "jalali". A date has no time zone.
+struct Date { calendar: string, year: int, month: int, day: int }
+
+// How far local time is ahead of UTC, in seconds
+struct Zone { seconds: int }
+
+check_calendar(cal: string) {
+    if cal != "gregorian" && cal != "jalali" { panic("datetime: expected gregorian or jalali: ${cal}") }
+}
+
+first_year(cal: string) -> int { return if cal == "gregorian" { 1 } else { 1278 } }
+last_year(cal: string) -> int { return if cal == "gregorian" { 9999 } else { 1479 } }
+
+check_year(cal: string, y: int) {
+    check_calendar(cal)
+    if y < first_year(cal) || y > last_year(cal) { panic("datetime: year outside calendar range: ${cal} ${y}") }
+}
+
+// Whether a year of the cycle of 33, from 0, is a leap year
+cycle_leap(k: int) -> bool {
+    return k == 1 || k == 5 || k == 9 || k == 13 || k == 17 || k == 22 || k == 26 || k == 30
+}
+
+leap_year(cal: string, y: int) -> bool {
+    check_year(cal, y)
+    if cal == "gregorian" { return calendar.is_leap_year(y) }
+    return cycle_leap(y % 33)
+}
+
+days_in_month(cal: string, y: int, m: int) -> int {
+    check_year(cal, y)
+    if m < 1 || m > 12 { panic("datetime: month outside 1..12: ${m}") }
+    if cal == "gregorian" { return calendar.days_in_month(y, m) }
+    if m <= 6 { return 31 }
+    if m == 12 && !leap_year(cal, y) { return 29 }
+    return 30
+}
+
+date(cal: string, y: int, m: int, d: int) -> Date {
+    if d < 1 || d > days_in_month(cal, y, m) { panic("datetime: invalid date: ${cal} ${y} ${m} ${d}") }
+    return Date { calendar: cal, year: y, month: m, day: d }
+}
+
+// Days from 1970-01-01 to a Gregorian date
+gregorian_day(y: int, m: int, d: int) -> int {
+    return (calendar.to_unix(calendar.from_civil(y, m, d, 0, 0, 0)) / 86400) as int
+}
+
+// Borkowski's 33 year interval, which holds for the years here and is not to
+// be carried on into others: the days before year y of it
+jalali_days(y: int) -> int {
+    n = y - 1
+    leaps = 0
+    for k in 0..(n % 33 + 1) { if cycle_leap(k) { leaps = leaps + 1 } }
+    return n * 365 + 8 * (n / 33) + leaps
+}
+
+// Days from 1970-01-01 to the first of Farvardin: 1403-01-01 was 2024-03-20
+jalali_start(y: int) -> int { return gregorian_day(2024, 3, 20) - jalali_days(1403) + jalali_days(y) }
+
+day_index(d: Date) -> int {
+    if d.calendar == "gregorian" { return gregorian_day(d.year, d.month, d.day) }
+    m = d.month - 1
+    return jalali_start(d.year) + d.day - 1 + 30 * m + if m < 6 { m } else { 6 }
+}
+
+from_index(cal: string, day: int) -> Date {
+    check_calendar(cal)
+    if cal == "gregorian" {
+        if day < gregorian_day(1, 1, 1) || day > gregorian_day(9999, 12, 31) { panic("datetime: day outside calendar range: ${day} ${cal}") }
+        c = calendar.from_unix((day as long) * 86400)
+        return Date { calendar: cal, year: c.year, month: c.month, day: c.day }
+    }
+    lo = first_year(cal)
+    hi = last_year(cal) + 1
+    if day < jalali_start(lo) || day >= jalali_start(hi) { panic("datetime: day outside calendar range: ${day} ${cal}") }
+    while lo + 1 < hi {
+        mid = (lo + hi) / 2
+        if day < jalali_start(mid) { hi = mid } else { lo = mid }
+    }
+    m = 1
+    n = day - jalali_start(lo)
+    while n >= days_in_month(cal, lo, m) {
+        n = n - days_in_month(cal, lo, m)
+        m = m + 1
+    }
+    return Date { calendar: cal, year: lo, month: m, day: n + 1 }
+}
+
+// The same day in the other calendar
+convert(d: Date, cal: string) -> Date { return from_index(cal, day_index(d)) }
+
+fixed_offset(seconds: int) -> Zone {
+    if seconds <= -86400 || seconds >= 86400 { panic("datetime: invalid UTC offset: ${seconds}") }
+    return Zone { seconds: seconds }
+}
+
+utc() -> Zone { return Zone { seconds: 0 } }
+
+// The date in that zone at an instant, in seconds from 1970 in UTC
+local_date(z: Zone, instant: long, cal: string) -> Date {
+    t = instant + z.seconds
+    day = t / 86400
+    if t % 86400 < 0 { day = day - 1 }
+    // far out of range as a long is out of range as an int
+    if day < -1000000 || day > 4000000 { panic("datetime: day outside calendar range: ${day} ${cal}") }
+    return from_index(cal, day as int)
+}
+
+const english_gregorian[] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const persian_gregorian[] = ["ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن", "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"]
+const english_jalali[] = ["Farvardin", "Ordibehesht", "Khordad", "Tir", "Mordad", "Shahrivar", "Mehr", "Aban", "Azar", "Dey", "Bahman", "Esfand"]
+const persian_jalali[] = ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"]
+
+// Whether a locale is Persian: en, en-US, fa and fa-IR are known
+persian(locale: string) -> bool {
+    if locale == "fa" || locale == "fa-IR" { return true }
+    if locale != "en" && locale != "en-US" { panic("datetime: unsupported locale: ${locale}") }
+    return false
+}
+
+pad(n: int, width: int) -> string { return string.pad_start("${n}", width, 48) }
+
+// In numbers: 2024-03-20, or ۱۴۰۳/۰۱/۰۱ in Persian
+format_date(d: Date, locale: string) -> string {
+    fa = persian(locale)
+    sep = if fa { "/" } else { "-" }
+    s = "${pad(d.year, 4)}${sep}${pad(d.month, 2)}${sep}${pad(d.day, 2)}"
+    return if fa { persian_digits(s) } else { s }
+}
+
+// With the month's name: March 20, 2024, or ۱ فروردین ۱۴۰۳
+format_date_long(d: Date, locale: string) -> string {
+    m = d.month - 1
+    solar = d.calendar == "jalali"
+    if persian(locale) {
+        name = if solar { persian_jalali[m] } else { persian_gregorian[m] }
+        return persian_digits("${d.day} ${name} ${d.year}")
+    }
+    name = if solar { english_jalali[m] } else { english_gregorian[m] }
+    return "${name} ${d.day}, ${d.year}"
+}
+
+const persian_figures[] = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"]
+
+persian_digits(s: string) -> string {
+    out = s
+    for i in 0..10 { out = string.replace_all(out, "${i}", persian_figures[i]) }
+    return out
+}

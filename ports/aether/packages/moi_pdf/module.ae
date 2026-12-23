@@ -1,0 +1,373 @@
+// moi_pdf -- a table as a printable A4 PDF, in one embedded font, with
+// English and Persian text that can be selected: moi-pdf 0.4.0 in Aether.
+//
+//   out = strbuilder.new(0)
+//   pages = moi_pdf.write_report(out, font, "Title", ["Name", "تعداد"], next, stop)
+//   pdf = strbuilder.finish_with_length(out)
+//
+// The font is Vazirmatn Regular 33.003, unmodified, and beside it a table of
+// what moi-pdf needs of it: for each character its glyph and its width in
+// each of the four shapes a joined letter takes, whether it joins, and which
+// way it runs. make_font takes the two files' bytes. So this is no layout of
+// text in general: a line is runs of Persian, Latin and numbers, put in the
+// order they are seen. A character the font has not is a panic, as are text
+// too wide for its column at 8 points and a row of another length than the
+// headings; what is written by then is not a document.
+//
+// All of moi-pdf but one thing: the row that starts a new page is an empty
+// one here, and the symbol page-break there.
+//
+// Translated from moi-pdf (src/moi-pdf.sls), Copyright (c) 2026
+// Mohammadreza Hajianpour. Copyright (c) 2026 Paul Hammant.
+// MIT; the font and its table are under the SIL Open Font License 1.1,
+// Copyright 2015 The Vazirmatn Project Authors: see LICENSE beside this file.
+
+import std.strbuilder
+import std.string
+
+exports ( Font, make_font, text_width, write_report )
+
+// index[c] is one more than the place of character c in the table, or 0
+struct Font { ttf: byte[], metrics: byte[], index: int[], count: int }
+
+// Two bytes, the high one first
+u16(b: byte[], i: int) -> int { return (b[i] as int) * 256 + (b[i + 1] as int) }
+
+make_font(ttf: @keep byte[], metrics: @keep byte[]) -> Font {
+    if ttf.len != 122752 || u16(ttf, 0) != 1 || metrics.len != 7826 || u16(metrics, 0) != 0x564d || u16(metrics, 2) != 0x3031 {
+        panic("pdf: expected bundled Vazirmatn 33.003 and matching metrics")
+    }
+    index = make([]int, 65536)
+    count = 0
+    for i in 0..((metrics.len - 6) / 20) {
+        p = base(i)
+        c = u16(metrics, p)
+        if index[c] == 0 { count = count + 1 }
+        index[c] = i + 1
+        for shape in 0..4 {
+            g = u16(metrics, p + 4 + 4 * shape)
+            if g == 0 || g >= u16(metrics, 4) || u16(metrics, p + 6 + 4 * shape) >= 4000 { panic("pdf: invalid glyph data") }
+        }
+    }
+    return Font { ttf: ttf, metrics: metrics, index: index, count: count }
+}
+
+base(place: int) -> int { return 6 + 20 * place }
+
+lookup(f: Font, c: int) -> int {
+    if c < 0 || c > 65535 || f.index[c] == 0 { panic("pdf: unsupported report character ${c}") }
+    return f.index[c] - 1
+}
+
+// A glyph's number in the document: one more than four times its character's
+// place, and which of the four shapes
+entry(cid: int) -> int { return base((cid - 1) / 4) }
+glyph(cid: int) -> int { return entry(cid) + 4 + 4 * ((cid - 1) % 4) }
+advance(f: Font, cid: int) -> int { return u16(f.metrics, glyph(cid) + 2) }
+
+// A bracket, as it is seen in a line that runs the other way
+mirror(c: int) -> int {
+    if c == 40 { return 41 }
+    if c == 41 { return 40 }
+    if c == 91 { return 93 }
+    if c == 93 { return 91 }
+    if c == 123 { return 125 }
+    if c == 125 { return 123 }
+    if c == 60 { return 62 }
+    if c == 62 { return 60 }
+    return c
+}
+
+// The characters of UTF-8 text
+codes_of(s: string) -> int[] {
+    let out: int[] = []
+    for b in string.bytes(s) {
+        v = b as int
+        if (v & 192) == 128 && out.len > 0 { out[out.len - 1] = out[out.len - 1] * 64 + (v & 63) }
+        else if v >= 240 { out.push(v & 7) }
+        else if v >= 224 { out.push(v & 15) }
+        else if v >= 192 { out.push(v & 31) }
+        else { out.push(v) }
+    }
+    return out
+}
+
+// A line's glyphs, from the left, and whether it starts from the right.
+// Which way a character runs is 1 for Persian, 2 for Latin and numbers, 0
+// for what takes it from those around it. Letters are given their shapes in
+// the order they are read, then the runs are put in the order they are seen,
+// a number's figures always left to right.
+line(f: Font, s: string) -> (int[], bool) {
+    b = f.metrics
+    codes = codes_of(s)
+    n = codes.len
+    ids = make([]int, n)
+    ways = make([]int, n)
+    for i in 0..n {
+        v = lookup(f, codes[i])
+        ids[i] = v
+        // a degree sign goes with the figures before it
+        ways[i] = if codes[i] == 0xB0 { 2 } else { b[base(v) + 3] as int }
+    }
+    first = 2
+    for i in 0..n {
+        if ways[i] == 1 || ways[i] == 2 {
+            first = ways[i]
+            break
+        }
+    }
+    before = first
+    i = 0
+    while i < n {
+        if ways[i] == 0 {
+            j = i + 1
+            while j < n && ways[j] == 0 { j = j + 1 }
+            after = if j == n { first } else { ways[j] }
+            way = first
+            if before == after { way = before }
+            else if before != 1 && after != 1 { way = 2 }
+            for k in i..j { ways[k] = way }
+            i = j
+            before = way
+        } else {
+            before = ways[i]
+            i = i + 1
+        }
+    }
+    let seen: int[] = []
+    if first != 1 {
+        i = 0
+        while i < n {
+            j = run_end(ways, i)
+            for c in run_glyphs(f, codes, ids, ways, i, j) { seen.push(c) }
+            i = j
+        }
+    } else {
+        // the last run read is the first from the left
+        j = n
+        while j > 0 {
+            i = j - 1
+            while i > 0 && (ways[i - 1] == 1) == (ways[i] == 1) { i = i - 1 }
+            for c in run_glyphs(f, codes, ids, ways, i, j) { seen.push(c) }
+            j = i
+        }
+    }
+    return seen, first == 1
+}
+
+run_end(ways: int[], i: int) -> int {
+    j = i + 1
+    while j < ways.len && (ways[j] == 1) == (ways[i] == 1) { j = j + 1 }
+    return j
+}
+
+// The glyphs of a run, from the left
+run_glyphs(f: Font, codes: int[], ids: int[], ways: int[], from: int, to: int) -> int[] {
+    let out: int[] = []
+    if ways[from] != 1 { for i in from..to { out.push(shaped(f, codes, ids, i, false)) } }
+    else { for k in 0..(to - from) { out.push(shaped(f, codes, ids, to - 1 - k, true)) } }
+    return out
+}
+
+// How a letter joins those beside it: 1 the one before, 2 the one after
+joins(f: Font, ids: int[], i: int) -> int {
+    if i < 0 || i >= ids.len { return 0 }
+    return f.metrics[base(ids[i]) + 2] as int
+}
+
+joined(f: Font, ids: int[], i: int) -> bool { return (joins(f, ids, i) & 2) != 0 && (joins(f, ids, i + 1) & 1) != 0 }
+
+shaped(f: Font, codes: int[], ids: int[], i: int, rtl: bool) -> int {
+    place = if rtl { lookup(f, mirror(codes[i])) } else { ids[i] }
+    return 1 + 4 * place + (if joined(f, ids, i - 1) { 1 } else { 0 }) + (if joined(f, ids, i) { 2 } else { 0 })
+}
+
+// How wide the glyphs are, in thousandths of the size
+measure(f: Font, cids: int[]) -> int {
+    w = 0
+    for c in cids { w = w + advance(f, c) }
+    return w
+}
+
+// Text's width in points, at a size
+text_width(f: Font, s: string, size: int) -> float {
+    check_text(s)
+    if size < 1 || size > 200 { panic("pdf: invalid point size") }
+    cids, _ = line(f, s)
+    return ((size * measure(f, cids)) as float) / 1000.0
+}
+
+check_text(s: string) { if codes_of(s).len > 256 { panic("pdf: expected at most 256 characters per cell") } }
+
+hex(n: int) -> string {
+    return string.to_upper(string.pad_start(string.from_int_radix(n as long, 16), 4, 48))
+}
+
+const page_limit = 512
+const rows_on_page = 25
+
+// A document as it is written: what is out so far, where each of its objects
+// began, the page being drawn, and which glyphs have been used
+struct Doc {
+    out: ptr, offset: int, positions: int[], drawing: ptr, used: bool[],
+    title: string, labels: string[], cell_width: int, width: int,
+    pages: int, count: int
+}
+
+put(d: *Doc, s: string) {
+    strbuilder.append(d.out, s)
+    d.offset = d.offset + string.length(s)
+}
+
+put_bytes(d: *Doc, b: byte[]) {
+    strbuilder.append_slice(d.out, b)
+    d.offset = d.offset + b.len
+}
+
+start(d: *Doc, id: int) {
+    d.positions[id] = d.offset
+    put(d, "${id} 0 obj\n")
+}
+
+object(d: *Doc, id: int, s: string) {
+    start(d, id)
+    put(d, s)
+    put(d, "\nendobj\n")
+}
+
+stream(d: *Doc, id: int, more: string, b: byte[]) {
+    start(d, id)
+    put(d, "<< /Length ${b.len} ${more} >>\nstream\n")
+    put_bytes(d, b)
+    put(d, "\nendstream\nendobj\n")
+}
+
+// Text in a box w wide, as large as size or as fits, and never under 8
+label(d: *Doc, f: Font, s: string, x: int, y: int, w: int, size: int) {
+    check_text(s)
+    cids, rtl = line(f, s)
+    units = measure(f, cids)
+    pt = (w * 1000) / (if units > 1 { units } else { 1 })
+    if size < pt { pt = size }
+    if pt < 8 { panic("pdf: text too wide for column at 8 pt: ${s}") }
+    left = if rtl { x + w - pt * units / 1000 } else { x }
+    strbuilder.append(d.drawing, "BT /F ${pt} Tf ${left} ${y} Td <")
+    for c in cids {
+        d.used[c] = true
+        strbuilder.append(d.drawing, hex(c))
+    }
+    strbuilder.append(d.drawing, "> Tj ET\n")
+}
+
+draw_cells(d: *Doc, f: Font, row: string[], y: int) {
+    if row.len != d.labels.len { panic("pdf: wrong number of table cells: ${d.labels.len}") }
+    for i in 0..row.len { label(d, f, row[i], 45 + i * d.cell_width, y, d.cell_width - 18, 11) }
+}
+
+open_page(d: *Doc, f: Font) {
+    if d.pages >= page_limit { panic("pdf: report exceeds 512 pages") }
+    d.drawing = strbuilder.new(0)
+    strbuilder.append(d.drawing, "0.09 0.19 0.25 rg\n")
+    label(d, f, d.title, 36, 779, d.width, 21)
+    strbuilder.append(d.drawing, "0.05 0.28 0.33 rg 36 722 ${d.width} 31 re f 1 g\n")
+    draw_cells(d, f, d.labels, 732)
+    d.count = 0
+}
+
+close_page(d: *Doc, f: Font) {
+    id = 9 + d.pages * 2
+    d.pages = d.pages + 1
+    strbuilder.append(d.drawing, "0.3 g\n")
+    label(d, f, "${d.pages}", 36, 32, d.width, 10)
+    object(d, id, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F 3 0 R >> >> /Contents ${id + 1} 0 R >>")
+    stream(d, id + 1, "", strbuilder.finish_with_length(d.drawing))
+    d.drawing = null
+}
+
+write_font(d: *Doc, f: Font) {
+    b = f.metrics
+    let ids: int[] = []
+    for i in 0..d.used.len { if d.used[i] { ids.push(i) } }
+    object(d, 3, "<< /Type /Font /Subtype /Type0 /BaseFont /Vazirmatn-Regular /Encoding /Identity-H /DescendantFonts [4 0 R] /ToUnicode 8 0 R >>")
+    start(d, 4)
+    put(d, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Vazirmatn-Regular /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 5 0 R /CIDToGIDMap 7 0 R /W [")
+    gids = make([]byte, 2 * d.used.len)
+    for id in ids {
+        gids[2 * id] = b[glyph(id)]
+        gids[2 * id + 1] = b[glyph(id) + 1]
+        put(d, "${id} [${advance(f, id)}] ")
+    }
+    put(d, "] >>\nendobj\n")
+    object(d, 5, "<< /Type /FontDescriptor /FontName /Vazirmatn-Regular /Flags 4 /FontBBox [-482 -559 1423 1057] /ItalicAngle 0 /Ascent 1025 /Descent -537 /CapHeight 800 /StemV 80 /FontFile2 6 0 R >>")
+    stream(d, 6, "/Length1 ${f.ttf.len}", f.ttf)
+    stream(d, 7, "", gids)
+    // which character each glyph is, for text that is selected
+    cmap = strbuilder.new(0)
+    strbuilder.append(cmap, "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Vazirmatn-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n")
+    at = 0
+    while at < ids.len {
+        n = if ids.len - at < 100 { ids.len - at } else { 100 }
+        strbuilder.append(cmap, "${n} beginbfchar\n")
+        for i in at..(at + n) { strbuilder.append(cmap, "<${hex(ids[i])}> <${hex(u16(b, entry(ids[i])))}>\n") }
+        strbuilder.append(cmap, "endbfchar\n")
+        at = at + n
+    }
+    strbuilder.append(cmap, "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n")
+    stream(d, 8, "", strbuilder.finish_with_length(cmap))
+}
+
+// A report, on the end of the bytes being built in out, which must be empty:
+// a title, one to six headings, and the rows next gives, each a list as long
+// as they are, until it gives none; an empty one starts a new page. stop is
+// asked before each row whether to give up, which is a panic. How many pages
+// it came to.
+write_report(out: ptr, f: Font, title: string, labels: string[], next: fn, stop: fn) -> int {
+    columns = labels.len
+    if columns < 1 || columns > 6 { panic("pdf: expected one to six columns") }
+    cell = 522 / columns
+    doc = Doc {
+        out: out, offset: 0, positions: make([]int, 9 + 2 * page_limit), drawing: null,
+        used: make([]bool, 1 + 4 * f.count), title: title, labels: labels,
+        cell_width: cell, width: columns * cell, pages: 0, count: 0
+    }
+    d = &doc
+    open_page(d, f)
+    put(d, "%PDF-1.7\n")
+    // bytes over 127, so that nothing takes the file for text
+    put_bytes(d, [37, 222, 173, 190, 239, 10])
+    object(d, 1, "<< /Type /Catalog /Pages 2 0 R >>")
+    while true {
+        let halt: bool = call(stop)
+        if halt { panic("pdf: report cancelled") }
+        let row: string[]? = call(next)
+        if row == none {
+            close_page(d, f)
+            break
+        }
+        cells = row!
+        if cells.len == 0 {
+            if d.count != 0 { d.count = rows_on_page }
+            continue
+        }
+        if d.count == rows_on_page {
+            close_page(d, f)
+            open_page(d, f)
+        }
+        y = 696 - d.count * 26
+        if d.count % 2 == 0 { strbuilder.append(d.drawing, "0.94 0.97 0.97 rg 36 ${y} ${d.width} 26 re f\n") }
+        strbuilder.append(d.drawing, "0.09 0.19 0.25 rg\n")
+        draw_cells(d, f, cells, y + 9)
+        d.count = d.count + 1
+    }
+    start(d, 2)
+    put(d, "<< /Type /Pages /Count ${d.pages} /Kids [")
+    for i in 0..d.pages { put(d, "${9 + 2 * i} 0 R ") }
+    put(d, "] >>\nendobj\n")
+    write_font(d, f)
+    xref = d.offset
+    size = 9 + 2 * d.pages
+    put(d, "xref\n0 ${size}\n0000000000 65535 f \n")
+    for i in 1..size { put(d, "${string.pad_start("${d.positions[i]}", 10, 48)} 00000 n \n") }
+    put(d, "trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n")
+    return d.pages
+}
