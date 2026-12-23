@@ -1187,14 +1187,6 @@
 ;; Whether x is some of Scheme's data, read from a file
 (define (datum? x locals) (and (or (symbol? x) (and (pair? x) (memq (car x) '(car cadr list-ref read)))) (equal? (try (lambda () (type-of x locals))) "Datum")))
 (define (union-of x locals) (let ([t (try (lambda () (type-of x locals)))]) (and t (union? t) t)))
-;; Whether the app catches anything, and an argument that is then given a name
-;; before the call: a record made for a call whose result is kept is let go of
-;; twice when something raised later is caught (GAPS.md)
-(define guards? #f)
-(define (made-here? a t)
-  (and (pair? a) (or (member t '("Datum" "Msg")) (union? t) (hashtable-ref structs (string->symbol (bare t)) #f))
-       (or (memq (car a) '(read list message-of)) (and (symbol? (car a)) (memq (hashtable-ref kinds (car a) #f) '(fn event struct))))
-       #t))
 ;; A test: an optional is true when it is there
 (define (truth x locals depth)
   (cond [(optional? x locals) (string-append (raw x locals depth) " != none")]
@@ -1259,10 +1251,8 @@
                   (let ([n (string->symbol (format "~a_~a" name i))])
                     (if (or (assq n locals) (assq n outside) (let ([before (assq n bound)]) (and before (not (string=? (cdr before) t))))) (next (+ i 1)) (own-name n t locals))))])))
 ;; A name for what a loop goes through, no other's that is in use
-;; A for's variable called as a function of the app's is would have the type of
-;; what that gives (GAPS.md)
-(define (unused-name name locals)
-  (own-name (if (memq (hashtable-ref kinds name #f) '(fn view event command)) (string->symbol (format "one-~a" name)) name) "" locals))
+(define (unused-name name locals) (own-name name "" locals))
+(define row-name #f)
 ;; A let's names, written, and its body, to be written after them
 (define (bind x locals depth)
   (let loop ([bs (cadr x)] [locals locals] [body (caddr x)])
@@ -1481,9 +1471,12 @@
        [(thunk? x)
         (let* ([r (or into (temp))] [body (caddr x)] [t (type-of body locals)])
           (line depth r " = || {")
-          (fluid-let ([giving (and (ends? t "?") 'row)])
+          ;; a closure gives what its first return does, so one that may give
+          ;; nothing gives a name of its own, which is of the type
+          (fluid-let ([giving (and (ends? t "?") 'row)] [row-name (temp)])
             (if (and giving (not (string=? t "string[]?"))) (untranslated (+ depth 1) body)
-                (result (+ depth 1) body locals t)))
+                (begin (when giving (line (+ depth 1) "let " row-name ": " t " = none"))
+                       (result (+ depth 1) body locals t))))
           (line depth "}")
           r)]
        [(and (eq? (car x) 'if) (= 4 (length x)) (union-of x locals))
@@ -1728,7 +1721,7 @@
         (string-append (fn-name (car x)) "("
           (join (append (filter values
                           (map (lambda (a t) (cond [(and t (string=? t "tree")) #f]   ; there is one tree here
-                                                   [(and guards? t (made-here? a t)) (let ([r (temp)] [text (value-as a t locals depth)]) (line depth r " = " text) r)]
+                                                   
                                                    [(and t (or (ends? t "?") (union? t) (member t '("float" "long" "Msg" "string" "bool" "int" "Datum" "int[]" "float[]")))) (value-as a t locals depth)] [else (v a)]))
                                (cdr x) (or (types-given (car x)) (map (lambda (a) #f) (cdr x)))))
                         (if (needs-scope? (car x)) (list scope) '())) ", ") ")")]
@@ -2176,7 +2169,9 @@
        (line depth r " = make([]" (elem t) ", 0)")
        (for-each (lambda (a) (line depth r ".push(" (value-as a (elem t) locals depth) ")")) (if (vector? (cadr x)) (vector->list (cadr x)) (cadr x)))
        (line depth "return " r))]
-    [(eq? giving 'row) (line depth "return " (if (eq? x #f) "no_row()" (string-append "a_row(" (value-as x (bare t) locals depth) ")")))]
+    [(eq? giving 'row)
+     (unless (eq? x #f) (line depth row-name " = " (value-as x (bare t) locals depth)))
+     (line depth "return " row-name)]
     [giving (line depth giving " = " (value-as x t locals depth))]
     [else (line depth "return " (value-as x t locals depth))]))
 
@@ -2343,7 +2338,6 @@
   (define (keep! kind params body)
     (define name (called-here (cadr x)))
     (when show-forms (pretty-print (list name kind params body) (current-error-port)))
-    (when (catches? body) (set! guards? #t))
     (hashtable-set! kinds name kind) (hashtable-set! params-of name params) (hashtable-set! bodies name body))
   (case head
     [(defstruct)

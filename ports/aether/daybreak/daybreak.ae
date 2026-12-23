@@ -203,8 +203,8 @@ listed_tasks(s: Plan) -> Task[] {
     items = all_tasks(s)
     if s.stars {
         r1 = make([]Task, 0)
-        for one_item in items {
-            if one_item.starred { r1.push(one_item) }
+        for item in items {
+            if item.starred { r1.push(item) }
         }
         r2 = r1
     } else {
@@ -222,16 +222,16 @@ visible_tasks(s: Plan) -> Task[] {
     items = listed_tasks(s)
     if s.filter == "open" {
         r4 = make([]Task, 0)
-        for one_item in items {
-            if !(one_item.done) { r4.push(one_item) }
+        for item in items {
+            if !(item.done) { r4.push(item) }
         }
         if r4.len == items.len { r4 = items }
         r7 = r4
     } else {
         if s.filter == "done" {
             r5 = make([]Task, 0)
-            for one_item in items {
-                if one_item.done { r5.push(one_item) }
+            for item in items {
+                if item.done { r5.push(item) }
             }
             r6 = r5
         } else {
@@ -291,19 +291,18 @@ save(s: Plan) -> Plan {
     if issue != none {
         return Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: s.sort, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: issue, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }
     }
-    r1 = update_task(t!, "title", text_part(text))
-    new = update_task(r1, "minutes", maybe_part(clock))
+    new = update_task(update_task(t!, "title", text_part(text)), "minutes", maybe_part(clock))
     if editing(s) {
-        r2 = make([]Task, 0)
+        r1 = make([]Task, 0)
         for old in s.tasks {
-            r2.push(if t!.id == old.id { new } else { old })
+            r1.push(if t!.id == old.id { new } else { old })
         }
-        items = r2
+        items = r1
     } else {
-        r4 = make([]Task, 0)
-        r4.push(new)
-        for r3 in s.tasks { r4.push(r3) }
-        items = r4
+        r3 = make([]Task, 0)
+        r3.push(new)
+        for r2 in s.tasks { r3.push(r2) }
+        items = r3
     }
     original = dismiss(s)
     next = Plan { tasks: items, next: imax(1 + t!.id, s.next), today: original.today, day: t!.due, night: original.night, filter: "all", sort: original.sort, stars: false, offset: original.offset, relative: original.relative, scroll_id: original.scroll_id, sheet: original.sheet, draft: original.draft, month: original.month, clock: original.clock, error: original.error, notice: original.notice, undo: original.undo, loaded: original.loaded, wind: original.wind, awake: original.awake, active: original.active, highlight: t!.id, burst: original.burst, chime: original.chime }
@@ -371,19 +370,14 @@ reduce(s: Plan, event: Msg) -> Plan {
     }
     if event.tag == "filter" {
         mode = event.parts[0].s
-        r1 = Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: mode, sort: s.sort, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }
-        return redraw(r1)
+        return redraw(Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: mode, sort: s.sort, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime })
     }
     if event.tag == "sort" {
         mode = event.parts[0].s
-        r2 = Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: mode, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }
-        r3 = dismiss(r2)
-        return redraw(r3)
+        return redraw(dismiss(Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: mode, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }))
     }
     if event.tag == "stars" {
-        r4 = Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: s.sort, stars: !s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }
-        r5 = dismiss(r4)
-        return redraw(r5)
+        return redraw(dismiss(Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: s.sort, stars: !s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime }))
     }
     if event.tag == "chime" {
         return Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: s.sort, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: s.awake, active: s.active, highlight: s.highlight, burst: s.burst, chime: !s.chime }
@@ -415,8 +409,7 @@ reduce(s: Plan, event: Msg) -> Plan {
         return seek(s, step, true)
     }
     if event.tag == "add" {
-        r6 = empty_task(s.next, s.day)
-        return edit(s, r6)
+        return edit(s, empty_task(s.next, s.day))
     }
     if event.tag == "edit" {
         key = event.parts[0].n
@@ -477,8 +470,8 @@ reduce(s: Plan, event: Msg) -> Plan {
     if event.tag == "clean" {
         original = dismiss(s)
         g207 = make([]Task, 0)
-        for one_item in s.tasks {
-            if !(one_item.example) { g207.push(one_item) }
+        for item in s.tasks {
+            if !(item.example) { g207.push(item) }
         }
         if g207.len == s.tasks.len { g207 = s.tasks }
         return Plan { tasks: g207, next: original.next, today: original.today, day: original.day, night: original.night, filter: original.filter, sort: original.sort, stars: original.stars, offset: original.offset, relative: original.relative, scroll_id: original.scroll_id, sheet: original.sheet, draft: original.draft, month: original.month, clock: original.clock, error: original.error, notice: "Examples removed", undo: s.tasks, loaded: original.loaded, wind: original.wind, awake: original.awake, active: original.active, highlight: original.highlight, burst: original.burst, chime: original.chime }
@@ -524,17 +517,17 @@ decode(now: long, data: Part) -> Plan {
                             r7 = false
                             if is_list(data.parts[4]) {
                                 r8 = true
-                                for one_item in data.parts[4].parts {
+                                for item in data.parts[4].parts {
                                     if r8 {
                                         r9 = false
-                                        if is_list(one_item) {
+                                        if is_list(item) {
                                             r10 = false
-                                            if 8 == one_item.parts.len {
-                                                i = one_item.parts[0]
-                                                t = one_item.parts[1]
-                                                d = one_item.parts[2]
-                                                m = one_item.parts[3]
-                                                group = one_item.parts[4]
+                                            if 8 == item.parts.len {
+                                                i = item.parts[0]
+                                                t = item.parts[1]
+                                                d = item.parts[2]
+                                                m = item.parts[3]
+                                                group = item.parts[4]
                                                 r11 = false
                                                 if is_int(i) {
                                                     r12 = false
@@ -542,7 +535,7 @@ decode(now: long, data: Part) -> Plan {
                                                         r13 = false
                                                         if !(has_int(ids, i.n)) {
                                                             ids.push(i.n)
-                                                            r13 = true && is_text(t) && 1 <= char_count(t.s) && char_count(t.s) <= 180 && is_int(d) && -100000 <= d.n && d.n <= 300000 && (!is_true(m) || is_int(m) && 0 <= m.n && m.n <= 1439) && is_int(group) && 0 <= group.n && group.n <= 3 && is_bool(one_item.parts[5]) && is_bool(one_item.parts[6]) && is_bool(one_item.parts[7])
+                                                            r13 = true && is_text(t) && 1 <= char_count(t.s) && char_count(t.s) <= 180 && is_int(d) && -100000 <= d.n && d.n <= 300000 && (!is_true(m) || is_int(m) && 0 <= m.n && m.n <= 1439) && is_int(group) && 0 <= group.n && group.n <= 3 && is_bool(item.parts[5]) && is_bool(item.parts[6]) && is_bool(item.parts[7])
                                                         }
                                                         r12 = r13
                                                     }
@@ -583,8 +576,7 @@ decode(now: long, data: Part) -> Plan {
 read_state(path: string, day: long) -> Plan? {
     try {
         p = open_source(path)
-        r1 = read_datum(&p)
-        s = decode(day, r1)
+        s = decode(day, read_datum(&p))
         if is_end(read_datum(&p)) {
             return s
         }
@@ -1376,8 +1368,8 @@ agenda(s: Plan, w: float, h: float, hero: float, total: int, done: int) {
             if s.stars {
                 listed = listed_tasks(s)
                 r1 = 0
-                for one_item in listed {
-                    if one_item.done { r1 = r1 + 1 }
+                for item in listed {
+                    if item.done { r1 = r1 + 1 }
                 }
                 tabs(s, w, bar, listed.len, r1)
             } else {
@@ -1480,8 +1472,8 @@ day_picker_day_cell(i: int, sunday: long, current: long, today: long, marked: lo
     active = day == current
     here = day == today
     has = false
-    for one_item in marked {
-        if one_item == day { has = true }
+    for item in marked {
+        if item == day { has = true }
     }
     at(15.0 + ((imod(i, 7)) as float) * cw, 78.0 + ((idiv(i, 7)) as float) * ch, fixed(cw), fixed(ch)) {
         selected(active) {
@@ -1521,8 +1513,8 @@ day_picker(s: Plan, w: float, h: float) {
     dt = civil(first)
     today = s.today
     marked = make([]long, 0)
-    for one_item in s.tasks {
-        marked.push(one_item.due)
+    for item in s.tasks {
+        marked.push(item.due)
     }
     cw = (w - 30.0) / 7.0
     stack("dates", "start", "start") {
@@ -1725,8 +1717,8 @@ organize(s: Plan, w: float, h: float) {
     sort = s.sort
     is_star = s.stars
     examples = false
-    for one_item in s.tasks {
-        if one_item.example { examples = true }
+    for item in s.tasks {
+        if item.example { examples = true }
     }
     rh = fmin(51.0, h / (if examples { 7.0 } else { 6.0 }))
     stack("manage", "start", "start") {
@@ -1739,8 +1731,8 @@ organize(s: Plan, w: float, h: float) {
         organize_choice(3, "Only show starred", msg("stars"), is_star, false, w, rh, is_star)
         organize_choice(4, "Completion sound", msg("chime"), s.chime, false, w, rh, is_star)
         r1 = false
-        for one_item in all_tasks(s) {
-            if one_item.done { r1 = true }
+        for item in all_tasks(s) {
+            if item.done { r1 = true }
         }
         disabled(!(r1)) {
             organize_choice(5, "Clear completed for this day", msg("clear"), false, true, w, rh, is_star)
@@ -1779,8 +1771,8 @@ sheets(s: Plan, aw: float, ah: float, safe_top: float, safe_bottom: float, w: fl
             r2 = 374.0
         } else {
             r1 = false
-            for one_item in s.tasks {
-                if one_item.example { r1 = true }
+            for item in s.tasks {
+                if item.example { r1 = true }
             }
             r2 = if r1 { 357.0 } else { 306.0 }
         }
@@ -1853,8 +1845,8 @@ view(s: Plan, screen: Bounds, safe: Bounds) {
     items = all_tasks(s)
     total = items.len
     done = 0
-    for one_item in items {
-        if one_item.done { done = done + 1 }
+    for item in items {
+        if item.done { done = done + 1 }
     }
     mode = if s.night { 1 } else { 0 }
     intro = if s.loaded { 1 } else { 0 }
@@ -1913,8 +1905,7 @@ persist(s: Plan, next: Plan) -> Plan {
             store_tasks(app_path, next)
             return next
         } catch why {
-            r1 = msg_s("warning", "Could not save · session only")
-            return reduce(next, r1)
+            return reduce(next, msg_s("warning", "Could not save · session only"))
         }
     }
     return next
@@ -1955,24 +1946,20 @@ update(s: Plan, event: Msg) -> Plan {
         return initial
     }
     if event.tag == "resume" {
-        r1 = msg_of("tick", [float_part((today()) as float)])
-        return reduce(s, r1)
+        return reduce(s, msg_of("tick", [float_part((today()) as float)]))
     }
     if event.tag == "timer" && event.parts[0].s == "intro" {
-        r2 = reduce(s, msg("intro"))
-        return breeze(r2)
+        return breeze(reduce(s, msg("intro")))
     }
     if event.tag == "timer" && event.parts[0].s == "rest" {
         return if s.active { breeze(s) } else { Plan { tasks: s.tasks, next: s.next, today: s.today, day: s.day, night: s.night, filter: s.filter, sort: s.sort, stars: s.stars, offset: s.offset, relative: s.relative, scroll_id: s.scroll_id, sheet: s.sheet, draft: s.draft, month: s.month, clock: s.clock, error: s.error, notice: s.notice, undo: s.undo, loaded: s.loaded, wind: s.wind, awake: false, active: s.active, highlight: s.highlight, burst: s.burst, chime: s.chime } }
     }
     if event.tag == "timer" && event.parts[0].s == "date" {
-        r3 = msg_of("tick", [float_part((today()) as float)])
-        return reduce(s, r3)
+        return reduce(s, msg_of("tick", [float_part((today()) as float)]))
     }
     if event.tag == "timer" {
         key = event.parts[0].s
-        r4 = msg(key)
-        return reduce(s, r4)
+        return reduce(s, msg(key))
     }
     if event.tag == "pause" {
         return s
@@ -1981,32 +1968,31 @@ update(s: Plan, event: Msg) -> Plan {
         configure_sound(false)
         return s
     }
-    r5 = reduce(s, event)
-    next = persist(s, r5)
+    next = persist(s, reduce(s, event))
     awake = s.awake
     result = if awake { Plan { tasks: next.tasks, next: next.next, today: next.today, day: next.day, night: next.night, filter: next.filter, sort: next.sort, stars: next.stars, offset: next.offset, relative: next.relative, scroll_id: next.scroll_id, sheet: next.sheet, draft: next.draft, month: next.month, clock: next.clock, error: next.error, notice: next.notice, undo: next.undo, loaded: next.loaded, wind: next.wind, awake: next.awake, active: true, highlight: next.highlight, burst: next.burst, chime: next.chime } } else { Plan { tasks: next.tasks, next: next.next, today: next.today, day: next.day, night: next.night, filter: next.filter, sort: next.sort, stars: next.stars, offset: next.offset, relative: next.relative, scroll_id: next.scroll_id, sheet: next.sheet, draft: next.draft, month: next.month, clock: next.clock, error: next.error, notice: next.notice, undo: next.undo, loaded: next.loaded, wind: s.wind + app_cycle, awake: true, active: next.active, highlight: next.highlight, burst: next.burst, chime: next.chime } }
-    r6 = !(s.chime == next.chime)
-    r7 = app_clip != none && completion_sound(s, next, event)
-    r8 = !awake
-    r9 = next.undo != none
-    r10 = next.highlight != none || next.burst != none
-    r11 = (event.tag == "save" || event.tag == "toggle") && next.error == none
-    if r6 {
+    r1 = !(s.chime == next.chime)
+    r2 = app_clip != none && completion_sound(s, next, event)
+    r3 = !awake
+    r4 = next.undo != none
+    r5 = next.highlight != none || next.burst != none
+    r6 = (event.tag == "save" || event.tag == "toggle") && next.error == none
+    if r1 {
         configure_sound(next.chime)
     }
-    if r7 {
+    if r2 {
         moi_sound.play(app_clip!, 0.55)
     }
-    if r8 {
+    if r3 {
         after_timer("rest", app_cycle as float)
     }
-    if r9 {
+    if r4 {
         after_timer("timeout", 5.0)
     }
-    if r10 {
+    if r5 {
         after_timer("settled", 0.85)
     }
-    if r11 {
+    if r6 {
         haptic()
     }
     return result

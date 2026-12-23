@@ -90,18 +90,20 @@ csv_text(summary: string[][], instant: long) -> string {
 pdf_bytes(summary: string[][], instant: long, font: moi_pdf.Font, cancelled: @keep fn) -> byte[] {
     rows = summary
     next = || {
+        let r1: string[]? = none
         if rows.len > 0 {
             row = rows[0]
             rows = rows[1..]
-            return a_row(row)
+            r1 = row
+            return r1
         }
-        return no_row()
+        return r1
     }
     out = strbuilder.new(0)
-    r1 = make([]string, 0)
-    r1.push("Metric")
-    r1.push("تعداد   ${stamp(instant, "jalali", "fa")}")
-    moi_pdf.write_report(out, font, "Tally   ${stamp(instant, "gregorian", "en")} UTC", r1, next, cancelled)
+    r2 = make([]string, 0)
+    r2.push("Metric")
+    r2.push("تعداد   ${stamp(instant, "jalali", "fa")}")
+    moi_pdf.write_report(out, font, "Tally   ${stamp(instant, "gregorian", "en")} UTC", r2, next, cancelled)
     return strbuilder.finish_with_length(out)
 }
 
@@ -234,8 +236,7 @@ update(s: Report, event: Msg) -> Report {
         key = event.parts[0].s
         path = event.parts[2].parts[0].s
         counts = rows_of(event.parts[2].parts[1])
-        r2 = Report { mode: none, summary: counts, source: path, preview: s.preview, status: if key == "folder" { "Top level only" } else { if key == "table" { "Includes the header row" } else { "UTF-8 text" } } }
-        return refresh(r2)
+        return refresh(Report { mode: none, summary: counts, source: path, preview: s.preview, status: if key == "folder" { "Top level only" } else { if key == "table" { "Includes the header row" } else { "UTF-8 text" } } })
     }
     if event.tag == "worker" {
         return Report { mode: none, summary: s.summary, source: s.source, preview: s.preview, status: "Couldn’t read selection" }
@@ -246,13 +247,7 @@ update(s: Report, event: Msg) -> Report {
             return Report { mode: s.mode, summary: s.summary, source: s.source, preview: none, status: s.status }
         }
         id = open_window("Tally", 320, 144)
-        if id != none {
-            r3 = Report { mode: s.mode, summary: s.summary, source: s.source, preview: id, status: s.status }
-            r4 = refresh(r3)
-        } else {
-            r4 = Report { mode: s.mode, summary: s.summary, source: s.source, preview: s.preview, status: "Preview unavailable" }
-        }
-        return r4
+        return if id != none { refresh(Report { mode: s.mode, summary: s.summary, source: s.source, preview: id, status: s.status }) } else { Report { mode: s.mode, summary: s.summary, source: s.source, preview: s.preview, status: "Preview unavailable" } }
     }
     if event.tag == "window" {
         id_2 = event.parts[0].n

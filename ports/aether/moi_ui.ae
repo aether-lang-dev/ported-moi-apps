@@ -74,7 +74,7 @@ exports (
     Scope, make_scope, scope_spawn, scope_cancelled, scope_shutdown, Channel, channel, channel_send,
     painted, node_bounds, measure_text, canvas_clip, canvas_unclip, canvas_label, marquee,
     char_count, char_code, chars, is_space, hex, grapheme_count,
-    holds, a_row, no_row, current_seconds, supports, asset_bytes,
+    holds, current_seconds, supports, asset_bytes,
     Document, Selection, locator, is_folder, children, read_bytes, read_text, write_bytes, write_text,
     open_document, save_document, choose_folder, selection,
     primary_window, window_title, open_window, close_window, paint_window,
@@ -1183,11 +1183,6 @@ holds(f: fn) -> bool {
     return b
 }
 
-// What a function that gives a list's rows in turn gives: a row, or that
-// there are no more. A closure that gives back an optional of its own would
-// give one already let go of (GAPS.md); what a call gives is safe.
-a_row(row: string[]) -> string[]? { return row }
-no_row() -> string[]? { return none }
 
 // (async/cancel key): what the work or the source key has sent and the app
 // has not had is dropped, and it sends no more
@@ -2082,7 +2077,7 @@ is_folder(doc: Document) -> bool { return doc.folder }
 // What is in a folder, files whose names start with a dot too, in no order,
 // or none. Document[]? can not be written after an arrow (GAPS.md), so what
 // this gives is told by what it returns.
-children(doc: Document) -> {
+children(doc: Document) -> Document[]? {
     let found: Document[]? = none
     if !doc.folder { panic("children: expected a folder") }
     names, err = fs.list_dir(doc.locator)
