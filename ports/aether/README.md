@@ -353,6 +353,7 @@ that the two then hold and show, and 6,000 task files at a time with
 something in them changed at random, read by both. And 300 lists of steps
 made at random, of whatever was on show, put through the check. They agree,
 but for numbers too large for an `int`. That is not part of `port.sh`.
+Daybreak's own `tests/model.moi` is not translated.
 
 A signal is a module `var`, a computed value a function, and a memoized
 view an ordinary function: the port describes the whole view again after
