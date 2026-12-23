@@ -260,11 +260,11 @@ What that does not hold:
 
 - Pixels. The port draws text in Open Sans, moi in the system font, so
   words differ in width; no element's bounds depend on that yet. Each weight
-  is a file of its own: `fonts/` has regular, semibold and bold, so medium is
-  drawn regular until `OpenSans-Medium.ttf` is beside them, which the port
-  then uses. The semibold is of the Open Sans of 2020, under the Open Font
-  License beside it; the other two are the older, under Apache's. Its
-  project has no medium that is a file of its own.
+  is a file of its own: `fonts/` has moi's four, regular, medium, semibold and
+  bold, and where one is not found the port draws medium regular and
+  semibold bold. The medium (from Google Fonts) and the semibold (from the
+  font's project) are of the Open Sans of 2020, under the Open Font License
+  beside them; the other two are the older, under Apache's.
   Daybreak has fonts of its own, and is drawn in them. moi's default
   painter's work, for the elements that have none of their own, is not
   compared, only that of an app's painters.
