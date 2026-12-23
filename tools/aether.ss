@@ -3,8 +3,10 @@
 ;;   scheme --script tools/aether.ss ports/aether/<app>   write <app>/<module>.ae
 ;;   scheme --script tools/aether.ss --forms ports/aether/<app>   the same, and each body as it is given to say
 ;;   scheme --script tools/aether.ss --theme              write ports/aether/moi_theme.ae
-;;   scheme --script tools/aether.ss --oracle ports/aether/<app> W H [key ...]
-;;                                  moi's own view, laid out, after a tap on each key
+;;   scheme --script tools/aether.ss --oracle ports/aether/<app>
+;;                                  write <app>/build/oracle: the app, as a project that
+;;                                  writes moi's own view of it, laid out, when moi builds
+;;                                  and runs it (tools/aether/oracle.sls)
 ;;
 ;; It runs in moi's own Chez, with moi's libraries loaded, and leans on them:
 ;; moi's reader and brace grouping read the app; moi's own macros expand each
@@ -992,87 +994,51 @@
 
 ;; ---- moi's own view, laid out: what the port's dump is held to ----
 
-;; A line an element: key, role, box, state, font size, corner radius, text
-;; colour, name. Lengths to a hundredth.
-(define (num v)
-  (let* ([neg (< v 0)] [n (exact (floor (+ (* (abs (inexact v)) 100) .5)))] [whole (quotient n 100)] [frac (remainder n 100)])
-    (string-append (if neg "-" "") (number->string whole)
-      (cond [(zero? frac) ""]
-            [(zero? (remainder frac 10)) (format ".~a" (quotient frac 10))]
-            [(< frac 10) (format ".0~a" frac)]
-            [else (format ".~a" frac)]))))
-(define (oracle dir w h taps)
+;; The app, as a project moi builds into its own host: a copy of it whose
+;; (view/run ...) is a call of tools/aether/oracle.sls's run, which mounts
+;; his view in his headless tree and writes it out. Built by moi and run in
+;; his host, the app has what it has when it runs: the screen's insets, the
+;; host's text measures, its packages.
+(define (closing text i)   ; where the form that opens at i closes
+  (let loop ([j i] [depth 0] [in-string #f])
+    (let ([c (string-ref text j)])
+      (cond
+        [in-string (loop (+ j 1) depth (not (and (char=? c #\") (not (char=? (string-ref text (- j 1)) #\\)))))]
+        [(char=? c #\") (loop (+ j 1) depth #t)]
+        [(memv c '(#\( #\[ #\{)) (loop (+ j 1) (+ depth 1) #f)]
+        [(memv c '(#\) #\] #\})) (if (= depth 1) j (loop (+ j 1) (- depth 1) #f))]
+        [else (loop (+ j 1) depth #f)]))))
+(define (find-last text what)
+  (let loop ([i (- (string-length text) (string-length what))])
+    (cond [(< i 0) #f]
+          [(string=? (substring text i (+ i (string-length what))) what) i]
+          [else (loop (- i 1))])))
+(define (oracle-project dir)
   (let* ([config (read-all (string-append dir "/port.inc"))]
          [source (cadr (assq 'source config))]
-         [forms (read-moi source)]
-         [run (find (lambda (x) (and (pair? x) (eq? (car x) 'view/run))) forms)]
-         [e (copy-environment (scheme-environment))])
-    (eval `(import ,@application-prelude ,@(application-imports source (cdar forms))
-                   (prefix (moi test screen) screen:) (prefix (moi view tree) tree:) (prefix (moi layout) l:)) e)
-    ;; the app's definitions, without its (view/run ...)
-    (for-each (lambda (x) (unless (eq? x run) (eval `(moi-form ,x ()) e))) (cdr forms))
-    (let* ([model (eval (cadr run) e)]
-           [call (lambda (f . args) (apply (eval f e) args))]
-           [show (lambda (m) (eval `(,(cadddr run) ',m) e))]
-           [page (call 'screen:mount (show model) w h)]
-           [key (lambda (n) (format "~a" (call 'tree:node-key n)))]
-           ;; "key", or "ancestor/key" where a key is not the only one
-           [named (lambda (spec)
-                    (let* ([cut (let find ([i 0]) (cond [(= i (string-length spec)) #f] [(char=? #\/ (string-ref spec i)) i] [else (find (+ i 1))]))]
-                           [above (and cut (substring spec 0 cut))] [name (if cut (substring spec (+ cut 1) (string-length spec)) spec)])
-                      (let walk ([n (car (call 'tree:nodes page))] [under? (not above)])
-                        (or (and under? (string=? name (key n)) n)
-                            (exists (lambda (c) (walk c (or under? (string=? above (key n))))) (call 'tree:node-children n))))))])
-      ;; each tap is his: a press and a release in the middle of the
-      ;; control, the message that gives to his update, and his view of the
-      ;; model it gives
-      ;; each tap is his: a press and a release in the middle of the
-      ;; control, the message that gives to his update, and his view of the
-      ;; model it gives. key~v is his wheel, turned v steps over key;
-      ;; key=text a tap on a field and text typed; key^enter a key, to
-      ;; whatever has his keyboard; !key the message his timer key sends.
-      (let* ([cut (lambda (spec c) (let find ([i 0]) (cond [(= i (string-length spec)) #f] [(char=? c (string-ref spec i)) i] [else (find (+ i 1))])))]
-             [after (lambda (spec i) (substring spec (+ i 1) (string-length spec)))]
-             ;; his update gives the model, or the model and the effects it asks for
-             [step! (lambda (event)
-                      (when event
-                        (set! model (call-with-values (lambda () (eval `(,(caddr run) ',model ',event) e)) (lambda (m . effects) m)))))]
-             [middle (lambda (name k)
-                       (let* ([n (or (named name) (fail "no element " name))] [b (call 'tree:node-bounds n)])
-                         (k (+ (call 'l:x b) (* .5 (call 'l:width b))) (+ (call 'l:y b) (* .5 (call 'l:height b))))))]
-             [press (lambda (name)
-                      (middle name (lambda (x y)
-                        (call 'screen:send! page (list 'down x y 0))
-                        (call 'screen:send! page (list 'up x y .08)))))])
-        (for-each
-          (lambda (spec)
-            (cond
-              [(char=? #\! (string-ref spec 0)) (step! (list 'timer (string->symbol (after spec 0)) 1))]
-              [(cut spec #\~) => (lambda (i) (middle (substring spec 0 i) (lambda (x y) (call 'screen:send! page (list 'wheel (string->number (after spec i)) 0 x y)))))]
-              [(cut spec #\=) => (lambda (i) (step! (press (substring spec 0 i))) (step! (call 'screen:send! page (list 'text (after spec i)))))]
-              [(cut spec #\^) => (lambda (i) (step! (call 'screen:send! page (list 'key (string->symbol (after spec i))))))]
-              [else (step! (press spec))])
-            (call 'screen:render! page (show model) w h)
-            ;; where his motion ends: the port has none, and is there at once
-            (let settle ([n 0])
-              (when (and (call 'screen:advance! page .05) (< n 2000)) (settle (+ n 1))))
-            (call 'screen:render! page (show model) w h))
-          taps))
-      (for-each
-        (lambda (n)
-          (let* ([b (call 'tree:node-bounds n)] [name (call 'tree:node-name n)] [role (call 'tree:node-role n)])
-            (display (join (list (key n) (format "~a" role)
-                                 (num (call 'l:x b)) (num (call 'l:y b)) (num (call 'l:width b)) (num (call 'l:height b))
-                                 (string-append
-                                   (cond [(eq? role 'checkbox) (if (call 'tree:node-value n) "on" "off")]
-                                         [(call 'tree:node-selected? n) "selected"]
-                                         [else "-"])
-                                   (if (call 'tree:node-enabled? n) "" "/disabled"))
-                                 (num (call 'tree:node-font-size n)) (num (call 'tree:node-radius n))
-                                 (number->string (call 'tree:node-text-color n))
-                                 (if (string? name) name "")) " "))
-            (newline)))
-        (call 'tree:nodes page)))))
+         [app (path-parent source)]
+         [project? (file-exists? (string-append app "/moi.json"))]
+         [out (string-append dir "/build/oracle")]
+         [text (call-with-input-file source get-string-all)]
+         [header (or (find-last text "(import") (fail source ": no import header"))]
+         [header-end (closing text header)]
+         [run (or (find-last text "(view/run") (fail source ": no (view/run ...)"))]
+         [run-end (closing text run)]
+         ;; view/run, view/run-viewport or view/run-sized: which, and what it is given
+         [head-end (let find ([i run]) (if (memv (string-ref text i) '(#\space #\newline)) i (find (+ i 1))))]
+         [kind (substring text (+ run 6) head-end)])
+    (system (string-append "rm -rf " out " && mkdir -p " out "/aether"))
+    (when project? (system (string-append "cp -R " app "/. " out "/")))
+    (system (string-append "cp tools/aether/oracle.sls " out "/aether/"))
+    (call-with-output-file (string-append out "/main.moi")
+      (lambda (p)
+        (put-string p (substring text 0 header-end))
+        (put-string p "\n  aether/oracle:aether-oracle")
+        (put-string p (substring text header-end run))
+        (put-string p (string-append "(aether-oracle/run '" kind (substring text head-end (+ run-end 1))))
+        (put-string p (substring text (+ run-end 1) (string-length text))))
+      'replace)
+    (display (string-append "aether: wrote " out "\n"))))
 
 ;; An app's own libraries (examples/tasks/tasks/card.moi) are compiled as
 ;; moi compiles them, beside the build
@@ -1089,13 +1055,10 @@
 (let ([args (cdr (command-line))])
   (cond
     [(equal? args '("--theme")) (theme!)]
-    [(and (>= (length args) 4) (string=? (car args) "--oracle"))
-     (with-app (cadr args)
-       (lambda () (oracle (cadr args) (string->number (caddr args)) (string->number (cadddr args))
-                          (cddddr args))))]
+    [(and (= (length args) 2) (string=? (car args) "--oracle")) (oracle-project (cadr args))]
     [(= 1 (length args)) (with-app (car args) (lambda () (translate (car args))))]
     ;; what the translator is given to say: each body as moi's macros and simplify leave it
     [(and (= 2 (length args)) (string=? (car args) "--forms"))
      (set! show-forms #t)
      (with-app (cadr args) (lambda () (translate (cadr args))))]
-    [else (fail "usage: tools/aether.ss ports/aether/<app> | --theme | --oracle ports/aether/<app> W H [key ...]")]))
+    [else (fail "usage: tools/aether.ss ports/aether/<app> | --forms ports/aether/<app> | --theme | --oracle ports/aether/<app>")]))

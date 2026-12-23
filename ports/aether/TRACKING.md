@@ -8,6 +8,7 @@ moi moves fast: 877 commits between 2026-12-12 and 2026-12-22, one author,
 | Upstream | https://github.com/moi-meta/moi |
 | Ported from | `df43267` (2026-12-22, SDK 2.0.0, Sona 0.10.0) |
 | Chez | 10.4.1, as moi's `tools/bootstrap.sh` pins it |
+| Host | built by `./moi build --target macos` with CMake 4.5.2 and Ninja 1.13.2; SDL3 3.4.22 as his tools fetch it |
 
 Checked at that commit on macOS arm64: `./moi test` 184 passed; the example
 projects' tests all pass (Sona 31, Tally 7, Folio 3, Daybreak 2, Tasks,

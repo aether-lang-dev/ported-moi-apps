@@ -26,8 +26,11 @@ ports/aether/tasks/build/tasks
 ```
 
 `port.sh` needs moi's pinned Chez (his own `./moi` builds it the first
-time), `ae` on the PATH, and aether-ui at `~/scm/aether-ui` or
-`AETHER_UI_ROOT`. `pins` names the Aether and aether-ui the ports were last
+time), `cmake` and `ninja` (his host is built with them, as for any
+`moi build`; SDL3 is fetched and built by his tools the first time), `ae`
+on the PATH, and aether-ui at `~/scm/aether-ui` or `AETHER_UI_ROOT`. His
+build directory, `build/`, is one for the whole tree: run one `port.sh` at
+a time. `pins` names the Aether and aether-ui the ports were last
 checked with; `port.sh` says when those here are others, and
 `port.sh --pin` makes those here the ones.
 
@@ -65,13 +68,17 @@ each of the app's files the last of his commits to change it.
 
 ## How a port is held to his app
 
-`tools/aether.ss --oracle` mounts his view in his own headless tree
-(`moi/test/screen`) and writes a line for each element: key, role, bounds,
-state (a checkbox on or off, a control selected), font size, corner radius,
-text colour and name. The port, run with `MOI_DUMP` set, writes the same
-lines without opening a window. `port.sh` diffs the two, as the app opens
-and again after each of the steps `port.inc` names, in turn. A step is one
-of:
+`tools/aether.ss --oracle` writes a copy of his app whose `(view/run ...)`
+is a call of `tools/aether/oracle.sls`, and his own `./moi build` builds
+that into his native host. Run there, it mounts his view in his headless
+tree (`moi/test/screen`) and writes a line for each element: key, role,
+bounds, state (a checkbox on or off, a control selected or disabled), font
+size, corner radius, text colour and name. Because it is his build and his
+host, the app has what it has when it runs: the screen's insets, his
+packages, the host's services. The port, run with `MOI_DUMP` set, writes
+the same lines without opening a window. `port.sh` diffs the two, as the
+app opens and again after each of the steps `port.inc` names, in turn. A
+step is one of:
 
 - `key`, or `above/key` where a key is not the only one: a press and
   release in the middle of that control. His tree finds his control and
@@ -81,6 +88,10 @@ of:
 - `key^enter`: a key, to whatever has the keyboard.
 - `!key`: the timer `key` coming due. His `update` is given the timer's
   message; the port's timer is made to go.
+
+His headless tree measures text as his own tests do: three fifths of the
+font size for each character, not the host's font. So do the bounds
+compared here, on both sides, wherever a width of text decides one.
 
 What that does not hold:
 

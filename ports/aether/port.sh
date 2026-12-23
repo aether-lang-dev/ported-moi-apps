@@ -15,7 +15,9 @@
 #   5. nothing left untranslated;
 #   6. the app built with aether-ui's build.sh, into <app>/build/;
 #   7. the port's view as it lays it out, line for line what moi's own
-#      headless tree gives for the same window (tools/aether.ss --oracle).
+#      tree gives for the same window: the app, built by moi into its own
+#      host with tools/aether/oracle.sls in place of its (view/run ...),
+#      and run there. That needs cmake and ninja, as any moi build does.
 #
 # ports/aether/pins names the Aether and aether-ui the ports were last
 # built and checked with. Another is used, and said: the check is what
@@ -88,11 +90,19 @@ echo "port.sh: built $PORT/build/$APP"
 # 7. his layout, and the port's: as the app opens, and after the taps
 # port.inc names, his update given his button's message and the port's its
 TAPS="$(sed -n 's/^(taps\(.*\))$/\1/p' "$PORT/port.inc" | tr -d '"')"
+translator --oracle "ports/aether/$APP"
+case "$(uname -s)" in Darwin) HOST=macos ;; *) HOST=linux ;; esac
+command -v cmake >/dev/null && command -v ninja >/dev/null || {
+    echo "port.sh: moi builds its host with cmake and ninja: install them" >&2; exit 1; }
+(cd "$ROOT" && ./moi build "$PORT/build/oracle/main.moi" --target "$HOST" > "$PORT/build/oracle.log" 2>&1) || {
+    tail -20 "$PORT/build/oracle.log" >&2; echo "port.sh: moi did not build the app for the comparison" >&2; exit 1; }
 check() {
-    translator --oracle "ports/aether/$APP" 360 640 "$@" > "$PORT/build/moi.layout"
+    # his host opens no window for --smoke
+    (cd "$ROOT/build/$HOST/native" && MOI_ORACLE_SIZE="360 640" MOI_ORACLE_STEPS="$*" ./moi --smoke 2>/dev/null) > "$PORT/build/moi.layout" || {
+        cat "$PORT/build/moi.layout" >&2; echo "port.sh: moi's own run of the app failed, after: $*" >&2; exit 1; }
     MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout"
     diff "$PORT/build/moi.layout" "$PORT/build/port.layout" || {
-        echo "port.sh: the port's layout (>) is not moi's (<), after taps: $*" >&2; exit 1; }
+        echo "port.sh: the port's layout (>) is not moi's (<), after: $*" >&2; exit 1; }
 }
 check
 # after each tap in turn, not only the last: a later tap may put back what an
