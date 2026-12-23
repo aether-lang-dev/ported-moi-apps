@@ -36,8 +36,15 @@
            (begin
              (when (painting) (painting (cons (list 'label x y size color text) (painting))))
              (his:label x y size color text font)))]))
+  ;; A colour, or a gradient of his from one to another, whose record he keeps
+  ;; to himself: which way it goes, 0 down and 1 across, and its two colours
+  (define (paint-of color)
+    (if (record? color)
+        (let ([field (lambda (i) ((record-accessor (record-rtd color) i) color))])
+          (format "gradient ~a ~a ~a" (field 0) (field 1) (field 2)))
+        color))
   (define (rounded-rect box radius color)
-    (if (noting) (note! "rect" box (format "~a ~a" (num radius) color)) (his:rounded-rect box radius color)))
+    (if (noting) (note! "rect" box (format "~a ~a" (num radius) (paint-of color))) (his:rounded-rect box radius color)))
   (define (rectangle box color) (rounded-rect box 0 color))
   (define (fill-path points color)
     (if (noting)

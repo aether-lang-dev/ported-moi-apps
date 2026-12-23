@@ -30,6 +30,8 @@ ports/aether/port.sh relay
 ports/aether/port.sh characters
 ports/aether/port.sh tally
 ports/aether/port.sh daybreak
+ports/aether/port.sh palette
+ports/aether/port.sh hello
 ports/aether/tasks/build/tasks
 ```
 
@@ -50,7 +52,8 @@ build directory, `build/` there, is one for the whole tree: run one `port.sh` at
 a time. Where his project pins packages, `port.sh` has his `./moi deps`
 fetch them and check them first: Relay's is `moi-channels`, Tally's
 `moi-csv`, `moi-datetime` and `moi-pdf`, Daybreak's `moi-forms` and
-`moi-sound`. `pins` names the Aether, aether-ui and moi the ports were last
+`moi-sound`, Palette's `moi-swatches` and the `moi-spectrum` that brings:
+those two for moi's side of the check only, see below. `pins` names the Aether, aether-ui and moi the ports were last
 checked with; `port.sh` says when those here are others, and
 `port.sh --pin` makes those here the ones.
 
@@ -93,21 +96,26 @@ checked with; `port.sh` says when those here are others, and
   translate, scale, rotate, opacity, clip, rounded rectangles, paths, pictures,
   shadows, labels in the app's own fonts, measured and fitted text, a line
   that goes by, the values the view is animated by, and whether what it paints
-  is pressed, has the keyboard or is under the pointer; the timers `after`,
+  is pressed, has the keyboard or is under the pointer, the theme an element
+  is in with its colours and sizes, a box filled from one colour to another,
+  and an element that is nothing but what is painted; High contrast, the
+  third of moi's themes; the timers `after`,
   `every` and `cancel`; work done off the window's thread, below; dates, and
   Scheme's data read from a file and written to one; and of the host, the
   window's bounds and insets, `keep_awake`, `system_bars`, `supports`, the
+  clipboard, the battery, an accelerometer that is not there, the host's log, the
   preferences directory, the dialogs that choose a file to open or save or a
   folder, reading, writing and listing what they give, and other windows that
   an app paints itself.
 - `packages/` — moi's packages that an app uses, in Aether: see below.
-- `moi_theme.ae` — his Night and Day themes, their values read out of moi by
-  `tools/aether.ss --theme`. They differ only in colours, and it stops if
-  they come to differ in more.
+- `moi_theme.ae` — his Night, Day and High contrast themes, their values read
+  out of moi by `tools/aether.ss --theme`. Night and Day differ only in
+  colours, and it stops if they come to differ in more; High contrast's sizes
+  that are not Night's, its ring and two of its corners, are written out.
 - `port.sh <app>` — theme, translate, `fixups.patch`, nothing left
   untranslated, build, and the check below.
 - `<app>/port.inc` — the app's source, and the controls to tap in the
-  check. It is where a type the translator can not see goes; the ten apps
+  check. It is where a type the translator can not see goes; the twelve apps
   so far need none.
 
 A message is a tag and its parts, as moi's is a list: a part is a number,
@@ -145,7 +153,8 @@ what is typed in it to keep the rules of a fourth. Their code is MIT, each
 with his notice, which is here beside what is translated from it. They
 are modules of their own, which know nothing of `moi_ui.ae`, and could go
 into Aether's library or anybody's program. `port.sh` links into a port those
-it imports.
+it imports. Palette's two are another matter, not MIT and not translated:
+the sixth module here is written afresh for it, and does know `moi_ui.ae`.
 
 | Module | From | What it is | Not in it |
 |---|---|---|---|
@@ -154,6 +163,20 @@ it imports.
 | `packages/moi_pdf` | `moi-pdf` 0.4.0 | all of it: a table as an A4 PDF, its font embedded, Persian shaped and laid right to left | nothing; the row that starts a page is an empty one, not the symbol `page-break` |
 | `packages/moi_forms` | `moi-forms` 0.6.0 | all of it: rules for what is typed in a form, the first of a field's that objects, and what is wrong field by field | nothing; a rule is a value that `check` asks, not a function, and two fields of one key are not refused |
 | `packages/moi_sound` | written afresh, for what Daybreak uses of `moi-sound` 0.4.0 | a sound loaded, played at a volume, over itself if it is asked for again, and let go of, on `std.audio` | pitch, pan, looping, fades, groups, and stopping one: `std.audio` has them |
+| `packages/moi_swatches` | written afresh, for what Palette uses of `moi-swatches` 7.0.0 and `moi-spectrum` 5.0.0, which are not MIT: see below | five shades of a hue, a colour as `#RRGGBB`, and a button that is a swatch of one | all else of theirs, which was not looked at |
+
+`moi-swatches` and `moi-spectrum` are "All rights reserved". Their source
+was not read, copied or translated; moi's own tools fetch and load them, to
+run his Palette for the check and to tell the translator which of the app's
+words are theirs. `packages/moi_swatches` was written from what his Palette
+shows when it runs: each button's size, name and state in the check, the five
+colours of each of the 24 hues the app steps through, and a picture of its
+first frame for how a swatch is drawn. The colours are the textbook's HSV to
+RGB, with a saturation and a value for each shade that were fitted to those
+120 colours and give every one of them. Unlike the others this module imports
+`moi_ui.ae`, because it makes an element; Aether looks for a module's imports
+beside it, so `port.sh` links `moi_ui.ae` and `moi_theme.ae` there
+([GAPS.md](GAPS.md)).
 
 `std.encoding` has a `csv_split`, which knows no quotes, so it is not used;
 Aether's library has nothing for a calendar but the Gregorian, for a PDF or
@@ -198,7 +221,9 @@ step is one of:
 - `key@f`: the same, the fraction `f` of the way across it: where on a
   slider. `key@f:g` is so far across and the fraction `g` of the way down.
 - `key%hold`: a press held for a second. `key%dx:dy`: a drag that far, from
-  the middle or, `key@f:g%dx:dy`, from there.
+  the middle or, `key@f:g%dx:dy`, from there. `key%dx:dy:down` is the drag
+  not let go of, so that what is on screen while it is held is compared, and
+  `%up` lets go.
 - `key~v`: the wheel turned `v` steps over it.
 - `key=text`: a field tapped, and text typed in it, `␣` standing for a
   space.
@@ -256,6 +281,17 @@ motion is reduced, as the port's are. And what is played: his `moi-sound`
 goes on doing its work, for SDL's dummy driver, and `tools/aether/sound.sls`
 notes what was loaded, played, how loud, and let go of; the port's is mixed
 by `std.audio` with no device.
+
+What an app writes in the host's log with `moi/log-line` is compared, line
+for line: his host's is on its standard error, after the lines his host
+writes itself as it starts, and the port's the same. And what it puts on the
+clipboard: under SDL's dummy driver that is SDL's own and not the system's,
+and his copy of the app says what is there as it ends; the port, with no
+window, keeps the text and leaves the system's clipboard alone.
+
+A package's own painter draws by moi's canvas itself, not the check's
+stand-in, so of a swatch of Palette's the check sees that it paints and not
+what. The port's says the same and no more.
 
 His headless tree measures text as his own tests do: three fifths of the
 font size for each character, not the host's font. So do the bounds
@@ -331,6 +367,15 @@ What that does not hold:
   take for a next task, is refused.
 - A tap felt in the hand when a task is done, which moi asks a Mac's
   trackpad for: `haptic` does nothing.
+- The battery and the accelerometer. moi's headless host says there is
+  neither, and so does the port with no window, so Hello's charge and its
+  three bars of readings are never on show in the check. In a window on macOS
+  the port asks `pmset` how full the battery is, every fifteen seconds as
+  the app asks; elsewhere, and for the accelerometer everywhere, there is
+  none. Nothing checks either.
+- The clipboard failing. aether-ui's word says nothing of whether the text
+  was put there, so Palette always says Copied; moi's headless host never
+  fails either.
 - The app being put aside, taken up again and ended: moi says `pause`,
   `resume` and `stop`, and the port none of them.
 - The host. `insets` says none is supported and the safe part of the window
@@ -352,7 +397,6 @@ What that does not hold:
   MiB, which is refused on both sides and is not in a step.
 - A slider of anything but whole numbers: it is translated, and no app here
   has one to check it by.
-- The High contrast theme, whose spaces and corners are not Night's.
 - What `moi_ui.ae` does not do at all yet: the bar that shows how far a
   view is scrolled, scrolling by the keyboard, a window of another size than 360 by 640, cutting text
   too long for its box, an error message of more than one line, and a
@@ -374,6 +418,8 @@ the picture.
 | [`relay`](relay/) | `examples/relay` (`main.moi`, `relay/count.moi`) | translated, no fixups; 6 elements as his, at first and after each of seven steps: a count started, the first two partial counts arriving, Cancel with both threads at work, a second count, one of its partial counts, and all the rest up to Finished, 78,498 |
 | [`characters`](characters/) | `examples/characters` (`main.moi`, `characters/model.moi`) | translated, no fixups; 8 elements as his, at first and after each of seventeen steps: the settle timer, the worker's result bringing the panel in, typing, BackSpace over a letter and an emoji of two code points, Clear, a result dropped because of a later letter, a text longer than the preview |
 | [`tally`](tally/) | `examples/tally` (`main.moi`, `tally/words.moi`, `tally/exports.moi`) | translated, no fixups, with three packages; 18 elements as his, the dialog and the second window too, at first and after each of seventy-one steps: words counted, records and a folder's files; the report popped out, followed and closed; a report saved as text, as CSV and as PDF, each file his byte for byte; a save over the source and one to nowhere refused, one cancelled; three CSV errors; text that is not UTF-8, none at all, and a file that is not there |
+| [`palette`](palette/) | `examples/palette` (`main.moi`, `palette/model.moi`) | translated, no fixups, with one package written afresh; 18 elements as his, and the clipboard, at first and after each of 48 steps: Copy, each shade picked and some copied, the hue turned all the way round by +15 and half way back by -15, through 0 both ways, so that all 120 colours are compared |
+| [`hello`](hello/) | `examples/hello.moi`, with `examples/demo/model.moi` | translated, no fixups, its painters too; 16 elements as his, what each paints and what is logged, at first and after each of 44 steps: the three themes, taps and the timer after them, the robot dragged, held and let go, a long press, the battery's timer, Motion with no accelerometer and its timer, and Tab, Enter and Escape round all four controls |
 | [`daybreak`](daybreak/) | `examples/daybreak` (`main.moi`, `day/`: `model`, `store`, `view`, `agenda`, `sheets`, `editor`, `sky`, `art`) | translated, no fixups, its painters too, with two packages; some 40 elements as his, and what each paints, at first and after each of 117 steps in four runs: tasks done, starred, added with a date, a category and a time refused and then taken, edited, deleted, brought back by Undo or not in time, sorted, filtered, cleared; the calendar; day and night; the timers; the sound; the wheel, a long press, a sheet dragged away, Escape and Tab; a file of version 1, one that is broken with its backup good, and both broken. The files are his byte for byte |
 
 Daybreak's model was held to his in moi's Chez as well: some half a million
@@ -395,6 +441,9 @@ test: `port.sh` holds the port to the app, not to his tests.
 ## Not ported from
 
 `moi-mpv`, `moi-spectrum` and `moi-swatches` are "all rights reserved", not
-MIT: nothing is copied or translated from them. `moi-tapsell` wraps a
+MIT: nothing is copied or translated from them. Palette, which uses the last
+two, is ported all the same, its own code being MIT: what it uses of them is
+written afresh in `packages/moi_swatches`, from what the running app shows
+and not from their source (The packages, above). `moi-tapsell` wraps a
 proprietary SDK. See [GAPS.md](GAPS.md) for what the ports find missing in
 Aether, aether-ui and ae3d.

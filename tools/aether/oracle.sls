@@ -7,6 +7,7 @@
     (prefix (moi layout) l:)
     (prefix (moi private timers) t:)
     (prefix (moi private workers) w:)
+    (prefix (moi clipboard) clip:)
     (aether host))
 
   ;; tools/aether/oracle.moi -- moi's own view of an app, laid out: what a
@@ -30,6 +31,7 @@
   ;;   key%hold            the same, held for a second
   ;;   key%dx:dy           a drag from the middle of it, that far; key@f:g%dx:dy
   ;;                       from there in it
+  ;;   key%dx:dy:down      the same, not let go of; %up lets go, where it is
   ;;   key=text            a field tapped, and text typed, ␣ in it being a space
   ;;   key^enter           a key, to whatever has the keyboard
   ;;   !key                the timer key coming due, if it is set
@@ -158,15 +160,24 @@
         (k (+ (l:x b) (* (l:width b) across)) (+ (l:y b) (* (l:height b) down)))))
     (define (middle name k) (point name 1/2 1/2 k))
     (define (spaced text) (list->string (map (lambda (c) (if (char=? c #\␣) #\space c)) (string->list text))))
-    ;; a long press, or a drag: what comes of each part of it
+    ;; a long press, or a drag: what comes of each part of it. A drag that
+    ;; ends :down is not let go of, until the step %up
+    (define held #f)   ; where the pointer is down still
     (define (gesture! where what)
-      (placed where
-        (lambda (x y)
-          (step! (screen:send! page (list 'down x y 0)))
-          (if (string=? what "hold") (step! (screen:send! page (list 'up x y 1.0)))
-              (let* ([i (cut what #\:)] [x (+ x (string->number (substring what 0 i)))] [y (+ y (string->number (rest what i)))])
-                (step! (screen:send! page (list 'move x y 0.5)))
-                (step! (screen:send! page (list 'up x y 1.0))))))))
+      (if (string=? what "up")
+          (begin
+            (unless held (display "nothing is held\n") (exit 1))
+            (step! (screen:send! page (list 'up (car held) (cdr held) 1.0)))
+            (set! held #f))
+          (placed where
+            (lambda (x y)
+              (step! (screen:send! page (list 'down x y 0)))
+              (if (string=? what "hold") (step! (screen:send! page (list 'up x y 1.0)))
+                  (let* ([i (cut what #\:)] [far (rest what i)] [j (cut far #\:)]
+                         [x (+ x (string->number (substring what 0 i)))] [y (+ y (string->number (if j (substring far 0 j) far)))])
+                    (step! (screen:send! page (list 'move x y 0.5)))
+                    (if j (set! held (cons x y))
+                        (step! (screen:send! page (list 'up x y 1.0))))))))))
     ;; "key", its middle, or "key@f" or "key@f:g"
     (define (placed where k)
       (let* ([i (cut where #\@)] [at (and i (rest where i))] [j (and at (cut at #\:))])
@@ -255,6 +266,9 @@
               (for-each (lambda (line) (display line) (newline)) (reverse (noting)))))))
       (tree:nodes page))
     (when (asked) (display (string-append "dialog " (asked) "\n")))
+    ;; what the app has put on the clipboard, which under SDL's dummy driver is
+    ;; SDL's own and not the system's
+    (let ([text (clip:read-text)]) (when (and (string? text) (not (string=? text ""))) (display (string-append "clipboard " text "\n"))))
     (for-each
       (lambda (pane)
         (display (format "window ~a ~a ~a\n" (vector-ref pane 2) (vector-ref pane 3) (vector-ref pane 1)))

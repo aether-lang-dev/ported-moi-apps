@@ -30,7 +30,7 @@ import ui
 import ui (enable_test_server as ui_enable_test_server)
 import vg
 import vg.live (vg_px)
-import moi_theme (space, type_size, radius, color)
+import moi_theme (space, type_size, radius, color, contrast_size)
 import std.fs
 import std.fs (file_exists, dir_exists, dir_list_count, dir_list_free, dir_list_get)
 import std.list
@@ -39,6 +39,8 @@ import std.math
 import std.mem
 import std.mem (ptr_to_long, long_to_ptr)
 import std.os (argv0, os_getenv, getpid, kill, now_monotonic_ms, now_unix_ms, platform, spawn_proc, wait)
+import std.os (exec as os_exec)
+import std.io (stderr_write)
 import std.path (dirname)
 import std.strbuilder
 import std.string
@@ -90,7 +92,12 @@ exports (
     idiv, ldiv, ash, iround, iceil, ifloor, fmagnitude, imagnitude, characters, number_of, padded, has_int,
     CivilDate, utc_date, date_at, date_here,
     maybe_part, symbol_part, int_of, is_int, is_list, is_bool, is_symbol, is_end,
-    Source, open_source, read_datum, write_datum, save_file, is_there, delete_file, rename_file, environment, preferences_directory
+    Source, open_source, read_datum, write_datum, save_file, is_there, delete_file, rename_file, environment, preferences_directory,
+    package_painting, node_theme, colour_in, size_in, clipboard_write_text,
+    post, battery, accelerometer, close_sensor, log_line, hovered_element, focused_element,
+    inset_box, canvas_rectangle, canvas_gradient_rect, canvas,
+    Pair, curve_named, floats_part, floats_of, same_floats, fixed_places,
+    theme_tone, theme_type_size, theme_radius
 )
 
 // A message, as moi's is a list: its tag, and what it carries. A part is a
@@ -226,6 +233,7 @@ const k_switch = 14
 const k_radio = 15
 const k_slider = 16
 const k_progress = 17
+const k_canvas = 18
 
 // An element of the view as last described. wset and hset say what size
 // gave it: 0 nothing, 1 #f, 2 a length or a share (ww, wlo, whi).
@@ -551,6 +559,10 @@ status(_ctx: ptr, key: string, kind: string, text: string) -> int {
 
 // (tree/spacer key)
 spacer(_ctx: ptr, key: string) -> int { return make_el(h_of(_ctx), k_spacer, key, "", 0.0, "", "", false, msg("")) }
+
+// (tree/canvas key painter): nothing but what its painter draws, which
+// painted() has said before it
+canvas(_ctx: ptr, key: string) -> int { return make_el(h_of(_ctx), k_canvas, key, "", 0.0, "", "", false, msg("")) }
 
 // (tree/label key name)
 label(_ctx: ptr, key: string, name: string) -> int { return make_el(h_of(_ctx), k_label, key, name, 0.0, "", "", false, msg("")) }
@@ -1032,8 +1044,111 @@ timer_fire(key: string) -> bool {
 
 timer_due(key: string) { if timer_fire(key) { refresh() } }
 
-// A message to the app's update
-tell(m: Msg) { call_msg(mu_dispatch, m) }
+// A message to the app's update, and then those that its effects have sent,
+// oldest first, as moi's loop gives them
+var mu_sent: Msg[] = []
+var mu_telling = false
+tell(m: Msg) {
+    if mu_telling {
+        mu_sent.push(m)
+        return
+    }
+    mu_telling = true
+    call_msg(mu_dispatch, m)
+    while mu_sent.len > 0 {
+        next = mu_sent[0]
+        rest = make([]Msg, 0)
+        for i in 1..mu_sent.len { rest.push(mu_sent[i]) }
+        mu_sent = rest
+        call_msg(mu_dispatch, next)
+    }
+    mu_telling = false
+}
+
+// (send! message), of an effect that is given moi's send!: the message goes
+// to update when the one it is at work on is done
+post(m: Msg) { tell(m) }
+
+// ---- the device: moi/device ----
+
+// (moi/battery): how full it is, 0 to 100, or nothing where there is none or
+// nobody says. Under moi's headless host nobody does, so with no window, in
+// the check, there is none here either. In a window macOS's pmset is asked;
+// elsewhere there is none (GAPS.md).
+battery() -> int? {
+    if !mu_windowed || platform() != "darwin" { return none }
+    text, err = os_exec("/usr/bin/pmset -g batt")
+    if err != "" { return none }
+    at = -1
+    n = string_length(text)
+    for i in 0..n { if at < 0 && string_char_at(text, i) == 37 { at = i } }
+    if at <= 0 { return none }
+    from = at
+    while from > 0 && string_char_at(text, from - 1) >= 48 && string_char_at(text, from - 1) <= 57 { from = from - 1 }
+    if from == at { return none }
+    level = string_get_int(string_substring(text, from, at))
+    if level < 0 || level > 100 { return none }
+    return level
+}
+
+// (moi/accelerometer): x, y and z in metres a second squared, or nothing
+// where there is no such sensor. A desktop has none, and aether-ui no word
+// for one (GAPS.md).
+accelerometer() -> float[]? { return none }
+
+// (moi/close-sensor): the sensor let go of. There is none to let go of.
+close_sensor() { }
+
+// (moi/log-line text): a line in the host's log, which here is stderr's
+log_line(text: string) { stderr_write("moi: ${text}\n") }
+
+// A pair of numbers: (cons dx dy), whose car is a and cdr b
+struct Pair { a: float, b: float }
+
+// A curve by the name a theme has for it, or none at all: moi's quick, move
+// and bounce, which are the same in each of its themes
+curve_named(name: string?) -> Curve {
+    if name == none { return Curve { kind: "linear", rate: 0.0, damping: 0.0 } }
+    if name! == "quick" { return tween(0.14) }
+    if name! == "move" { return tween(0.24) }
+    if name! == "bounce" { return spring(3.4, 0.52) }
+    panic("theme: unknown token motion ${name!}")
+}
+
+// Some numbers, or moi's #f where there are none, as a part of a message
+floats_part(xs: float[]?) -> Part {
+    if xs == none { return no_part() }
+    parts = make([]Part, 0)
+    for x in xs! { parts.push(float_part(x)) }
+    return Part { kind: p_list, n: 0, f: 0.0, s: "", parts: parts }
+}
+floats_of(p: Part) -> float[]? {
+    if p.kind != p_list { return none }
+    out = make([]float, 0)
+    for x in p.parts { out.push(x.f) }
+    return out
+}
+// (equal? a b), of two such
+same_floats(a: float[]?, b: float[]?) -> bool {
+    if a == none || b == none { return a == none && b == none }
+    if a!.len != b!.len { return false }
+    for i in 0..a!.len { if a![i] != b![i] { return false } }
+    return true
+}
+
+// ~,2f: a number with so many places after the point
+fixed_places(v: float, places: int) -> string {
+    scale = 1.0
+    for i in 0..places { scale = scale * 10.0 }
+    sign = if v < 0.0 { "-" } else { "" }
+    n = round_even(fmagnitude(v) * scale) as long
+    whole = n / (scale as long)
+    frac = n % (scale as long)
+    if n == 0 { sign = "" }
+    digits = "${frac}"
+    while string_length(digits) < places { digits = "0${digits}" }
+    return "${sign}${whole}.${digits}"
+}
 
 // ---- work off this thread: async.sls's perform, watch and cancel ----
 //
@@ -1501,14 +1616,36 @@ describe() {
     an_curve = make([]Curve, 0)
     gs_h = make([]int, 0)
     gs_fn = make([]ptr, 0)
-    th_name = make([]string, 0)
-    th_base = make([]string, 0)
-    th_font = make([]string, 0)
-    tk_theme = make([]string, 0)
-    tk_key = make([]string, 0)
-    tk_size = make([]float, 0)
-    tk_colour = make([]long, 0)
+    // the themes a view derives are made afresh with it; one the app made as
+    // it started, a (def ...) of its own, stays
+    kept_names = make([]string, 0)
+    kept_bases = make([]string, 0)
+    kept_fonts = make([]string, 0)
+    for i in 0..th_keep {
+        kept_names.push(th_name[i])
+        kept_bases.push(th_base[i])
+        kept_fonts.push(th_font[i])
+    }
+    th_name = kept_names
+    th_base = kept_bases
+    th_font = kept_fonts
+    kept_themes = make([]string, 0)
+    kept_keys = make([]string, 0)
+    kept_sizes = make([]float, 0)
+    kept_colours = make([]long, 0)
+    for i in 0..tk_keep {
+        kept_themes.push(tk_theme[i])
+        kept_keys.push(tk_key[i])
+        kept_sizes.push(tk_size[i])
+        kept_colours.push(tk_colour[i])
+    }
+    tk_theme = kept_themes
+    tk_key = kept_keys
+    tk_size = kept_sizes
+    tk_colour = kept_colours
+    mu_in_view = true
     root_el() { call0(mu_render) }
+    mu_in_view = false
     place(1, 0.0, 0.0, mu_w as float, mu_h as float, 0)
     mu_order = make([]int, 0)
     in_order(1)
@@ -2352,11 +2489,17 @@ var tk_key: string[] = []
 var tk_size: float[] = []
 var tk_colour: long[] = []
 
+// How many of the themes, and of their tokens, were made outside a view
+var th_keep = 0
+var tk_keep = 0
+var mu_in_view = false
+
 derived_theme(base: string) -> string {
     name = "derived ${th_name.len + 1}"
     th_name.push(name)
     th_base.push(base)
     th_font.push(font_in(base))
+    if !mu_in_view { th_keep = th_name.len }
     return name
 }
 
@@ -2365,6 +2508,7 @@ token(theme: string, key: string, size: float, c: long) {
     tk_key.push(key)
     tk_size.push(size)
     tk_colour.push(c)
+    if !mu_in_view { tk_keep = tk_key.len }
 }
 theme_color(theme: string, k: string, c: long) { token(theme, "color ${k}", 0.0, c) }
 theme_size(theme: string, group: string, k: string, size: float) { token(theme, "${group} ${k}", size, 0) }
@@ -2407,10 +2551,41 @@ size_of(h: int, group: string, k: string) -> float {
         theme = base
         base = base_of(theme)
     }
+    return root_size(theme, group, k)
+}
+
+// A size of one of moi's own three themes: High contrast's ring and corners
+// are its own, the rest Night's
+root_size(theme: string, group: string, k: string) -> float {
+    if theme == "contrast" {
+        own = contrast_size(group, k)
+        if own >= 0.0 { return own }
+    }
     if group == "space" { return space(k) }
     if group == "radius" { return radius(k) }
     return type_size(k)
 }
+
+// A size of a theme, by its name: (theme/type-size theme 'title), radius, space
+size_in(theme: string, group: string, k: string) -> float {
+    at = theme
+    base = base_of(at)
+    while base != "" {
+        i = token_at(at, "${group} ${k}")
+        if i >= 0 { return tk_size[i] }
+        at = base
+        base = base_of(at)
+    }
+    return root_size(at, group, k)
+}
+
+// (view/node-theme node): the theme an element is in, by its name
+node_theme(h: int) -> string { return theme_of(h) }
+
+// (theme/color theme key), (theme/type-size theme key), (theme/radius theme key)
+theme_tone(theme: string, k: string) -> int { return colour_in(theme, k) as int }
+theme_type_size(theme: string, k: string) -> float { return size_in(theme, "type", k) }
+theme_radius(theme: string, k: string) -> float { return size_in(theme, "radius", k) }
 
 // A colour of the theme the element is in
 tone(h: int, k: string) -> long { return colour_in(theme_of(h), k) }
@@ -3051,6 +3226,29 @@ note_drawn(what: string, b: Bounds, rest: string) {
     mu_note = "${mu_note}${line}\n"
 }
 
+// What a package's own painter draws is not written down for the check: in
+// moi it draws by moi's canvas itself, which the check does not stand in for,
+// so nothing is written there either. A painter of a package says so around
+// what it draws.
+var mu_dumping = false
+var mu_kept = ""
+package_painting(on: bool) {
+    if on { mu_kept = mu_note }
+    else if mu_dumping { mu_note = mu_kept }
+}
+
+// (clipboard/write-text! text): whether it was put there. aether-ui's word
+// says nothing of that (GAPS.md), so it is taken to be. With no window, in
+// the check, the text is kept here, as SDL's dummy driver keeps moi's, and
+// the system's clipboard is left alone.
+var mu_clip = ""
+clipboard_write_text(text: string) -> bool {
+    for c in chars(text) { if c == 0 { panic("write-text!: expected clipboard text without NUL characters") } }
+    if mu_windowed { ui.clipboard_write(text) }
+    else { mu_clip = text }
+    return true
+}
+
 // (layout/bounds x y width height)
 bounds(x: float, y: float, width: float, height: float) -> Bounds { return Bounds { x: x, y: y, width: width, height: height } }
 
@@ -3083,6 +3281,29 @@ canvas_rounded_rect(box: Bounds, radius: float, c: long) {
     filled(vg.path(mu_rn, "${d} L${pt(x + r, y2)} C${pt(x + k, y2)} ${pt(x, y2 - k)} ${pt(x, y2 - r)} L${pt(x, y + r)} C${pt(x, y + k)} ${pt(x + k, y)} ${pt(x + r, y)} Z"), c)
 }
 pt(x: float, y: float) -> string { return "${at_x(x, y)} ${at_y(x, y)}" }
+
+// (canvas/rectangle box color)
+canvas_rectangle(box: Bounds, c: long) { canvas_rounded_rect(box, 0.0, c) }
+
+// (canvas/rounded-rect box radius (canvas/linear-gradient direction start
+// end)): from one colour to the other, down the box (axis 0) or across it (1)
+var mu_gradients = 0
+canvas_gradient_rect(box: Bounds, radius: float, axis: int, from: long, to: long) {
+    if radius < 0.0 { panic("rounded-rect: negative radius") }
+    if mu_noting || !mu_windowed {
+        note_drawn("rect", box, "${num(radius)} gradient ${axis} ${from} ${to}")
+        return
+    }
+    // an id drawn again replaces the one before: as many as one view has
+    mu_gradients = mu_gradients + 1
+    id = "moi-gradient-${mu_gradients}"
+    ends = if axis == 1 { "x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"" } else { "x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"" }
+    vg.defs(mu_rn, "<linearGradient id=\"${id}\" ${ends}><stop offset=\"0\" stop-color=\"${colour(from)}\"/><stop offset=\"1\" stop-color=\"${colour(to)}\"/></linearGradient>")
+    r = fmin(radius, fmin(box.width, box.height) / 2.0)
+    p = vg.rrect(mu_rn, at_x(box.x, box.y), at_y(box.x, box.y), box.width * br.a, box.height * br.d, r * br.a)
+    vg.fill(p, "url(#${id})")
+    if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
+}
 
 // (canvas/fill-path points color)
 canvas_fill_path(points: float[][], c: long) {
@@ -3279,6 +3500,17 @@ pressed_element() -> int {
 }
 
 node_name(h: int) -> string { return els[h - 1].name }
+
+// (view/hovered tree), (view/focused tree): the element under the pointer,
+// and the one that has the keyboard, or 0
+hovered_element() -> int { return mu_hover }
+focused_element() -> int { return focused() }
+
+// (layout/inset box pad): the box that much smaller on every side
+inset_box(b: Bounds, pad: float) -> Bounds {
+    if pad < 0.0 { panic("inset: padding must be nonnegative") }
+    return Bounds { x: b.x + fmin(pad, b.width), y: b.y + fmin(pad, b.height), width: fmax(0.0, b.width - 2.0 * pad), height: fmax(0.0, b.height - 2.0 * pad) }
+}
 
 // The first element that has that key, or 0
 element_keyed(key: string) -> int {
@@ -3541,6 +3773,7 @@ refresh() {
     now = look()
     if now == mu_look { return }
     mu_look = now
+    mu_gradients = 0
     vg.scene_clear(mu_scene)
     paint_all(vg.vg_root(mu_scene))
     vg.scene_present(mu_scene)
@@ -4026,6 +4259,7 @@ kind_name(k: int) -> string {
     if k == k_radio { return "radio" }
     if k == k_slider { return "slider" }
     if k == k_progress { return "progress" }
+    if k == k_canvas { return "canvas" }
     return "root"
 }
 
@@ -4120,7 +4354,14 @@ press_at(spec: string) {
 
 // A gesture from there: "hold", a press for a second, or "dx:dy", a drag
 // that far
+var mu_held = Bounds { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }
 gesture_at(spec: string, what: string) {
+    if what == "up" {
+        if mu_held.width == 0.0 { println("nothing is held") }
+        else { release(mu_held.x, mu_held.y, 1.0) }
+        mu_held = bounds(0.0, 0.0, 0.0, 0.0)
+        return
+    }
     p = place_of(spec)
     press(p.x, p.y, 0.0)
     if what == "hold" {
@@ -4130,8 +4371,14 @@ gesture_at(spec: string, what: string) {
     far = string_split(what, ":")
     dx = string_get_float(string_array_get(far, 0))
     dy = string_get_float(string_array_get(far, 1))
+    down = string_array_size(far) > 2
     string_array_free(far)
     drag(p.x + dx, p.y + dy)
+    // "dx:dy:down" is not let go of, until the step "%up"
+    if down {
+        mu_held = bounds(p.x + dx, p.y + dy, 1.0, 1.0)
+        return
+    }
     release(p.x + dx, p.y + dy, 1.0)
 }
 
@@ -4225,6 +4472,7 @@ finish_work() {
 dump(w: int, h: int, taps: string) {
     mu_w = w
     mu_h = h
+    mu_dumping = true
     tell(msg("start"))
     describe()
     keys = string_split(taps, " ")
@@ -4274,6 +4522,7 @@ dump(w: int, h: int, taps: string) {
     }
     mu_noting = false
     if dg_asked != "" { println("dialog ${dg_asked}") }
+    if mu_clip != "" { println("clipboard ${mu_clip}") }
     for p in panes { print("window ${p.w} ${p.h} ${p.title}\n${p.painted}") }
     // nothing is left running
     for k in so_key { if k != "" { cancel_work(k) } }

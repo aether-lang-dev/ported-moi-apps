@@ -33,6 +33,8 @@
 #      "step" ...) is a run of its own, that starts with the files in that
 #      directory of the port's; and an app with data is started once more
 #      on what the last step of each run left.
+#      What the app writes in the host's log (moi/log-line) is compared too,
+#      and what it puts on the clipboard.
 #
 # ports/aether/pins names the Aether and aether-ui the ports were last
 # built and checked with. Another is used, and said: the check is what
@@ -107,6 +109,10 @@ ln -sf ../moi_ui.ae ../moi_theme.ae "$PORT/"
 # the packages here that the port imports
 for PACKAGE in $(sed -n 's/^import \(moi_[a-z]*\)$/\1/p' "$PORT/$MODULE.ae"); do
     ln -sfn "../packages/$PACKAGE" "$PORT/$PACKAGE"
+    # one that makes elements imports moi_ui.ae, which Aether looks for beside it
+    if grep -q '^import moi_ui' "$HERE/packages/$PACKAGE/module.ae"; then
+        ln -sf ../../moi_ui.ae ../../moi_theme.ae "$HERE/packages/$PACKAGE/"
+    fi
 done
 
 # 4. fixups
@@ -159,9 +165,16 @@ compare() {
     # that the app opens; nor is any sound heard from its dummy one
     (cd "$ROOT/build/$HOST/native" && env ${DATA:+"$DATA=$FILES/moi"} SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy MOI_FILES="$FILES/moi" MOI_ORACLE_SIZE="360 640" MOI_ORACLE_STEPS="$*" ./moi --smoke 2>"$PORT/build/moi.err") > "$PORT/build/moi.layout" || {
         cat "$PORT/build/moi.layout" >&2; echo "port.sh: moi's own run of the app failed, after: $*" >&2; exit 1; }
-    env ${DATA:+"$DATA=$FILES/port"} MOI_FILES="$FILES/port" MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout"
+    env ${DATA:+"$DATA=$FILES/port"} MOI_FILES="$FILES/port" MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout" 2>"$PORT/build/port.err" || {
+        cat "$PORT/build/port.err" >&2; echo "port.sh: the port's run failed, after: $*" >&2; exit 1; }
     diff "$PORT/build/moi.layout" "$PORT/build/port.layout" || {
         echo "port.sh: the port's layout (>) is not moi's (<), after: $*" >&2; exit 1; }
+    # what the app has had the host's log say, by moi's log-line: his host's
+    # own lines end with "heap ready", and each line has the host's stamp before it
+    sed -n '/moi: heap ready$/,$p' "$PORT/build/moi.err" | sed -e '1d' -e 's/^.*\] moi: /moi: /' | grep '^moi: ' > "$PORT/build/moi.log" || true
+    grep '^moi: ' "$PORT/build/port.err" > "$PORT/build/port.log" || true
+    diff "$PORT/build/moi.log" "$PORT/build/port.log" || {
+        echo "port.sh: what the port wrote in the log (>) is not what moi wrote (<), after: $*" >&2; exit 1; }
     # what the app has written, byte for byte, and that it has written nothing else
     if ! diff -r "$FILES/moi" "$FILES/port" > "$PORT/build/files.diff" 2>&1; then
         # a file only one side has, one that differs, or a binary one that does,

@@ -90,7 +90,8 @@
 (define named-libraries
   '(((moi documents) . "documents") ((moi window) . "window")
     ((moi-csv) . "csv") ((moi-datetime) . "dt") ((moi-pdf) . "pdf") ((moi-pdf bundled) . "fonts")
-    ((moi-forms) . "forms") ((moi-sound) . "sound")))
+    ((moi-forms) . "forms") ((moi-sound) . "sound")
+    ((moi clipboard) . "clipboard") ((moi-swatches) . "swatches")))
 (define used-libraries '())
 (define (name-places! lib prefix)
   (unless (member lib used-libraries)
@@ -180,7 +181,7 @@
   '("if" "else" "while" "for" "in" "break" "continue" "return" "match" "switch" "case" "default" "when" "defer" "try" "catch"
     "panic" "requires" "ensures" "actor" "receive" "spawn" "send" "reply" "self" "message" "struct" "union" "builder" "callback"
     "let" "var" "const" "import" "as" "export" "exports" "module" "extern" "hide" "seal" "except" "null" "none" "true" "false"
-    "main" "print" "make" "int" "long" "float" "bool" "string"))
+    "main" "print" "make" "int" "long" "float" "bool" "string" "release"))
 (define (snake s)
   ;; star? beside a function star
   (if (and (symbol? s) (asked-of-function? s)) (string-append "is_" (snake-of s)) (snake-of s)))
@@ -211,7 +212,7 @@
 ;; moi_ui.ae's own, that an app reads the fields of: (canvas/insets ...), and
 ;; the bounds a viewport's view is given
 (define runtime-structs
-  '((CivilDate (year . "int") (month . "int") (day . "int") (week-day . "int")) (Curve) (Source) (moi_forms.Rule)
+  '((CivilDate (year . "int") (month . "int") (day . "int") (week-day . "int")) (Curve) (Source) (moi_forms.Rule) (Pair (a . "float") (b . "float"))
     (Bounds (x . "float") (y . "float") (width . "float") (height . "float"))
     (Insets (left . "float") (top . "float") (right . "float") (bottom . "float") (supported? . "bool"))))
 (define (fields-of t)
@@ -598,6 +599,17 @@
          [(and (eq? f 'apply) (= 3 (length x)) (symbol? (caddr x)) (symbol? (cadr x)) (hashtable-ref structs (cadr x) #f))
           => (lambda (fields) `(,(cadr x) ,@(map (lambda (i) `(list-ref ,(caddr x) ,i)) (iota (length fields)))))]
          [(memq f '(caddr cadddr)) `(list-ref ,(cadr x) ,(if (eq? f 'caddr) 2 3))]
+         ;; (view/canvas key painter): an element that is nothing but what is painted
+         [(and (equal? f '(lib canvas)) (= 3 (length x)) (pair? (caddr x)) (eq? (car (caddr x)) 'lambda))
+          `((lib paint) ,(caddr x) ((lib canvas-leaf) ,(cadr x)))]
+         ;; a vector written out is a list here
+         [(eq? f 'vector) (cons 'list (cdr x))]
+         ;; (apply format "~a ~a" (vector->list v)): each of v where the text asks
+         [(and (eq? f 'apply) (= 4 (length x)) (eq? (cadr x) 'format) (string? (caddr x)) (pair? (cadddr x)) (eq? (car (cadddr x)) 'vector->list) (symbol? (cadr (cadddr x))))
+          (let ([n (let count ([cs (string->list (caddr x))])
+                     (cond [(or (null? cs) (null? (cdr cs))) 0] [(and (char=? (car cs) #\~) (memv (cadr cs) '(#\~ #\%))) (count (cddr cs))]
+                           [(char=? (car cs) #\~) (+ 1 (count (cdr cs)))] [else (count (cdr cs))]))])
+            `(format ,(caddr x) ,@(map (lambda (i) `(vector-ref ,(cadr (cadddr x)) ,i)) (iota n))))]
          ;; a list with a view's name: what it is of is asked for once
          [(and (equal? f '(lib memo)) (thunk? (cadddr x))) `((lib keyed) ,(cadr x) ,(caddr (cadddr x)))]
          ;; ((if by? scroll-by scroll-to) amount token el)
@@ -687,6 +699,7 @@
          [(eq? f 'quote) (cond [(symbol? (cadr x)) "string"] [(null? (cadr x)) "nil"]
                                [(vector? (cadr x)) (type-of (list 'quote (vector->list (cadr x))) locals)]
                                [(for-all number? (cadr x)) (if (for-all (lambda (n) (and (integer? n) (exact? n))) (cadr x)) "int[]" "float[]")]
+                               [(and (pair? (car (cadr x))) (for-all (lambda (p) (and (list? p) (for-all number? p))) (cadr x))) "float[][]"]
                                [(pair? (car (cadr x))) "FieldError[]"] [(for-all string? (cadr x)) "string[]"] [else "Msg"])]
          ;; a function that is a value: asking it, or taking the next record
          [(and (symbol? f) (null? (cdr x)) (assq f locals))
@@ -721,15 +734,18 @@
          [(eq? f 'lambda) "fn"]
          [(memq f '(car cadr)) 
           (let ([t (settled (type-of (cadr x) locals))])
-            (if (string=? t "Msg") "string" (if (string=? t "Selection?") "Document" (elem t))))]
-         [(eq? f 'cdr) (bare (type-of (cadr x) locals))]
-         [(eq? f 'cons) (bare (type-of (caddr x) locals))]
+            (cond [(string=? t "Msg") "string"] [(string=? t "Selection?") "Document"] [(string=? (bare t) "Pair") "float"] [else (elem t)]))]
+         [(eq? f 'cdr) (let ([t (bare (type-of (cadr x) locals))]) (if (string=? t "Pair") "float" t))]
+         ;; two numbers together are a pair, anything put before a list is a list
+         [(eq? f 'cons) (let ([t (bare (type-of (caddr x) locals))]) (if (width t) "Pair" t))]
+         [(eq? f 'lib) (if (memq (cadr x) '(night day high-contrast)) "Theme" (fail "no type for " x))]
+         [(and (equal? f '(lib inset)) (= 3 (length x))) "Bounds"]
          [(eq? f 'or-else)
           (let* ([t (type-of (cadr x) locals)] [rest (and (ends? t "?") (try (lambda () (type-of (caddr x) locals))))])
             (cond [(and rest (ends? rest "?")) rest] [(and rest (width rest) (width (bare t))) (join-types (bare t) rest)] [else (bare t)]))]
          [(equal? f '(lib with-effects)) (type-of (cadr x) locals)]
          [(memq f '(for-all string=? zero? odd? even? member)) "bool"]
-         [(memq f '(mod div)) (if (exists (lambda (a) (string=? (type-of a locals) "long")) (cdr x)) "long" "int")]
+         [(memq f '(mod div modulo)) (if (exists (lambda (a) (string=? (type-of a locals) "long")) (cdr x)) "long" "int")]
          [(memq f '(string-length char->integer)) "int"]
          [(memq f '(string-upcase with-output-to-string)) "string"]
          [(eq? f 'string-ref) "char"]
@@ -799,6 +815,7 @@
     ((lib spring) . "Curve") ((lib tween) . "Curve") ((lib derive) . "Theme") ((lib night) . "Theme") ((lib day) . "Theme")
     ((lib forms/errors) . "moi_forms.FieldError[]") ((lib sound/load) . "int?") ((lib forms/satisfies) . "moi_forms.Rule") ((lib pressed) . "int")
     ((lib keep-awake!) . "bool") ((lib grapheme-count) . "int") ((lib node-bounds) . "Bounds") ((lib measure-text) . "Bounds")
+    ((lib node-theme) . "Theme") ((lib linear-gradient) . "Gradient")
     ((lib window/paint!) . "bool") ((lib marquee) . "float?") ((lib make-scope) . "Scope") ((lib create) . "Channel") ((lib send!) . "bool") ((lib cancelled?) . "bool")))
 ;; Words of moi_ui.ae's and of the packages here that say just what moi's do:
 ;; moi's, theirs, what they take and what they give
@@ -823,6 +840,12 @@
     (window/primary "primary_window" () "int") (window/title! "window_title" ("int" "string") "bool")
     (window/open! "open_window" ("string" "int" "int") "int?") (window/close! "close_window" ("int") "bool")
     (supports? "supports" ("string") "bool")
+    (clipboard/write-text! "clipboard_write_text" ("string") "bool")
+    (color "theme_tone" ("Theme" "string") "int") (type-size "theme_type_size" ("Theme" "string") "float") (radius "theme_radius" ("Theme" "string") "float")
+    (node-theme "node_theme" ("int") "Theme") (hovered "hovered_element" ("tree") "int") (focused "focused_element" ("tree") "int")
+    (battery "battery" () "int?") (accelerometer "accelerometer" () "float[]?") (close-sensor "close_sensor" () "void") (log-line "log_line" ("string") "void")
+    (rectangle "canvas_rectangle" ("Bounds" "int") "void")
+    (swatches/ramp "moi_swatches.ramp" ("int") "int[]") (swatches/hex-color "moi_swatches.hex_color" ("int") "string")
     (csv/reader "moi_csv.reader" ("byte[]" "char" "fn") "moi_csv.Reader")
     (csv/write-safe-row! "moi_csv.write_safe_row" ("ptr" "string[]") "void")
     (csv/csv-error? "" ("moi_csv.CsvError?") "bool") (csv/row-number "" ("moi_csv.CsvError?") "int") (csv/column-number "" ("moi_csv.CsvError?") "int")
@@ -850,7 +873,11 @@
 ;; element on show that has that key
 (define (element-search? x)
   (and (eq? (car x) 'find) (lib-head? (caddr x) 'nodes)
-       (let ([b (caddr (cadr x))]) (and (pair? b) (eq? (car b) 'eq?) (quoted? (cadr b)) (lib-head? (caddr b) 'node-key) (cadr (cadr b))))))
+       (let ([b (caddr (cadr x))])
+         (and (pair? b) (eq? (car b) 'eq?)
+              (cond [(and (quoted? (cadr b)) (lib-head? (caddr b) 'node-key)) (cadr (cadr b))]
+                    [(and (quoted? (caddr b)) (lib-head? (cadr b) 'node-key)) (cadr (caddr b))]
+                    [else #f])))))
 (define (bare t) (if (ends? t "?") (substring t 0 (- (string-length t) 1)) t))
 ;; What a guard's clauses are given: the condition, which is a package's
 ;; error or not, and what raises it again
@@ -942,7 +969,8 @@
     (let ([f (car x)])
       (cond
         [(eq? f 'quote)
-         (when (and (pair? (cadr x)) (symbol? (car (cadr x)))) (hashtable-set! tags (car (cadr x)) '()))]
+         ;; '(tap) is a message that carries nothing; '(drag drag-end cancel), a list of words, says nothing of what drag does
+         (when (and (pair? (cadr x)) (symbol? (car (cadr x))) (not (hashtable-ref tags (car (cadr x)) #f))) (hashtable-set! tags (car (cadr x)) '()))]
         [(memq f '(lib field)) (void)]
         [(loop? x)
          (each (map cadr (caddr x)))
@@ -1112,7 +1140,7 @@
           [several? (string-append "list_part([" (join (map (lambda (a) (part a locals depth)) (cdr x)) ", ") "])")]
           [(union? t) v]
           [(member t '("string[][]" "string[][]?")) (string-append "rows_part(" v ")")]
-          [(assoc t '(("int" . "int_part") ("float" . "float_part") ("long" . "float_part") ("int?" . "maybe_part") ("string" . "text_part") ("bool" . "bool_part") ("string[]" . "texts_part")))
+          [(assoc t '(("int" . "int_part") ("float" . "float_part") ("long" . "float_part") ("int?" . "maybe_part") ("float[]?" . "floats_part") ("string" . "text_part") ("bool" . "bool_part") ("string[]" . "texts_part")))
            => (lambda (e) (string-append (cdr e) "(" v ")"))]
           [else (no x)])))
 (define (part-read place t)
@@ -1120,6 +1148,7 @@
         [(string=? t "string[]") (string-append "texts_of(" place ")")]
         [(string=? t "long") (string-append place ".f as long")]
         [(string=? t "int?") (string-append "int_of(" place ")")]
+        [(string=? t "float[]?") (string-append "floats_of(" place ")")]
         [(string=? t "Datum") place]
         [(string=? t "string[][]") (string-append "rows_of(" place ")")]
         [(union? t) place]
@@ -1151,6 +1180,13 @@
         [(and (eq? x #f) (ends? t "?")) "none"]
         [(and (ends? t "?") (optional? x locals)) (raw x locals depth)]
         [(equal? x '(quote ())) "[]"]
+        ;; the points of a path, written out
+        [(and (pair? x) (eq? (car x) 'quote) (pair? (cadr x)) (string=? t "float[][]") (for-all (lambda (p) (and (list? p) (for-all number? p))) (cadr x)))
+         ;; an array written out can not hold another: each point is a list of its own
+         (let ([r (temp)])
+           (line depth r " = make([]float[], 0)")
+           (for-each (lambda (p) (line depth r ".push([" (join (map (lambda (n) (float n)) p) ", ") "])")) (cadr x))
+           r)]
         [(and (pair? x) (eq? (car x) 'quote) (pair? (cadr x)) (ends? t "[]") (for-all number? (cadr x)))
          (string-append "[" (join (map (lambda (n) (value-as n (elem t) locals depth)) (cadr x)) ", ") "]")]
         [(union? t) (part x locals depth)]
@@ -1319,6 +1355,18 @@
                    [(string=? (cdr e) "moi_csv.Reader") (string-append "moi_csv.row(&" (snake (car x)) ")")]
                    [else (no x)]))]
        [(equal? x '(lib dt/utc)) "moi_datetime.utc()"]
+       ;; one of moi's own themes, by its name
+       [(and (eq? (car x) 'lib) (memq (cadr x) '(night day high-contrast))) (if (eq? (cadr x) 'high-contrast) "\"contrast\"" (str (symbol->string (cadr x))))]
+       [(and (lib-head? x 'inset) (= 3 (length x))) (string-append "inset_box(" (v (cadr x)) ", " (value-as (caddr x) "float" locals depth) ")")]
+       ;; (cons dx dy), and its car and cdr
+       [(and (eq? (car x) 'cons) (equal? (try (lambda () (type-of x locals))) "Pair"))
+        (string-append "Pair { a: " (value-as (cadr x) "float" locals depth) ", b: " (value-as (caddr x) "float" locals depth) " }")]
+       [(and (memq (car x) '(car cdr)) (equal? (try (lambda () (bare (type-of (cadr x) locals)))) "Pair"))
+        (string-append (v (cadr x)) (if (eq? (car x) 'car) ".a" ".b"))]
+       ;; two lists of numbers, either of which may not be there
+       [(and (eq? (car x) 'equal?) (= 3 (length x)) (equal? (try (lambda () (type-of (cadr x) locals))) "float[]?"))
+        (let ([side (lambda (a) (if (optional? a locals) (raw a locals depth) (v a)))])
+          (string-append "same_floats(" (side (cadr x)) ", " (side (caddr x)) ")"))]
        [(and (lib-head? x 'csv/csv-error?) (symbol? (cadr x))) (string-append (snake (cadr x)) " != none")]
        [(and (lib-head? x 'csv/row-number) (symbol? (cadr x))) (string-append (snake (cadr x)) "!.row")]
        [(and (lib-head? x 'csv/column-number) (symbol? (cadr x))) (string-append (snake (cadr x)) "!.column")]
@@ -1540,7 +1588,10 @@
        [(and (memq (car x) '(zero? odd? even?)) (= 2 (length x)))
         (let ([a (operand (cadr x) (if (eq? (car x) 'zero?) '= '*) #f (type-of (cadr x) locals) locals depth)])
           (case (car x) [(zero?) (string-append a " == 0")] [(odd?) (string-append a " % 2 != 0")] [else (string-append a " % 2 == 0")]))]
-       [(and (eq? (car x) 'mod) (= 3 (length x))) (string-append "imod(" (v (cadr x)) ", " (v (caddr x)) ")")]
+       [(and (memq (car x) '(mod modulo)) (= 3 (length x))) (string-append "imod(" (v (cadr x)) ", " (v (caddr x)) ")")]
+       ;; the one of a list that is so far along it
+       [(and (eq? (car x) 'list-ref) (= 3 (length x)) (let ([t (try (lambda () (type-of (cadr x) locals)))]) (and t (ends? t "[]"))))
+        (string-append (if (symbol? (cadr x)) (v (cadr x)) (let ([r (temp)]) (line depth r " = " (v (cadr x))) r)) "[" (v (caddr x)) "]")]
        ;; what case asks: is it one of these
        [(and (eq? (car x) 'member) (pair? (caddr x)) (eq? (car (caddr x)) 'quote) (for-all symbol? (cadr (caddr x))))
         (let ([a (if (optional? (cadr x) locals) (raw (cadr x) locals depth) (v (cadr x)))])
@@ -1571,6 +1622,9 @@
             [(null? cs) (string-append "\"" (apply string-append (reverse acc)) "\"")]
             [(and (char=? (car cs) #\~) (pair? (cdr cs)) (memv (cadr cs) '(#\a #\s #\d)) (pair? args))
              (loop (cddr cs) (cdr args) (cons (string-append "${" (v (car args)) "}") acc))]
+            ;; ~,2f: a number with so many places after its point
+            [(and (char=? (car cs) #\~) (> (length cs) 3) (char=? (cadr cs) #\,) (char-numeric? (caddr cs)) (char=? (cadddr cs) #\f) (pair? args))
+             (loop (list-tail cs 4) (cdr args) (cons (string-append "${fixed_places(" (value-as (car args) "float" locals depth) ", " (string (caddr cs)) ")}") acc))]
             ;; ~2,'0d: a number so many wide, with noughts before
             [(and (char=? (car cs) #\~) (> (length cs) 5) (char-numeric? (cadr cs)) (equal? (list-head (cddr cs) 4) '(#\, #\' #\0 #\d)) (pair? args))
              (loop (list-tail cs 6) (cdr args) (cons (string-append "${padded(" (v (car args)) ", " (string (cadr cs)) ")}") acc))]
@@ -1747,6 +1801,9 @@
     [(string=? role "size") (if x (token "type_size") "0.0")]
     [(member role '("weight" "color")) (cond [(not x) "\"\""] [(quoted? x) (word x)] [else (no x)])]
     [(string=? role "goal") (value-as x "float" locals depth)]
+    ;; a curve by the name the theme has for it, or none: 'bounce, or #f
+    [(and (string=? role "curve") (not (quoted? x)) (member (try (lambda () (type-of x locals))) '("string" "string?")))
+     (string-append "curve_named(" (if (optional? x locals) (raw x locals depth) (v)) ")")]
     [(and (string=? role "curve") (not (quoted? x))) (v)]
     [(member role '("align" "finish" "icon" "curve" "mode")) (if (quoted? x) (word x) (no x))]
     [(member role '("width" "height"))
@@ -1769,6 +1826,9 @@
     [(member role '("change" "on-change"))
      (if (and (lib-call? x 'event-fn) (quoted? (cadr x))) (message (cadr (cadr x)) (cddr x) locals depth) (no x))]
     [(string=? role "flag") (truth x locals depth)]
+    ;; (list key): a message whose tag is told as the app runs, and carries nothing
+    [(and (string=? role "message") (pair? x) (eq? (car x) 'list) (= 2 (length x)) (symbol? (cadr x)) (equal? (try (lambda () (type-of (cadr x) locals))) "string"))
+     (string-append "msg(" (value (cadr x) locals depth) ")")]
     [(string=? role "message") (some-message x locals depth)]
     [(member role '("name" "checked?" "text" "pending?" "submit")) (v)]
     [(string=? role "kind") (if (quoted? x) (word x) (no x))]
@@ -1806,7 +1866,22 @@
        (line depth "for " (snake name) " in " (value (caddr x) locals depth) " {")
        (element (+ depth 1) (caddr (cadr x)) (cons (cons name (elem (type-of (caddr x) locals))) locals))
        (line depth "}"))]
+    ;; two lists gone along together, as far as the first goes
+    [(and (pair? x) (eq? (car x) 'map) (= 4 (length x)) (pair? (cadr x)) (eq? (car (cadr x)) 'lambda) (= 2 (length (cadr (cadr x)))))
+     (let* ([each (lambda (e) (let ([text (value e locals depth)]) (if (symbol? e) text (let ([r (temp)]) (line depth r " = " text) r))))]
+            [xs (each (caddr x))] [ys (each (cadddr x))] [i (temp)] [ps (cadr (cadr x))]
+            [ts (list (elem (type-of (caddr x) locals)) (elem (type-of (cadddr x) locals)))]
+            [names (map (lambda (p t) (own-name p t locals)) ps ts)])
+       (line depth "for " i " in 0.." xs ".len {")
+       (line (+ depth 1) (snake (car names)) " = " xs "[" i "]")
+       (line (+ depth 1) (snake (cadr names)) " = " ys "[" i "]")
+       (element (+ depth 1) (subst (caddr (cadr x)) (map cons ps names)) (append (map cons names ts) locals))
+       (line depth "}"))]
     [else (untranslated depth x)]))
+;; An element a package here makes: moi's word for it, the package's, and what
+;; each of its arguments is
+(define package-elements
+  '((swatches/swatch-button "moi_swatches.swatch_button" ("key" "int" "flag" "message"))))
 ;; An element: a constructor's call with its children in its block, a
 ;; wrapper's with the element it is of in its, or a view of the app's own
 (define (element depth x locals)
@@ -1858,6 +1933,7 @@
          (effect (+ depth 1) (if (eq? node given) (caddr (cadr x)) (subst (caddr (cadr x)) (list (cons given node)))) (cons* (cons node "int") (cons (car (cadr (cadr x))) "tree") locals)))
        (line depth "}")
        (element depth (caddr x) locals))]
+    [(and (lib-head? x 'canvas-leaf) (= 2 (length x))) (line depth "canvas(" (argument "key" (cadr x) locals depth) ")")]
     ;; (view/gestures (fn [e] ...) el): a message for what is done to it, or none
     [(and (lib-head? x 'gestures) (= 3 (length x)) (lambda-of-one? (cadr x)))
      (let* ([given (car (cadr (cadr x)))] [e (if (made? given) 'event given)])
@@ -1885,6 +1961,10 @@
      (line depth "inert_element(" (truth (cadr x) locals depth) ") {")
      (element (+ depth 1) (caddr x) locals)
      (line depth "}")]
+    [(and (pair? x) (pair? (car x)) (eq? (caar x) 'lib) (assq (cadar x) package-elements))
+     => (lambda (e)
+          (if (not (= (length (cdr x)) (length (caddr e)))) (untranslated depth x)
+              (line depth (cadr e) "(" (join (map (lambda (role a) (if (string=? role "int") (value-as a "int" locals depth) (argument role a locals depth))) (caddr e) (cdr x)) ", ") ")")))]
     [(and (pair? x) (pair? (car x)) (eq? (caar x) 'lib) (hashtable-ref ctors (cadar x) #f))
      (construct (cadar x) (cdr x) #f)]
     ;; (apply constructor argument ... children)
@@ -1936,6 +2016,15 @@
     [(and (pair? x) (eq? (car x) 'hashtable-set!) (eq? #t (cadddr x))) (line depth (snake (cadr x)) ".push(" (value-as (caddr x) "int" locals depth) ")")]
     [(raises? x) (line depth "panic(" (str (string-append (symbol->string (cadr (cadr x))) ": " (caddr x))) ")")]
     [(equal? x '((lib haptic-effect))) (line depth "haptic()")]
+    ;; a box filled from one colour to another
+    [(and (lib-head? x 'rounded-rect) (= 4 (length x)) (lib-head? (cadddr x) 'linear-gradient) (= 4 (length (cadddr x))) (quoted? (cadr (cadddr x))))
+     (let ([g (cadddr x)])
+       (line depth "canvas_gradient_rect(" (value (cadr x) locals depth) ", " (value-as (caddr x) "float" locals depth) ", "
+             (if (eq? (cadr (cadr g)) 'horizontal) "1" "0") ", " (value (caddr g) locals depth) ", " (value (cadddr g) locals depth) ")"))]
+    ;; an effect that is given moi's send!, and what it sends
+    [(and (symbol? x) (eq? (hashtable-ref kinds x #f) 'sender)) (line depth (fn-name x) "()")]
+    [(and (pair? x) (symbol? (car x)) (equal? (cond [(assq (car x) locals) => cdr] [else #f]) "send") (= 2 (length x)))
+     (line depth "post(" (value (cadr x) locals depth) ")")]
     [(and (lib-head? x 'sound/play!) (= 4 (length x)) (equal? (caddr x) '(quote volume)))
      (line depth "moi_sound.play(" (value (cadr x) locals depth) ", " (value-as (cadddr x) "float" locals depth) ")")]
     ;; (fn [_] ...), among the effects asked for: what is to be done
@@ -2210,12 +2299,14 @@
           [(and (union? t) (find (lambda (t) (and (tuple? t) (= n (length (tuple-types t))))) (alternatives t))) => tuple-types]
           [else #f])))
 (define (carried? pattern ts)
-  (and ts (= (length pattern) (length ts))
-       (for-all (lambda (p t) (cond [(symbol? p) (or (eq? p '_) (part-read "" t))]
-                                    [(list-pattern? p) (let ([ts (list-types p t)]) (and ts (for-all (lambda (t) (part-read "" t)) ts)))] [else #f])) pattern ts)
-       #t))
+  ;; an arm that takes nothing of its message asks nothing of what it carries
+  (or (null? pattern)
+      (and ts (= (length pattern) (length ts))
+           (for-all (lambda (p t) (cond [(symbol? p) (or (eq? p '_) (part-read "" t))]
+                                        [(list-pattern? p) (let ([ts (list-types p t)]) (and ts (for-all (lambda (t) (part-read "" t)) ts)))] [else #f])) pattern ts)
+           #t)))
 (define (arm-locals arm)
-  (if (and (eq? (car arm) 'on) (carried? (cdr (cadr arm)) (arm-types arm)))
+  (if (and (eq? (car arm) 'on) (pair? (cdr (cadr arm))) (carried? (cdr (cadr arm)) (arm-types arm)))
       (apply append
         (map (lambda (p t)
                (cond [(list-pattern? p) (filter (lambda (e) (binder? (car e))) (map cons (cdr p) (list-types p t)))]
@@ -2245,8 +2336,8 @@
     [(def)
      (if (hashtable-ref aliases name #f) (begin (line 0 "// " name " is another name for one of moi's own.") (newline out))
      (let ([t (hashtable-ref types name #f)])
-       (line 0 "var app_" (snake name) ": " t (if (record-var? name '()) "? = none" (string-append " = " (zero t))))
-       (line 0 (snake name) "_value() -> " t " {")
+       (line 0 "var app_" (snake name) ": " (written t) (if (record-var? name '()) "? = none" (string-append " = " (zero t))))
+       (line 0 (snake name) "_value() -> " (written t) " {")
        (result 1 (hashtable-ref bodies name #f) '() t)
        (line 0 "}") (newline out)))]
     [(defn defview defmemo)
@@ -2254,6 +2345,10 @@
        (cond
          [(eq? (hashtable-ref kinds name #f) 'inline)
           (line 0 "// " name " takes a function: it is written out where it is called.") (newline out)]
+         [(eq? (hashtable-ref kinds name #f) 'sender)
+          (line 0 (fn-name name) "() {")
+          (effect 1 body (list (cons (car params) "send")))
+          (line 0 "}") (newline out)]
          [(not ts)
           (line 0 "// " name " is not called from the app's view or update: it is not here.") (newline out)]
          ;; (fn [send!] ...): what it does, when it is an effect
@@ -2290,7 +2385,7 @@
            (let ([guard (car prepared)] [body (cdr prepared)])
              (cond
                [(eq? (car arm) 'on)
-                (let* ([tag (car (cadr arm))] [pattern (cdr (cadr arm))] [ts (or (arm-types arm) '())]
+                (let* ([tag (car (cadr arm))] [pattern (cdr (cadr arm))] [ts (if (null? pattern) '() (or (arm-types arm) '()))]
                        [places (map (lambda (i) (string-append (snake event) ".parts[" (number->string i) "]")) (iota (length pattern)))]
                        ;; each part, those of a list among them: what is asked of it, where it is, its type
                        [parts (if (carried? pattern ts)
@@ -2327,8 +2422,14 @@
                [else (result 1 body locals st)])))
          (cdddr x) (hashtable-ref bodies name #f))
        (line 0 "}") (newline out))]
-    [else (untranslated 0 x) (newline out)]))
+    [else (unless (startup? x) (untranslated 0 x) (newline out))]))
 
+;; What the app does as it starts, before its (view/run ...): a call of one
+;; of moi's words, view/system-bars! or the like, that is no definition
+(define startup '())
+(define (startup? x)
+  (and (pair? x) (symbol? (car x)) (not (memq (car x) '(view/run view/run-viewport view/run-sized)))
+       (memv #\/ (string->list (symbol->string (car x)))) #t))
 ;; Each form is expanded, simplified and then given to moi itself, in the
 ;; order the app has them, so each sees the records and macros before it.
 (define (prepare! x)
@@ -2365,7 +2466,8 @@
                            (or (and (memq (car b) params) (pair? (cdr b)) #t)
                                (and (memq (car b) '(filter remp find exists for-all for-each map)) (pair? (cdr b)) (memq (cadr b) params) #t)
                                (and (list? b) (exists applied? b)))))])
-       (keep! (cond [calls? 'inline]
+       (keep! (cond [(equal? params '(send!)) 'sender]   ; an effect: it is given moi's send!
+                    [calls? 'inline]
                     [(and (pair? body) (eq? (car body) 'lambda) (= 1 (length (cadr body)))) 'command]
                     [else 'fn])
               params body))]
@@ -2392,8 +2494,10 @@
                      (let ([scope (append names (if (eq? (car arm) 'on) (pattern-names arm) '()))])
                        (cons (and (eq? (car arm) 'on) (arm-guard arm) (expand-body scope (arm-guard arm)))
                              (expand-body scope (cons 'begin (arrow arm))))))
-                   (cdddr x))))])
-  (unless (memq head '(view/run view/run-viewport view/run-sized))
+                   (cdddr x))))]
+    ;; (view/system-bars! #f #f) on a line of its own: done as the app starts
+    [else (when (startup? x) (set! startup (append startup (list (expand-body '() x)))))])
+  (unless (or (memq head '(view/run view/run-viewport view/run-sized)) (startup? x))
     ;; a view that calls the canvas or the host loads the libraries that do,
     ;; and they need moi's host, which this Chez is not in. Nothing here runs
     ;; a view: its name is all the forms after it want.
@@ -2454,7 +2558,7 @@
         (let find ([i 0]) (and (<= (+ i n) (string-length text)) (or (string=? (substring text i (+ i n)) what) (find (+ i 1)))))))
     (apply string-append
       (append (map (lambda (m) (if (calls? (string-append (car m) ".")) (string-append "import " (cdr m) "\n") ""))
-                   '(("strbuilder" . "std.strbuilder") ("math" . "std.math") ("moi_forms" . "moi_forms") ("moi_sound" . "moi_sound") ("moi_csv" . "moi_csv") ("moi_datetime" . "moi_datetime") ("moi_pdf" . "moi_pdf")))
+                   '(("strbuilder" . "std.strbuilder") ("math" . "std.math") ("moi_forms" . "moi_forms") ("moi_sound" . "moi_sound") ("moi_csv" . "moi_csv") ("moi_datetime" . "moi_datetime") ("moi_pdf" . "moi_pdf") ("moi_swatches" . "moi_swatches")))
               (list text)))))
 (define (translate dir)
   (let* ([config (read-all (string-append dir "/port.inc"))]
@@ -2511,6 +2615,7 @@
                        (hashtable-set! param-types view ts)
                        (discover (hashtable-ref bodies view #f) (map cons (hashtable-ref params-of view #f) ts))))])
         (unless (= (+ 1 (length boxes)) (length (hashtable-ref params-of view '()))) (fail "the view takes " (if (null? boxes) "the model" "the model, and the window's boxes")))
+        (for-each (lambda (name) (when (eq? (hashtable-ref kinds name #f) 'sender) (discover (hashtable-ref bodies name #f) '((send! . "send"))))) (vector->list (hashtable-keys kinds)))
         (try (lambda () (look model)))
         ;; a model that starts as #f is whatever update first makes it, or nothing
         (when (and (eq? initial #f) (hashtable-ref arms-of update #f))
@@ -2532,6 +2637,9 @@
                            (discover (hashtable-ref bodies update #f) (map cons (hashtable-ref params-of update #f) (list model "Msg")))))])
           (try again)
           (note-several!)
+          ;; a record's field that starts as #f is told what else it holds by
+          ;; update, before the view is asked what it hands on of it
+          (try again)
           (hashtable-clear! param-types)
           (for-each (lambda (f) (hashtable-delete! types f)) told)
           (set! told '())
@@ -2541,6 +2649,8 @@
             (set! changed? #f)
             (set! gone-into '())
             (for-each (lambda (name) (when (eq? (hashtable-ref kinds name #f) 'def) (discover (hashtable-ref bodies name #f) '()))) (vector->list (hashtable-keys kinds)))
+            ;; what an effect sends says what its message carries
+            (for-each (lambda (name) (when (eq? (hashtable-ref kinds name #f) 'sender) (discover (hashtable-ref bodies name #f) '((send! . "send"))))) (vector->list (hashtable-keys kinds)))
             (discover initial '())
             (look model)
             (again)
@@ -2591,10 +2701,13 @@
                                (map (lambda (form) (cond [(assq (cadr form) (car part)) => cdr] [else (cadr form)])) (filter (lambda (form) (and (pair? form) (eq? (car form) 'def))) (cdr part)))))
                            (append libraries (list (cons '() (cdr forms)))))))
           (unless literal (line 1 "app_model = " (value initial '() 1)))
+          (for-each (lambda (x) (effect 1 x '())) startup)
           (line 1 "on_view() callback { " (fn-name view) "(" held (case (length boxes) [(0) ""] [(1) ", safe_box()"] [else ", screen_box(), safe_box()"]) ") }")
           (line 1 "on_message() callback |event: Msg| { app_model = " (fn-name update) "(" held ", event) }")
           ;; where the app's own files are, if it has any
-          (when (file-exists? (string-append (path-parent source) "/assets")) (line 1 "assets(" (str (string-append (path-parent source) "/assets")) ")"))
+          (cond [(file-exists? (string-append (path-parent source) "/assets")) (line 1 "assets(" (str (string-append (path-parent source) "/assets")) ")")]
+                ;; an app with none of its own, that draws a picture, has moi's: assets/moi.png
+                [(and (file-exists? "assets") (contains? (call-with-input-file source get-string-all) "canvas/image")) (line 1 "assets(\"assets\")")])
           (line 1 "taps = os_getenv(\"MOI_DUMP\")")
           (if (member '(moi-sound) used-libraries)
               (begin
@@ -2614,7 +2727,7 @@
 (define (theme!)
   (let ([e (copy-environment (scheme-environment))])
     (eval '(import (prefix (moi theme) t:)) e)
-    (let ([night (eval 't:night e)] [day (eval 't:day e)]
+    (let ([night (eval 't:night e)] [day (eval 't:day e)] [contrast (eval 't:high-contrast e)]
           [path "ports/aether/moi_theme.ae"])
       (define (value-in theme group key) (eval `(,group ',theme ',key) e))
       ;; Day is Night in other colours. Should he change that, the rest of a
@@ -2624,13 +2737,13 @@
           (unless (equal? v (value-in day group key)) (fail "Day's " key " is not Night's"))
           v))
       (set! out (open-file-output-port path (file-options no-fail) 'block (native-transcoder)))
-      (line 0 "// moi's Night and Day themes (scheme/moi/theme.sls), their values read out of moi.")
+      (line 0 "// moi's Night, Day and High contrast themes (scheme/moi/theme.sls), their values read out of moi.")
       (line 0 "// Generated by tools/aether.ss --theme. Do not edit.")
       (line 0 "//")
       (line 0 "// Copyright (c) 2026 Mohammadreza Hajianpour.")
       (line 0 "// MIT, as moi is: see LICENSE at the root of this tree.")
       (newline out)
-      (line 0 "exports ( space, type_size, radius, color )")
+      (line 0 "exports ( space, type_size, radius, color, contrast_size )")
       (for-each
         (lambda (spec)
           (newline out)
@@ -2645,8 +2758,24 @@
         '(("space" "float" t:space (indicator xs sm md lg xl control field ring))
           ("type_size" "float" t:type-size (caption body control title display))
           ("radius" "float" t:radius (mark control panel pill))))
+      ;; High contrast is Night too, but for its colours and some of its
+      ;; sizes: those that are its own, and -1 for the rest
       (newline out)
-      (line 0 "// theme is \"night\" or \"day\"")
+      (line 0 "contrast_size(group: string, k: string) -> float {")
+      (for-each
+        (lambda (spec)
+          (for-each (lambda (k)
+                      (let ([v (value-in contrast (caddr spec) k)])
+                        (unless (equal? v (value-in night (caddr spec) k))
+                          (line 1 "if group == " (str (car spec)) " && k == " (str (symbol->string k)) " { return " (float v) " }"))))
+                    (cadddr spec)))
+        '(("space" "float" t:space (indicator xs sm md lg xl control field ring))
+          ("type" "float" t:type-size (caption body control title display))
+          ("radius" "float" t:radius (mark control panel pill))))
+      (line 1 "return -1.0")
+      (line 0 "}")
+      (newline out)
+      (line 0 "// theme is \"night\", \"day\" or \"contrast\"")
       (line 0 "color(theme: string, k: string) -> long {")
       (let ([colours (lambda (depth theme)
                        (for-each (lambda (k) (line depth "if k == " (str (symbol->string k)) " { return 0x" (number->string (value-in theme 't:color k) 16) " }"))
@@ -2654,6 +2783,7 @@
                            accent-pressed on-accent focus outline info danger))
                        (line depth "return 0"))])
         (line 1 "if theme == \"day\" {") (colours 2 day) (line 1 "}")
+        (line 1 "if theme == \"contrast\" {") (colours 2 contrast) (line 1 "}")
         (colours 1 night))
       (line 0 "}")
       (close-port out)
@@ -2720,6 +2850,8 @@
       (lambda (l)
         (let* ([text (replaced (cdr l) (cons '("moi/documents" . "aether/documents") stood-in))]
                [dated (replaced text '(("(current-date)" . "(aether-host/today)")))])
+          ;; an app that is one file, with a library beside it, is no project to copy
+          (system (string-append "mkdir -p " (path-parent (car l))))
           (call-with-output-file (car l)
             (lambda (p) (put-string p (if (string=? dated text) text (replaced dated '(("(import" . "(import aether/host:aether-host"))))))
             'replace)))

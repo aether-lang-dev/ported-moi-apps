@@ -1,6 +1,6 @@
 # Moi's apps, ported to Aether
 
-Ten of the example apps from [Moi](https://github.com/moi-meta/moi), ported
+Twelve of the example apps from [Moi](https://github.com/moi-meta/moi), ported
 to [Aether](https://github.com/aether-lang-dev/aether) and drawn in an
 [aether-ui](https://github.com/aether-lang-dev/aether-ui) window.
 
@@ -23,7 +23,7 @@ running in Moi's own host.
 | [`ports/aether/`](ports/aether/) | The ports, the runtime they share, and the script that builds and checks them |
 | [`ports/aether/README.md`](ports/aether/README.md) | The full write-up: how the translator works, how a port is checked, and what the check does not cover |
 | [`ports/aether/GAPS.md`](ports/aether/GAPS.md) | What the ports found missing in Aether, aether-ui and ae3d, and what has since been fixed |
-| [`ports/aether/packages/`](ports/aether/packages/) | Five of Moi's packages in Aether, for the apps that use them: CSV, dates, PDF, form rules and sound |
+| [`ports/aether/packages/`](ports/aether/packages/) | Six of Moi's packages in Aether, for the apps that use them: CSV, dates, PDF, form rules, sound and swatches |
 | [`tools/aether.ss`](tools/aether.ss) | The translator. It runs inside Moi's own Chez Scheme and uses Moi's reader and macros |
 | [`tools/aether/`](tools/aether/) | What the check gives Moi's side in place of a window, dialogs and sound |
 
@@ -44,6 +44,8 @@ That is all of it. The translator and the check need Moi itself, which
 | [`characters`](ports/aether/characters/) | [`examples/characters`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/characters) | Text typed and counted on a worker, emoji included |
 | [`tally`](ports/aether/tally/) | [`examples/tally`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/tally) | File dialogs, a second window, export as text, CSV and PDF |
 | [`daybreak`](ports/aether/daybreak/) | [`examples/daybreak`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/daybreak) | A full app: tasks with dates, sheets, its own painters, sound, saved files |
+| [`palette`](ports/aether/palette/) | [`examples/palette`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/palette) | Shades of a hue from a package, and the clipboard |
+| [`hello`](ports/aether/hello/) | [`examples/hello.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/hello.moi), with [`examples/demo/model.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/demo/model.moi) | Moi's demo: a mascot to tap and drag, three themes, battery and motion, all painted by the app |
 
 None of them has a hand-written part or a patch over the translator's
 output.
@@ -111,3 +113,6 @@ The fonts are under their own licences, each beside its files: Open Sans in
 
 Three Moi packages are "all rights reserved" and not MIT: `moi-mpv`,
 `moi-spectrum` and `moi-swatches`. Nothing is copied or translated from them.
+Palette uses the last two; what it needs of them is written afresh in
+`ports/aether/packages/moi_swatches`, from what the running app shows and
+without reading their source.
