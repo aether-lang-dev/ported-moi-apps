@@ -125,8 +125,19 @@ check() {
     diff "$PORT/build/moi.layout" "$PORT/build/port.layout" || {
         echo "port.sh: the port's layout (>) is not moi's (<), after: $*" >&2; exit 1; }
     # what the app has written, byte for byte, and that it has written nothing else
-    diff -r "$FILES/moi" "$FILES/port" || {
-        echo "port.sh: the port's files are not moi's, after: $*" >&2; exit 1; }
+    if ! diff -r "$FILES/moi" "$FILES/port" > "$PORT/build/files.diff" 2>&1; then
+        # a file only one side has, one that differs, or a binary one that does,
+        # which diff only says; and how long each is, or that it is not there
+        cat "$PORT/build/files.diff" >&2
+        (cd "$FILES" && find moi port -type f | sed 's/^[a-z]*\///' | sort -u) | while IFS= read -r NAME; do
+            cmp -s "$FILES/moi/$NAME" "$FILES/port/$NAME" && continue
+            for SIDE in moi port; do
+                if [ -f "$FILES/$SIDE/$NAME" ]; then SIZE="$(wc -c < "$FILES/$SIDE/$NAME" | tr -d ' ') bytes"; else SIZE="not there"; fi
+                echo "port.sh: $NAME, $SIDE's: $SIZE" >&2
+            done
+        done
+        echo "port.sh: the port's files are not moi's (both are in $FILES), after step $#: $*" >&2; exit 1
+    fi
 }
 check
 # after each tap in turn, not only the last: a later tap may put back what an

@@ -186,7 +186,9 @@ dialog instead of putting it up. Which dialog is up, for what types or with
 what name suggested, is a line of what is compared. What is done with the
 answer is not stood in for: his documents and the port's read, list and write
 real files, each a fresh copy of `fixtures/`, and after every step the two
-directories must be the same, byte for byte. So the reports they save are
+directories must be the same, byte for byte. A step that sets work going does
+not take its message, but both sides let it finish before they end, so that a
+file being saved is there on both. So the reports they save are
 compared too, as text, as CSV and as PDF. Both are told the same time,
 `MOI_CLOCK`, since a report has its date in it.
 

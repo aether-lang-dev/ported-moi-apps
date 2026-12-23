@@ -187,8 +187,20 @@
         (let settle ([n 0])
           (when (and (screen:advance! page 0.05) (< n 2000)) (settle (+ n 1))))
         (screen:render! page (show model) w h))
-      (words (or (getenv "MOI_ORACLE_STEPS") ""))))
-    ;; what is still running at the end is stopped, and waited for
+      (words (or (getenv "MOI_ORACLE_STEPS") "")))
+     (finish-work!))
+    ;; Work begun is let finish, its message not given to the app: with-workers
+    ;; would tell it to stop, and whether a file it was saving is there would
+    ;; be a matter of which came first. The port does the same (finish_work).
+    (define (finish-work!)
+      (let ([limit (+ (real-time) 60000)])
+        (let wait ()
+          (when (w:workers-pending?)
+            (when (> (real-time) limit) (display "work has not finished\n") (exit 1))
+            (sleep (make-time 'time-duration 1000000 0))
+            (w:poll-workers!)
+            (wait)))))
+    ;; the threads that send, if any are left, are stopped, and waited for
     (w:with-workers steps!)
     (for-each
       (lambda (n)

@@ -2580,6 +2580,24 @@ await(spec: string) {
     }
 }
 
+// Work begun is let finish, its message not given to the app, as moi's side
+// of the check lets his (oracle.sls). The process would else end with it, and
+// whether a file it was saving is there be a matter of which came first.
+finish_work() {
+    limit = now_monotonic_ms() + 60000
+    while true {
+        going = false
+        for id in jb_id { if id != 0 { going = true } }
+        if !going { return }
+        if now_monotonic_ms() > limit {
+            println("work has not finished")
+            return
+        }
+        overdue_work()
+        if worker.drain(0) == 0 { sleep(1) }
+    }
+}
+
 // The view as laid out in a w by h window, a line an element, as
 // tools/aether.ss --oracle writes moi's own: no window is opened. taps
 // names controls, with spaces between: each is tapped in its middle first,
@@ -2627,6 +2645,7 @@ dump(w: int, h: int, taps: string) {
         }
     }
     string_array_free(keys)
+    finish_work()
     for c in kids_of(1) { dump_el(c) }
     if dg_asked != "" { println("dialog ${dg_asked}") }
     for p in panes { print("window ${p.w} ${p.h} ${p.title}\n${p.painted}") }
