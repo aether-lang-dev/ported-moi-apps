@@ -11,6 +11,7 @@ A gap fixed upstream stays, marked fixed.
 |---|---|---|---|
 | A call takes one trailing `callback` block: `run(t) callback { ... } callback \|tag: string\| { ... }` is refused (E0100, "'callback' is a reserved keyword"). moi's `(view/run initial update view)` hands over two functions at once | `moi_ui.ae`'s `run`, on 0.1010.0 | three words: `on_view() callback { ... }`, `on_message() callback \|tag\| { ... }`, then `run(title)` | Open: not checked against the language reference, not sent upstream |
 | A slice of slices can not be made empty again: `make([][]int, 0)` is refused (E0100, "expected an enum name inside `[...]`"), though `var kids: int[][] = []` declares one | `moi_ui.ae`, the elements made fresh for each view, on 0.1010.0 | no list of children kept: an element's children are found by their parent | Open: not checked against the language reference, not sent upstream |
+| A program's module-level `var` takes over a local of the same name in every module it imports: with `var items: int[] = []` in the program, `items = get()` in an imported module's function is refused (E0200, "expected array, got ptr", then E0300 "Undefined variable 'items'"). Renaming the program's var makes it compile. Reproduced in two files of seven lines, apart from aether-ui | `list`'s `(def items ...)`, which broke `vg/grammar/bind.ae`, on 0.1010.0 | every signal and named value the translator makes a module var is `app_` and its name | Open: not checked against the language reference, not sent upstream |
 
 ## Aether, the standard library and contrib
 

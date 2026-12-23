@@ -32,15 +32,16 @@ import std.fs (file_exists)
 import std.mem (ptr_to_long)
 import std.os (argv0, os_getenv)
 import std.path (dirname)
-import std.string (string_split, string_array_size, string_array_get, string_array_free)
+import std.string (string_split, string_array_size, string_array_get, string_array_free, string_get_float)
 
 extern box_closure(f: fn) -> ptr
 
 exports (
     Msg, msg, msg_n, msg_s, Share, fill, fixed, flex,
     run, dump, on_view, on_message,
-    inset, surface, column, row, scroll_view, spacer, label, button, icon_button, checkmark,
-    size, keyed, selected, typography, corner_radius, transition
+    inset, surface, column, row, scroll_view, lazy_column, spacer, label, button, icon_button, checkmark,
+    size, keyed, selected, typography, corner_radius, transition,
+    content_padding, scroll_indicators, live_region
 )
 
 // A message: its tag, and what it carries. '(increment) is msg("increment"),
@@ -69,6 +70,7 @@ const k_surface = 6
 const k_row = 7
 const k_scroll = 8
 const k_checkbox = 9
+const k_lazy = 10
 
 // An element of the view as last described. wset and hset say what size
 // gave it: 0 nothing, 1 #f, 2 a length or a share (ww, wlo, whi).
@@ -80,6 +82,8 @@ struct El {
     icon: string, fsize: float, weight: string, tcolor: string, rad: float,
     selected: bool, value: bool,
     mtag: string, mn: int, ms: string,
+    ps: float, pt: float, pe: float, pb: float,
+    count: int, first: int,
     x: float, y: float, w: float, h: float
 }
 
@@ -95,6 +99,9 @@ var mu_dispatch: ptr = null
 var mu_hover = 0
 var mu_font: ptr = null
 var mu_bold: ptr = null
+var mu_px = 0.0
+var mu_py = 0.0
+var mu_clips = 0
 
 // What the wrappers around the next element said. The outermost was called
 // first and is applied last in moi, so the first to say a thing keeps it.
@@ -109,6 +116,20 @@ var p_weight = ""
 var p_tcolor = ""
 var p_rad = -1.0
 var p_selected = false
+var p_padded = false
+var p_ps = 0.0
+var p_pt = 0.0
+var p_pe = 0.0
+var p_pb = 0.0
+
+// A lazy column's rows: the element, and the function that describes row i
+var lz_h: int[] = []
+var lz_fn: ptr[] = []
+
+// How far each scroll view is scrolled, by key: the elements are made
+// again for every view, and this is what stays
+var sc_key: string[] = []
+var sc_pos: float[] = []
 
 h_of(_ctx: ptr) -> int { return ptr_to_long(_ctx) as int }
 
@@ -120,6 +141,8 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
         icon: icon, fsize: p_fsize, weight: p_weight, tcolor: p_tcolor, rad: p_rad,
         selected: p_selected, value: value,
         mtag: m.tag, mn: m.n, ms: m.s,
+        ps: p_ps, pt: p_pt, pe: p_pe, pb: p_pb,
+        count: 0, first: 0,
         x: 0.0, y: 0.0, w: 0.0, h: 0.0
     }
     if p_keyed { e.key = p_key }
@@ -133,6 +156,11 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
     p_tcolor = ""
     p_rad = -1.0
     p_selected = false
+    p_padded = false
+    p_ps = 0.0
+    p_pt = 0.0
+    p_pe = 0.0
+    p_pb = 0.0
     return els.len
 }
 
@@ -152,6 +180,17 @@ row(_ctx: ptr, key: string, gap: float, align: string) -> int { return make_el(h
 
 // (tree/scroll-view key content), down the page
 scroll_view(_ctx: ptr, key: string) -> int { return make_el(h_of(_ctx), k_scroll, key, "", 0.0, "", "", false, msg("")) }
+
+// (tree/lazy-column key items key-of render extent): count rows, each
+// extent high, of which only those in or near the view are described.
+// render describes row i; its element is keyed as key-of says.
+lazy_column(_ctx: ptr, key: string, count: int, extent: float, render: @keep fn) -> int {
+    h = make_el(h_of(_ctx), k_lazy, key, "", extent, "", "", false, msg(""))
+    els[h - 1].count = count
+    lz_h.push(h)
+    lz_fn.push(box_closure(render))
+    return h
+}
 
 // (tree/spacer key)
 spacer(_ctx: ptr, key: string) -> int { return make_el(h_of(_ctx), k_spacer, key, "", 0.0, "", "", false, msg("")) }
@@ -219,14 +258,61 @@ corner_radius(_ctx: ptr, r: float) -> int {
 // by. Nothing moves here yet.
 transition(_ctx: ptr, curve: string) -> int { return h_of(_ctx) }
 
+// (tree/content-padding start top end bottom viewport): room around what
+// a scroll view scrolls
+content_padding(_ctx: ptr, start: float, top: float, end: float, bottom: float) -> int {
+    if !p_padded {
+        p_padded = true
+        p_ps = start
+        p_pt = top
+        p_pe = end
+        p_pb = bottom
+    }
+    return h_of(_ctx)
+}
+
+// (tree/scroll-indicators mode el): the bar that shows how far a view is
+// scrolled. None is drawn here yet.
+scroll_indicators(_ctx: ptr, mode: string) -> int { return h_of(_ctx) }
+
+// (tree/live-region flag el): a change to it is read out. Nothing reads here.
+live_region(_ctx: ptr, flag: bool) -> int { return h_of(_ctx) }
+
+row_fn(h: int) -> ptr {
+    for i in 0..lz_h.len { if lz_h[i] == h { return lz_fn[i] } }
+    return null
+}
+
+// The rows of a lazy column are made in it
+row_host(_ctx: ptr, h: int) -> int { return h }
+
 // What the view is in: the window, all of it
 root_el(_ctx: ptr) -> int { return make_el(0, k_root, "", "", 0.0, "", "", false, msg("")) }
 
 call0(f: fn) { f() }
 call3(f: fn, tag: string, n: int, s: string) { f(tag, n, s) }
+call1i(f: fn, i: int) { f(i) }
+
+scrolled(key: string) -> float {
+    for i in 0..sc_key.len { if sc_key[i] == key { return sc_pos[i] } }
+    return 0.0
+}
+
+scroll_to(key: string, pos: float) {
+    for i in 0..sc_key.len {
+        if sc_key[i] == key {
+            sc_pos[i] = pos
+            return
+        }
+    }
+    sc_key.push(key)
+    sc_pos.push(pos)
+}
 
 describe() {
     els = make([]El, 0)
+    lz_h = make([]int, 0)
+    lz_fn = make([]ptr, 0)
     root_el() { call0(mu_render) }
     place(1, 0.0, 0.0, mu_w as float, mu_h as float, 0)
 }
@@ -244,6 +330,12 @@ ceil(f: float) -> float {
     n = f as int
     if (n as float) < f { return (n + 1) as float }
     return n as float
+}
+
+floor(f: float) -> int {
+    n = f as int
+    if (n as float) > f { return n - 1 }
+    return n
 }
 
 fmin(a: float, b: float) -> float { if a < b { return a } return b }
@@ -439,10 +531,35 @@ place(h: int, x: float, y: float, w: float, hh: float, axis: int) {
             place(c, ix + (iw - cw) / 2.0, iy + (ih - ch) / 2.0, cw, ch, axis)
         }
     } else if k == k_scroll {
-        // the content is as long as it measures, and no shorter than the view
+        // the content is as long as it measures, and no shorter than the
+        // view, less the padding around it; it sits as far up as it is scrolled
+        e = els[h - 1]
+        cw = fmax(0.0, w - e.ps - e.pe)
         for c in kids {
-            over = fmax(0.0, measure(c, false, w) - hh)
-            place(c, x, y, w, hh + over, 1)
+            over = fmax(0.0, measure(c, false, cw) + e.pt + e.pb - hh)
+            pos = fmin(over, fmax(0.0, scrolled(e.key)))
+            scroll_to(e.key, pos)
+            place(c, x + e.ps, y + e.pt - pos, cw, fmax(0.0, hh + over - e.pt - e.pb), 1)
+        }
+    } else if k == k_lazy {
+        // tree.sls source-window: the rows in view, and two more each way
+        e = els[h - 1]
+        extent = e.pad
+        over = fmax(0.0, extent * (e.count as float) + e.pt + e.pb - hh)
+        pos = fmin(over, fmax(0.0, scrolled(e.key)))
+        scroll_to(e.key, pos)
+        start = pos - e.pt
+        first = floor(start / extent) - 2
+        last = (ceil((start + hh) / extent) as int) + 2
+        if first < 0 { first = 0 }
+        if first > e.count { first = e.count }
+        if last < 0 { last = 0 }
+        if last > e.count { last = e.count }
+        els[h - 1].first = first
+        for i in first..last { row_host(h) { call1i(row_fn(h), i) } }
+        rows = kids_of(h)
+        for j in 0..rows.len {
+            place(rows[j], x + e.ps, y + e.pt - pos + ((first + j) as float) * extent, fmax(0.0, w - e.ps - e.pe), extent, 1)
         }
     } else if k == k_column || k == k_row {
         // layout.sls linear
@@ -578,6 +695,15 @@ paint(rn: ptr, h: int) {
             centred(rn, h, e.x + edge, e.w - 2.0 * edge, tint)
         }
     }
+    if k == k_scroll || k == k_lazy {
+        // what is scrolled out of the view is cut off at its edge
+        mu_clips = mu_clips + 1
+        vg.defs(rn, "<clipPath id='mu${mu_clips}'><rect x='${e.x}' y='${e.y}' width='${e.w}' height='${e.h}'/></clipPath>")
+        gp = vg.g(rn)
+        vg.clip_path(gp, "mu${mu_clips}")
+        for c in kids_of(h) { paint(gp, c) }
+        return
+    }
     for c in kids_of(h) { paint(rn, c) }
 }
 
@@ -592,9 +718,42 @@ hit(x: float, y: float) -> int {
     found = 0
     for i in 0..els.len {
         e = els[i]
-        if (e.kind == k_button || e.kind == k_checkbox) && x >= e.x && x < e.x + e.w && y >= e.y && y < e.y + e.h { found = i + 1 }
+        if (e.kind == k_button || e.kind == k_checkbox) && inside(i + 1, x, y) && in_view(i + 1, x, y) { found = i + 1 }
     }
     return found
+}
+
+inside(h: int, x: float, y: float) -> bool {
+    e = els[h - 1]
+    return x >= e.x && x < e.x + e.w && y >= e.y && y < e.y + e.h
+}
+
+// Whether (x, y) is in every scroll view around an element: what is
+// scrolled out of one is not there to touch
+in_view(h: int, x: float, y: float) -> bool {
+    p = els[h - 1].parent
+    while p > 0 {
+        if (els[p - 1].kind == k_scroll || els[p - 1].kind == k_lazy) && !inside(p, x, y) { return false }
+        p = els[p - 1].parent
+    }
+    return true
+}
+
+// tree.sls wheel!: the innermost scroll view under (x, y) moves by v
+// steps, a step two rows for a lazy column and 44 for the rest. v > 0 is
+// toward the top. moi eases there; this is there at once.
+wheel(x: float, y: float, v: float) -> bool {
+    found = 0
+    for i in 0..els.len {
+        if (els[i].kind == k_scroll || els[i].kind == k_lazy) && inside(i + 1, x, y) && in_view(i + 1, x, y) { found = i + 1 }
+    }
+    if found == 0 { return false }
+    e = els[found - 1]
+    step = 44.0
+    if e.kind == k_lazy { step = fmin(144.0, fmin(2.0 * e.pad, 0.875 * e.h)) }
+    scroll_to(e.key, scrolled(e.key) - v * step)
+    describe()
+    return true
 }
 
 // A tap: the message of the control under it, to the app, and the view of
@@ -615,6 +774,8 @@ fire(x: float, y: float) {
 }
 
 moved(x: float, y: float) {
+    mu_px = x
+    mu_py = y
     h = hit(x, y)
     if h != mu_hover {
         mu_hover = h
@@ -640,6 +801,11 @@ run(title: string) {
         paint(rn, 1)
         ui.canvas_on_click(mu_canvas) callback |x: float, y: float| { fire(x, y) }
         ui.canvas_on_move(mu_canvas) callback |x: float, y: float| { moved(x, y) }
+        // the host's wheel is in its own units, away from the user below
+        // zero; a tenth of one is taken for a step of moi's
+        ui.canvas_on_scroll(mu_canvas) callback |dx: float, dy: float| {
+            if wheel(mu_px, mu_py, 0.0 - dy / 10.0) { refresh() }
+        }
         if os_getenv("AETHER_UI_TEST_PORT") != null { ui_enable_test_server(9222) }
     }
 }
@@ -654,6 +820,7 @@ kind_name(k: int) -> string {
     if k == k_row { return "row" }
     if k == k_scroll { return "scroll" }
     if k == k_checkbox { return "checkbox" }
+    if k == k_lazy { return "lazy-column" }
     return "root"
 }
 
@@ -698,10 +865,22 @@ find_el(spec: string) -> int {
     return found
 }
 
+// An element's line, then its children's: the order moi's tree lists them in
+dump_el(h: int) {
+    e = els[h - 1]
+    state = "-"
+    if e.kind == k_checkbox {
+        state = "off"
+        if e.value { state = "on" }
+    } else if e.selected { state = "selected" }
+    println("${e.key} ${kind_name(e.kind)} ${num(e.x)} ${num(e.y)} ${num(e.w)} ${num(e.h)} ${state} ${num(font_size(h))} ${num(radius_of(h))} ${text_colour(h)} ${e.name}")
+    for c in kids_of(h) { dump_el(c) }
+}
+
 // The view as laid out in a w by h window, a line an element, as
 // tools/aether.ss --oracle writes moi's own: no window is opened. taps
 // names controls, with spaces between: each is tapped in its middle first,
-// in order.
+// in order. key~v is the wheel turned v steps over key's middle.
 dump(w: int, h: int, taps: string) {
     mu_w = w
     mu_h = h
@@ -710,19 +889,14 @@ dump(w: int, h: int, taps: string) {
     for t in 0..string_array_size(keys) {
         key = string_array_get(keys, t)
         if key != "" {
-            f = find_el(key)
+            turn = string_split(key, "~")
+            f = find_el(string_array_get(turn, 0))
             if f == 0 { println("no element ${key}") }
+            else if string_array_size(turn) > 1 { wheel(els[f - 1].x + els[f - 1].w / 2.0, els[f - 1].y + els[f - 1].h / 2.0, string_get_float(string_array_get(turn, 1))) }
             else { tap(els[f - 1].x + els[f - 1].w / 2.0, els[f - 1].y + els[f - 1].h / 2.0) }
+            string_array_free(turn)
         }
     }
     string_array_free(keys)
-    for i in 1..els.len {
-        e = els[i]
-        state = "-"
-        if e.kind == k_checkbox {
-            state = "off"
-            if e.value { state = "on" }
-        } else if e.selected { state = "selected" }
-        println("${e.key} ${kind_name(e.kind)} ${num(e.x)} ${num(e.y)} ${num(e.w)} ${num(e.h)} ${state} ${num(font_size(i + 1))} ${num(radius_of(i + 1))} ${text_colour(i + 1)} ${e.name}")
-    }
+    for c in kids_of(1) { dump_el(c) }
 }

@@ -12,15 +12,15 @@ import moi_ui (*)
 import moi_theme (space, type_size, radius)
 import std.os (os_getenv)
 
-var model = "Signal counter"
+var app_model: string = "Signal counter"
 
-var clicks = 0
+var app_clicks = 0
 
-caption() -> string { return "Clicks  ${clicks}" }
+caption() -> string { return "Clicks  ${app_clicks}" }
 
 update(heading: string, event: Msg) -> string {
     if event.tag == "increment" {
-        clicks = clicks + 1
+        app_clicks = app_clicks + 1
         return heading
     }
     return heading
@@ -40,8 +40,8 @@ page(heading: string) {
 }
 
 main() {
-    on_view() callback { page(model) }
-    on_message() callback |tag: string, n: int, s: string| { model = update(model, Msg { tag: tag, n: n, s: s }) }
+    on_view() callback { page(app_model) }
+    on_message() callback |tag: string, n: int, s: string| { app_model = update(app_model, Msg { tag: tag, n: n, s: s }) }
     taps = os_getenv("MOI_DUMP")
     if taps != null { dump(360, 640, taps) } else { run("signals") }
 }
