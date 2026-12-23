@@ -295,6 +295,8 @@ What that does not hold:
   its sky moving stayed at 330 MB for the 15 seconds it moves, with a
   processor still nearly all taken. Motion is still not how the port runs:
   that has not been decided, nor measured for longer.
+  With `e72effa2`, which keeps the points of a path that is drawn again
+  unchanged, the moving sky takes half a processor where it took nearly all.
 - A picture that is turned, as the balloon is, a little, when it moves: it is
   drawn unturned. The shadow under Add task is drawn as moi's
   software renderer draws it, not blurred as his others do.

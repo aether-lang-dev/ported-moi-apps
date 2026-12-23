@@ -2708,8 +2708,9 @@ find_font(name: string) -> ptr {
     return vg.font_open(path)
 }
 
+// Looked for once: where it is not found it is not looked for at every word
 regular() -> ptr {
-    if mu_font == null { mu_font = find_font("OpenSans-Regular.ttf") }
+    if mu_font == null { mu_font = weight_font("OpenSans-Regular.ttf") }
     return mu_font
 }
 
@@ -2733,7 +2734,7 @@ font_of(h: int) -> ptr {
         if asset != null { return asset }
     }
     regular()
-    if mu_bold == null { mu_bold = find_font("OpenSans-Bold.ttf") }
+    if mu_bold == null { mu_bold = weight_font("OpenSans-Bold.ttf") }
     wt = els[h - 1].weight
     if wt == "medium" {
         medium = weight_font("OpenSans-Medium.ttf")
