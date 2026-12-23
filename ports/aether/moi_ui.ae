@@ -2713,7 +2713,19 @@ regular() -> ptr {
     return mu_font
 }
 
-// moi's four weights, in the two this has: semibold and bold are bold
+// moi's four weights, each a file of its own: AeVG opens one face of a file
+// and chooses no weight of it. Where fonts/ has no medium it is regular, and
+// where it has no semibold that is bold, as both were before it had either.
+var wf_name: string[] = []
+var wf_font: ptr[] = []
+weight_font(file: string) -> ptr {
+    for i in 0..wf_name.len { if wf_name[i] == file { return wf_font[i] } }
+    font = find_font(file)
+    wf_name.push(file)
+    wf_font.push(font)
+    return font
+}
+
 font_of(h: int) -> ptr {
     own = font_in(theme_of(h))
     if own != "" {
@@ -2723,8 +2735,117 @@ font_of(h: int) -> ptr {
     regular()
     if mu_bold == null { mu_bold = find_font("OpenSans-Bold.ttf") }
     wt = els[h - 1].weight
+    if wt == "medium" {
+        medium = weight_font("OpenSans-Medium.ttf")
+        if medium != null { return medium }
+        return mu_font
+    }
+    if wt == "semibold" {
+        semi = weight_font("OpenSans-SemiBold.ttf")
+        if semi != null { return semi }
+    }
     if (wt == "bold" || wt == "semibold") && mu_bold != null { return mu_bold }
     return mu_font
+}
+
+// ---- text with emoji in it ----
+// A font's glyphs are drawn as paths, which have one colour: an emoji there
+// is a box. The system's own text draws one in colour (vg.text_sized, on
+// macOS; elsewhere it may be a box still), so a line is drawn in runs, the
+// letters as paths and the emoji by the system, each as wide as it is drawn.
+
+// Whether there may be an emoji: none is below U+2000, whose first byte is E2
+maybe_emoji(t: string) -> bool {
+    for i in 0..string_length(t) { if (string_char_at(t, i) & 255) >= 226 { return true } }
+    return false
+}
+
+// One cluster: its first character is a pictograph, or it asks to be shown as
+// one (U+FE0F), which a keycap and many a symbol do
+is_emoji(g: string) -> bool {
+    n = string_length(g)
+    if n < 3 { return false }
+    b0 = string_char_at(g, 0) & 255
+    b1 = string_char_at(g, 1) & 255
+    b2 = string_char_at(g, 2) & 255
+    if b0 == 240 && b1 >= 159 { return true }                       // U+1F000 and above
+    if b0 == 226 {
+        cp = ((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)
+        if cp >= 0x2600 && cp <= 0x27BF { return true }              // signs and dingbats
+        if cp >= 0x2B00 && cp <= 0x2BFF { return true }              // stars and arrows
+        if cp >= 0x2300 && cp <= 0x23FF { return true }              // watches and controls
+    }
+    for i in 0..(n - 2) {
+        if (string_char_at(g, i) & 255) == 239 && (string_char_at(g, i + 1) & 255) == 184 && (string_char_at(g, i + 2) & 255) == 143 { return true }
+    }
+    return false
+}
+
+// The runs of a line, and which of them are emoji
+var run_text: string[] = []
+var run_emoji: bool[] = []
+runs_of(t: string) {
+    run_text = make([]string, 0)
+    run_emoji = make([]bool, 0)
+    n = grapheme_len(t)
+    from = 0
+    kind = false
+    for i in 0..n {
+        e = is_emoji(grapheme_substring(t, i, 1))
+        if i == 0 { kind = e }
+        if e != kind {
+            run_text.push(grapheme_substring(t, from, i - from))
+            run_emoji.push(kind)
+            from = i
+            kind = e
+        }
+    }
+    if n > from {
+        run_text.push(grapheme_substring(t, from, n - from))
+        run_emoji.push(kind)
+    }
+}
+
+// How wide a line is drawn
+line_width(fh: ptr, t: string, s: float) -> float {
+    if !maybe_emoji(t) { return vg.text_paths_width_in(fh, t, s) }
+    runs_of(t)
+    w = 0.0
+    for i in 0..run_text.len {
+        if run_emoji[i] { w = w + vg.text_width(s, run_text[i]) }
+        else { w = w + vg.text_paths_width_in(fh, run_text[i], s) }
+    }
+    return w
+}
+
+// A line drawn from x on the baseline: turned by tf where that is given, and
+// as faint as alpha
+draw_line(rn: ptr, fh: ptr, x: float, base: float, s: float, t: string, c: long, tf: string = "", alpha: float = 1.0) {
+    if !maybe_emoji(t) {
+        p = vg.text_path_in(rn, fh, x, base, s, t)
+        if tf != "" { vg.transform(p, tf) }
+        vg.fill(p, colour(c))
+        if alpha < 1.0 { vg.opacity(p, alpha) }
+        return
+    }
+    runs_of(t)
+    texts = run_text
+    emoji = run_emoji
+    at = x
+    for i in 0..texts.len {
+        if emoji[i] {
+            q = vg.text_sized(rn, at, base, s, texts[i])
+            if tf != "" { vg.transform(q, tf) }
+            if alpha < 1.0 { vg.opacity(q, alpha) }
+            at = at + vg.text_width(s, texts[i])
+        } else {
+            q = vg.text_path_in(rn, fh, at, base, s, texts[i])
+            if tf != "" { vg.transform(q, tf) }
+            vg.fill(q, colour(c))
+            if alpha < 1.0 { vg.opacity(q, alpha) }
+            at = at + vg.text_paths_width_in(fh, texts[i], s)
+        }
+    }
 }
 
 // Where the app's own files are, from the root of moi's tree
@@ -2752,12 +2873,11 @@ centred(rn: ptr, h: int, x: float, w: float, c: long) {
     if t == "" { return }
     fh = font_of(h)
     s = font_size(h)
-    tw = vg.text_paths_width_in(fh, t, s)
+    tw = line_width(fh, t, s)
     asc = vg.text_paths_ascent_in(fh, s)
     th = asc + vg.text_paths_descent_in(fh, s)
     top = els[h - 1].y + els[h - 1].h / 2.0 - th / 2.0
-    p = vg.text_path_in(rn, fh, x + (w - tw) / 2.0, top + asc, s, t)
-    vg.fill(p, colour(c))
+    draw_line(rn, fh, x + (w - tw) / 2.0, top + asc, s, t, c)
 }
 
 // A shape given in a unit square, as moi's fill-path takes it, at (x, y)
@@ -2823,7 +2943,7 @@ paint_range(rn: ptr, h: int) {
     if e.kind == k_progress { text = "${round_even(e.num * 100.0) as int}%" }
     else if ((e.num as int) as float) == e.num { text = "${e.num as int}" }
     full = t.width * (e.num - e.low) / (e.high - e.low)
-    right = t.x + t.width - vg.text_paths_width_in(font_of(h), text, font_size(h))
+    right = t.x + t.width - line_width(font_of(h), text, font_size(h))
     half = e.h * 0.5
     left_line(clipped(rn, t.x, e.y, fmax(0.0, right - 6.0 - t.x), half), h, e.name, t.x, e.y, half, font_size(h), tone(h, "text"))
     left_line(rn, h, text, right, e.y, half, font_size(h), tone(h, "muted"))
@@ -2857,8 +2977,8 @@ left_line(rn: ptr, h: int, t: string, x: float, y: float, hh: float, s: float, c
     fh = font_of(h)
     asc = vg.text_paths_ascent_in(fh, s)
     th = asc + vg.text_paths_descent_in(fh, s)
-    vg.fill(vg.text_path_in(rn, fh, x, y + (hh - th) / 2.0 + asc, s, t), colour(c))
-    return vg.text_paths_width_in(fh, t, s)
+    draw_line(rn, fh, x, y + (hh - th) / 2.0 + asc, s, t, c)
+    return line_width(fh, t, s)
 }
 
 // The view's own element, whose theme the window's background is of
@@ -3069,7 +3189,7 @@ font_named(font: string) -> ptr {
 measure_text(size: float, text: string, font: string = "") -> Bounds {
     if !mu_windowed { return bounds(0.0, 0.0, 0.6 * size * (grapheme_len(text) as float), 1.2 * size) }
     fh = font_named(font)
-    return Bounds { x: 0.0, y: 0.0, width: vg.text_paths_width_in(fh, text, size), height: vg.text_paths_ascent_in(fh, size) + vg.text_paths_descent_in(fh, size) }
+    return Bounds { x: 0.0, y: 0.0, width: line_width(fh, text, size), height: vg.text_paths_ascent_in(fh, size) + vg.text_paths_descent_in(fh, size) }
 }
 
 // (canvas/fit-text text size font width): the text, or as much of it as
@@ -3138,12 +3258,10 @@ canvas_label(x: float, y: float, size: float, c: long, text: string, font: strin
     fh = font_named(font)
     base = y + vg.text_paths_ascent_in(fh, size)
     if br.a == 1.0 && br.b == 0.0 && br.c == 0.0 && br.d == 1.0 {
-        filled(vg.text_path_in(mu_rn, fh, br.x + x, br.y + base, size, text), c)
+        draw_line(mu_rn, fh, br.x + x, br.y + base, size, text, c, "", br.alpha)
         return
     }
-    p = vg.text_path_in(mu_rn, fh, x, base, size, text)
-    vg.transform(p, "matrix(${br.a} ${br.b} ${br.c} ${br.d} ${br.x} ${br.y})")
-    filled(p, c)
+    draw_line(mu_rn, fh, x, base, size, text, c, "matrix(${br.a} ${br.b} ${br.c} ${br.d} ${br.x} ${br.y})", br.alpha)
 }
 
 // ---- what a painter asks of the tree ----

@@ -259,8 +259,10 @@ do the painters.
 What that does not hold:
 
 - Pixels. The port draws text in Open Sans, moi in the system font, so
-  words differ in width; no element's bounds depend on that yet. Medium is
-  drawn regular and semibold bold: there are two weights of the font here.
+  words differ in width; no element's bounds depend on that yet. Each weight
+  is a file of its own: `fonts/` has regular and bold, so medium is drawn
+  regular and semibold bold until `OpenSans-Medium.ttf` and
+  `OpenSans-SemiBold.ttf` are beside them, which the port then uses.
   Daybreak has fonts of its own, and is drawn in them. moi's default
   painter's work, for the elements that have none of their own, is not
   compared, only that of an app's painters.
@@ -300,7 +302,11 @@ What that does not hold:
   workers run four at a time, the port's as many as there are cores.
 - A count of graphemes, where a virama has no consonant before it, which
   ordinary text has not: `std.unicode` counts one fewer. Its tables are Unicode 18's, moi's
-  17's. Emoji are drawn as boxes: Open Sans has none.
+  17's.
+- Emoji are drawn by the system's own text (`vg.text_sized`), in colour on
+  macOS, in runs between the letters, which are paths as before. On Linux
+  and Windows that has not been tried, and they may be boxes. Seen in a
+  window; the check has no window, and compares none of it.
 - A field's editing. The port's caret is at the end of the text: typing
   adds there and BackSpace takes from there. His editor moves the caret,
   selects, pastes and composes.
