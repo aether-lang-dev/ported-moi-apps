@@ -285,6 +285,8 @@ What that does not hold:
   With that, measured once in a window: Daybreak starts at some 325 MB, does
   not grow left alone, grew 8 MB over a hundred clicks, and with
   `MOI_MOTION=1` grew some 4 MB a second with a processor nearly all taken.
+  With `42349446` the hundred clicks were 5 MB and motion some 3 MB a
+  second, all of it what `vg.defs` keeps of each clip path.
   Motion is still not how the port runs.
 - A picture that is turned, as the balloon is, a little, when it moves: it is
   drawn unturned. The shadow under Add task is drawn as moi's
