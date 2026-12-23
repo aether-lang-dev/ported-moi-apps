@@ -1020,7 +1020,7 @@
          [project? (file-exists? (string-append app "/moi.json"))]
          [out (string-append dir "/build/oracle")]
          [text (call-with-input-file source get-string-all)]
-         [header (or (find-last text "(import") (fail source ": no import header"))]
+         [header (if (and (>= (string-length text) 7) (string=? (substring text 0 7) "(import")) 0 (fail source ": no import header"))]
          [header-end (closing text header)]
          [run (or (find-last text "(view/run") (fail source ": no (view/run ...)"))]
          [run-end (closing text run)]
