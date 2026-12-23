@@ -14,22 +14,60 @@ what is translated from his source.
 
 Nothing is sent back upstream. The `upstream` remote's push URL is disabled.
 
+## Running it
+
+```sh
+ports/aether/port.sh minimal     # translate, patch, build, hold to moi
+ports/aether/port.sh signals
+ports/aether/minimal/build/minimal
+```
+
+`port.sh` needs moi's pinned Chez (his own `./moi` builds it the first
+time), `ae` on the PATH, and aether-ui at `~/scm/aether-ui` or
+`AETHER_UI_ROOT`.
+
 ## The shape of it
 
-Not built yet; this is the intent.
+- `tools/aether.ss` — the translator. It runs inside moi's own Chez, with
+  moi's libraries loaded, and leans on them: moi's reader reads the app;
+  moi's own macros expand each body, so `ui/` properties, automatic keys,
+  `@cell` reads and `:literals` arrive as plain calls of `moi/view/tree`'s
+  constructors; the API manifest says which arguments are elements. A form
+  it can not say is left as `// untranslated:`, and `port.sh` stops on it.
+- `moi_ui.ae` — his view tree, hand-written: laid out by his rules
+  (`layout.sls`, `tree.sls`) and painted as his default painter does
+  (`view.sls`), through AeVG. So far: inset, column, spacer, label, button.
+- `moi_theme.ae` — his Night theme, its values read out of moi by
+  `tools/aether.ss --theme`.
+- `port.sh <app>` — theme, translate, `fixups.patch`, nothing left
+  untranslated, build, and the check below.
+- `<app>/port.inc` — the app's source, and the buttons to tap in the check.
+  It is where the types Scheme leaves to run time will go; the two apps so
+  far need none.
 
-- `tools/aether.sls` — the translator. It runs inside moi's own pinned Chez
-  Scheme, reads a `.moi` app with moi's reader, and writes Aether.
-- `ports/aether/moi.ae` — his Scheme built-ins the apps lean on.
-- `ports/aether/moi_ui.ae` — his view tree, drawn through AeVG.
-- `ports/aether/port.sh <app>` — provenance, translate, `fixups.patch`,
-  nothing left untranslated, build, specs.
-- `ports/aether/<app>/` — one directory per app, with its `port.inc` (the
-  types Scheme leaves to run time) and its drive script.
+## How a port is held to his app
 
-Each port is held to his app by moi's headless screen tests
-(`moi/test/screen`: `mount`, `tap!`, `text`, `role`, node bounds), run in
-Chez on the same input.
+`tools/aether.ss --oracle` mounts his view in his own headless tree
+(`moi/test/screen`) and writes each element's key, role, bounds and name.
+The port, run with `MOI_DUMP` set, writes the same lines without opening a
+window. `port.sh` diffs the two, as the app opens and again after the taps
+`port.inc` names: each tap gives his `update` his button's message, and the
+port's its own.
+
+What that does not hold: pixels. The port draws text in Open Sans, moi in
+the system font, so words differ in width; no element's bounds depend on
+that yet.
+
+## The apps
+
+| App | His source | State |
+|---|---|---|
+| `minimal` | `examples/minimal.moi` | translated, no fixups; 6 elements as his, at first and after three taps |
+| `signals` | `examples/signals.moi` | translated, no fixups; 5 elements as his, at first and after three taps |
+
+A signal is a module `var`, a computed value a function, and a memoized
+view an ordinary function: the port describes the whole view again after
+every message, so nothing is memoized.
 
 ## Not ported from
 

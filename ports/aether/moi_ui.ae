@@ -1,0 +1,366 @@
+// moi_ui.ae -- moi's view tree, drawn by AeVG: the elements a view function
+// describes (moi/view/tree's constructors), laid out by moi's rules
+// (scheme/moi/layout.sls: flexible shares, linear and stack placement;
+// scheme/moi/view/tree.sls: each kind's default size) and painted as moi's
+// default painter does (scheme/moi/view.sls), in the theme tools/aether.ss
+// reads out of moi. The window is the host's; everything in it is one AeVG
+// scene in canvas pixels.
+//
+// A view is described again after every event, as moi's is: the elements
+// are made fresh, and a builder word makes one in the element its block is
+// in. A click goes to the button under it, whose message goes to the app.
+//
+// Hand-written, not generated: tools/aether.ss emits calls to these.
+// Translated in part from moi, Copyright (c) 2026 Mohammadreza Hajianpour.
+// Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE at the root of this tree.
+
+import ui
+import ui (enable_test_server as ui_enable_test_server)
+import vg
+import vg.live (vg_px)
+import moi_theme (space, type_size, radius, color)
+import std.fs (file_exists)
+import std.mem (ptr_to_long)
+import std.os (argv0, os_getenv)
+import std.path (dirname)
+import std.string (string_split, string_array_size, string_array_get, string_array_free)
+
+extern box_closure(f: fn) -> ptr
+
+exports (
+    run, dump, on_view, on_message, inset, column, spacer, label, button
+)
+
+const k_root = 0
+const k_inset = 1
+const k_column = 2
+const k_spacer = 3
+const k_label = 4
+const k_button = 5
+
+// The elements of the view as last described, a slot each: handle h is
+// slot h - 1, so 0 is none. Each name is el_: a module var's name is in
+// scope in every function of the module.
+var el_kind: int[] = []
+var el_parent: int[] = []
+var el_key: string[] = []
+var el_name: string[] = []
+var el_arg: float[] = []
+var el_align: string[] = []
+var el_msg: string[] = []
+var el_x: float[] = []
+var el_y: float[] = []
+var el_w: float[] = []
+var el_h: float[] = []
+
+var mu_scene: ptr = null
+var mu_canvas = 0
+var mu_w = 360
+var mu_h = 640
+var mu_render: ptr = null
+var mu_dispatch: ptr = null
+var mu_hover = ""
+var mu_font: ptr = null
+
+h_of(_ctx: ptr) -> int { return ptr_to_long(_ctx) as int }
+
+make_el(p: int, k: int, key: string, name: string, a: float, align: string, msg: string) -> int {
+    el_kind.push(k)
+    el_parent.push(p)
+    el_key.push(key)
+    el_name.push(name)
+    el_arg.push(a)
+    el_align.push(align)
+    el_msg.push(msg)
+    el_x.push(0.0)
+    el_y.push(0.0)
+    el_w.push(0.0)
+    el_h.push(0.0)
+    return el_kind.len
+}
+
+// ---- the builder words: moi/view/tree's constructors ----
+
+// (tree/inset key padding child)
+inset(_ctx: ptr, key: string, pad: float) -> int { return make_el(h_of(_ctx), k_inset, key, "", pad, "", "") }
+
+// (tree/column key gap align children ...)
+column(_ctx: ptr, key: string, gap: float, align: string) -> int { return make_el(h_of(_ctx), k_column, key, "", gap, align, "") }
+
+// (tree/spacer key)
+spacer(_ctx: ptr, key: string) -> int { return make_el(h_of(_ctx), k_spacer, key, "", 0.0, "", "") }
+
+// (tree/label key name)
+label(_ctx: ptr, key: string, name: string) -> int { return make_el(h_of(_ctx), k_label, key, name, 0.0, "", "") }
+
+// (tree/button key name message): the message's tag
+button(_ctx: ptr, key: string, name: string, msg: string) -> int { return make_el(h_of(_ctx), k_button, key, name, 0.0, "", msg) }
+
+// What the view is in: the window, all of it
+root_el(_ctx: ptr) -> int { return make_el(0, k_root, "", "", 0.0, "", "") }
+
+call0(f: fn) { f() }
+call1s(f: fn, s: string) { f(s) }
+
+describe() {
+    el_kind = make([]int, 0)
+    el_parent = make([]int, 0)
+    el_key = make([]string, 0)
+    el_name = make([]string, 0)
+    el_arg = make([]float, 0)
+    el_align = make([]string, 0)
+    el_msg = make([]string, 0)
+    el_x = make([]float, 0)
+    el_y = make([]float, 0)
+    el_w = make([]float, 0)
+    el_h = make([]float, 0)
+    root_el() { call0(mu_render) }
+    place(1, 0.0, 0.0, mu_w as float, mu_h as float)
+}
+
+// ---- layout ----
+
+// An element's children, in the order they were described
+kids_of(h: int) -> int[] {
+    out = make([]int, 0)
+    for i in 0..el_parent.len { if el_parent[i] == h { out.push(i + 1) } }
+    return out
+}
+
+ceil(f: float) -> float {
+    n = f as int
+    if (n as float) < f { return (n + 1) as float }
+    return n as float
+}
+
+font_size(h: int) -> float {
+    if el_kind[h - 1] == k_label { return type_size("body") }
+    return type_size("control")
+}
+
+// tree.sls default-height: a kind's own height, or -1 for a share of what
+// is left
+default_height(h: int) -> float {
+    k = el_kind[h - 1]
+    line = ceil(1.5 * font_size(h))
+    if k == k_label { if line > 32.0 { return line } return 32.0 }
+    if k == k_button {
+        need = line + 2.0 * space("ring")
+        if need > space("control") { return need }
+        return space("control")
+    }
+    return -1.0
+}
+
+// layout.sls allocate, for shares that are a fixed length or weight 1 with
+// no limits: the fixed ones keep theirs, shrunk together if they do not
+// fit, and the rest share what is left
+allocate(sizes: float[], span: float) -> float[] {
+    need = 0.0
+    flexes = 0
+    for s in sizes { if s >= 0.0 { need = need + s } else { flexes = flexes + 1 } }
+    out = make([]float, 0)
+    for s in sizes {
+        if need > span {
+            if s >= 0.0 { out.push(s * span / need) } else { out.push(0.0) }
+        } else if s >= 0.0 { out.push(s) }
+        else { out.push((span - need) / (flexes as float)) }
+    }
+    return out
+}
+
+offset(align: string, room: float) -> float {
+    if align == "center" { return room / 2.0 }
+    if align == "end" { return room }
+    return 0.0
+}
+
+// tree.sls arrange: an element's box, and its children's in it
+place(h: int, x: float, y: float, w: float, hh: float) {
+    el_x[h - 1] = x
+    el_y[h - 1] = y
+    el_w[h - 1] = w
+    el_h[h - 1] = hh
+    k = el_kind[h - 1]
+    kids = kids_of(h)
+    if k == k_root || k == k_inset {
+        // layout.sls stack, centred both ways
+        pad = el_arg[h - 1]
+        ix = x + pad
+        iy = y + pad
+        iw = w - 2.0 * pad
+        ih = hh - 2.0 * pad
+        if iw < 0.0 { iw = 0.0 }
+        if ih < 0.0 { ih = 0.0 }
+        for c in kids {
+            ch = default_height(c)
+            if ch < 0.0 || ch > ih { ch = ih }
+            place(c, ix, iy + (ih - ch) / 2.0, iw, ch)
+        }
+    } else if k == k_column {
+        // layout.sls linear, down
+        n = kids.len
+        gaps = n - 1
+        if gaps < 0 { gaps = 0 }
+        gap = el_arg[h - 1]
+        if gaps > 0 && gap > hh / (gaps as float) { gap = hh / (gaps as float) }
+        sizes = make([]float, 0)
+        for c in kids { sizes.push(default_height(c)) }
+        room = hh - (gaps as float) * gap
+        if room < 0.0 { room = 0.0 }
+        lengths = allocate(sizes, room)
+        pos = 0.0
+        for i in 0..n {
+            // no child here has a width of its own: each is as wide as the column
+            place(kids[i], x + offset(el_align[h - 1], 0.0), y + pos, w, lengths[i])
+            pos = pos + lengths[i] + gap
+        }
+    }
+}
+
+// ---- painting: view.sls default-paint ----
+
+colour(c: long) -> string {
+    return "rgb(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255})"
+}
+
+find_font() -> ptr {
+    if mu_font != null { return mu_font }
+    exe = argv0()
+    for base in [dirname(exe), "."] {
+        for up in ["/../../fonts", "/fonts", "/../fonts", "/../../../fonts"] {
+            f = "${base}${up}/OpenSans-Regular.ttf"
+            if mu_font == null && file_exists(f) == 1 { mu_font = vg.font_open(f) }
+        }
+    }
+    return mu_font
+}
+
+// view.sls centered: one line in the middle of the box
+centred(rn: ptr, h: int, x: float, w: float, c: long) {
+    t = el_name[h - 1]
+    if t == "" { return }
+    fh = find_font()
+    s = font_size(h)
+    tw = vg.text_paths_width_in(fh, t, s)
+    asc = vg.text_paths_ascent_in(fh, s)
+    th = asc + vg.text_paths_descent_in(fh, s)
+    top = el_y[h - 1] + el_h[h - 1] / 2.0 - th / 2.0
+    p = vg.text_path_in(rn, fh, x + (w - tw) / 2.0, top + asc, s, t)
+    vg.fill(p, colour(c))
+}
+
+paint(rn: ptr, h: int) {
+    k = el_kind[h - 1]
+    x = el_x[h - 1]
+    y = el_y[h - 1]
+    w = el_w[h - 1]
+    hh = el_h[h - 1]
+    if k == k_root {
+        vg.fill(vg.rect(rn, x, y, w, hh), colour(color("background")))
+    } else if k == k_label {
+        centred(rn, h, x, w, color("text"))
+    } else if k == k_button {
+        ring = space("ring")
+        r = radius("control")
+        vg.fill(vg.rrect(rn, x + ring, y + ring, w - 2.0 * ring, hh - 2.0 * ring, r), colour(color("outline")))
+        face = "control"
+        if mu_hover != "" && mu_hover == el_key[h - 1] { face = "hover" }
+        vg.fill(vg.rrect(rn, x + ring + 1.0, y + ring + 1.0, w - 2.0 * ring - 2.0, hh - 2.0 * ring - 2.0, r - 1.0), colour(color(face)))
+        edge = ring + r / 2.0
+        if r / 2.0 > 8.0 { edge = ring + 8.0 }
+        centred(rn, h, x + edge, w - 2.0 * edge, color("text"))
+    }
+    for c in kids_of(h) { paint(rn, c) }
+}
+
+refresh() {
+    vg.scene_clear(mu_scene)
+    paint(vg.vg_root(mu_scene), 1)
+    vg.scene_present(mu_scene)
+}
+
+// The button under (x, y), or 0
+hit(x: float, y: float) -> int {
+    found = 0
+    for i in 0..el_kind.len {
+        if el_kind[i] == k_button && x >= el_x[i] && x < el_x[i] + el_w[i] && y >= el_y[i] && y < el_y[i] + el_h[i] { found = i + 1 }
+    }
+    return found
+}
+
+fire(x: float, y: float) {
+    h = hit(x, y)
+    if h == 0 { return }
+    call1s(mu_dispatch, el_msg[h - 1])
+    describe()
+    refresh()
+}
+
+moved(x: float, y: float) {
+    h = hit(x, y)
+    over = ""
+    if h > 0 { over = el_key[h - 1] }
+    if over != mu_hover {
+        mu_hover = over
+        refresh()
+    }
+}
+
+// ---- the app ----
+
+// (view/run initial update view), in three words: on_view's block
+// describes the view of the app's model, on_message's gives its update a
+// message, by its tag, and run opens the window
+on_view(render: @keep fn) { mu_render = box_closure(render) }
+
+on_message(dispatch: @keep fn) { mu_dispatch = box_closure(dispatch) }
+
+run(title: string) {
+    describe()
+    ui.window(title, mu_w, mu_h) {
+        rn = vg_px(mu_w, mu_h)
+        mu_scene = vg.node_scene(rn)
+        mu_canvas = vg.scene_canvas(mu_scene)
+        paint(rn, 1)
+        ui.canvas_on_click(mu_canvas) callback |x: float, y: float| { fire(x, y) }
+        ui.canvas_on_move(mu_canvas) callback |x: float, y: float| { moved(x, y) }
+        if os_getenv("AETHER_UI_TEST_PORT") != null { ui_enable_test_server(9222) }
+    }
+}
+
+kind_name(k: int) -> string {
+    if k == k_inset { return "inset" }
+    if k == k_column { return "column" }
+    if k == k_spacer { return "spacer" }
+    if k == k_label { return "label" }
+    if k == k_button { return "button" }
+    return "root"
+}
+
+// The view as laid out in a w by h window, a line an element, as
+// tools/aether.ss --oracle writes moi's own: no window is opened. taps
+// names buttons by key, with spaces between: each is tapped first, in
+// order, its message given to the app and the view described again.
+dump(w: int, h: int, taps: string) {
+    mu_w = w
+    mu_h = h
+    describe()
+    keys = string_split(taps, " ")
+    for t in 0..string_array_size(keys) {
+        key = string_array_get(keys, t)
+        tapped = false
+        for i in 0..el_kind.len {
+            if !tapped && key != "" && el_kind[i] == k_button && el_key[i] == key {
+                tapped = true
+                call1s(mu_dispatch, el_msg[i])
+            }
+        }
+        if tapped { describe() }
+    }
+    string_array_free(keys)
+    for i in 1..el_kind.len {
+        println("${el_key[i]} ${kind_name(el_kind[i])} ${el_x[i]} ${el_y[i]} ${el_w[i]} ${el_h[i]} ${el_name[i]}")
+    }
+}

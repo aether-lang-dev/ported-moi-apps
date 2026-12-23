@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# ports/aether/port.sh -- translate a moi app to Aether + aether-ui, patch,
+# build and hold it to moi's own. Run it again whenever his app changes.
+#
+#   ports/aether/port.sh [app]          # default: minimal
+#   AETHER_UI_ROOT=/path/to/aether-ui ports/aether/port.sh signals
+#
+# Steps, each of which stops the run if it fails:
+#   1. moi's pinned Chez, built by his own ./moi if it is not there;
+#   2. the theme, read out of moi: moi_theme.ae;
+#   3. tools/aether.ss, run in that Chez, writes the .ae from his .moi;
+#   4. fixups.patch, applied: a hunk that no longer applies means he has
+#      changed what it patches;
+#   5. nothing left untranslated;
+#   6. the app built with aether-ui's build.sh, into <app>/build/;
+#   7. the port's view as it lays it out, line for line what moi's own
+#      headless tree gives for the same window (tools/aether.ss --oracle).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+APP="${1:-minimal}"
+PORT="$HERE/$APP"
+UI_ROOT="${AETHER_UI_ROOT:-$HOME/scm/aether-ui}"
+
+[ -f "$PORT/port.inc" ] || { echo "port.sh: no port $APP ($PORT/port.inc)" >&2; exit 1; }
+[ -f "$UI_ROOT/ui/module.ae" ] || {
+    echo "port.sh: aether-ui not found at $UI_ROOT; set AETHER_UI_ROOT" >&2; exit 1; }
+
+# 1. his Chez
+export MOI_SDK="${MOI_SDK:-$HOME/.moi/sdk}"
+case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) MACHINE=ta6le ;;
+    Darwin-arm64) MACHINE=tarm64osx ;;
+    Darwin-x86_64) MACHINE=ta6osx ;;
+    *) echo "port.sh: moi's Chez runs on Linux x64 and macOS" >&2; exit 1 ;;
+esac
+CHEZ="$MOI_SDK/csv10.4.1/$MACHINE"
+[ -x "$CHEZ/bin/$MACHINE/scheme" ] || (cd "$ROOT" && ./moi --help >/dev/null)
+translator() { (cd "$ROOT" && SCHEMEHEAPDIRS="$CHEZ/boot/$MACHINE" "$CHEZ/bin/$MACHINE/scheme" --script tools/aether.ss "$@"); }
+
+# 2. theme
+translator --theme
+
+# 3. translate
+translator "ports/aether/$APP"
+MODULE="$(sed -n 's/^(module "\([^"]*\)")$/\1/p' "$PORT/port.inc")"
+ln -sf ../moi_ui.ae ../moi_theme.ae "$PORT/"
+
+# 4. fixups
+if [ -s "$PORT/fixups.patch" ]; then
+    (cd "$PORT" && patch -p1 --forward --no-backup-if-mismatch -r - < fixups.patch) || {
+        echo "port.sh: fixups.patch no longer applies: he changed what it patches" >&2; exit 1; }
+fi
+
+# 5. nothing untranslated
+if grep -n 'untranslated:' "$PORT/$MODULE.ae"; then
+    echo "port.sh: forms left untranslated (above): teach tools/aether.ss, or patch them" >&2; exit 1
+fi
+
+# 6. build, with the AetherUIDriver: the drive scripts play the app through it
+mkdir -p "$PORT/build"
+(cd "$UI_ROOT" && AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" >/dev/null 2>&1) || {
+    (cd "$UI_ROOT" && AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" 2>&1 | grep -v '^hint:' | grep -B2 -A6 'error' >&2) || true
+    echo "port.sh: the build failed" >&2; exit 1; }
+# a new file, not the old one written over: macOS kills a binary rewritten in place
+rm -f "$PORT/build/$APP"
+cp "$UI_ROOT/build/$APP-moi-port" "$PORT/build/$APP"
+rm -f "$UI_ROOT/build/$APP-moi-port" "$UI_ROOT/build/$APP-moi-port.c"
+echo "port.sh: built $PORT/build/$APP"
+
+# 7. his layout, and the port's: as the app opens, and after the taps
+# port.inc names, his update given his button's message and the port's its
+TAPS="$(sed -n 's/^(taps\(.*\))$/\1/p' "$PORT/port.inc" | tr -d '"')"
+check() {
+    translator --oracle "ports/aether/$APP" 360 640 "$@" > "$PORT/build/moi.layout"
+    MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout"
+    diff "$PORT/build/moi.layout" "$PORT/build/port.layout" || {
+        echo "port.sh: the port's layout (>) is not moi's (<), after taps: $*" >&2; exit 1; }
+}
+check
+# shellcheck disable=SC2086
+[ -z "$TAPS" ] || check $TAPS
+echo "port.sh: $APP ok, $(wc -l < "$PORT/build/moi.layout" | tr -d ' ') elements as moi's, at first and after:${TAPS:- no taps}"

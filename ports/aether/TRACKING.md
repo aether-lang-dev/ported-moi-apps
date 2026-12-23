@@ -12,3 +12,6 @@ moi moves fast: 877 commits between 2026-12-12 and 2026-12-22, one author,
 Checked at that commit on macOS arm64: `./moi test` 184 passed; the example
 projects' tests all pass (Sona 31, Tally 7, Folio 3, Daybreak 2, Tasks,
 Characters, Relay and Palette 1 each).
+
+Aether 0.1010.0 and aether-ui `839446ef` are what the ports were last built
+with; nothing is pinned yet.
