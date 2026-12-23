@@ -14,9 +14,9 @@
 // to the app.
 //
 // Not here yet, and so not in any port: motion (an element is at its
-// destination at once, so transition only names a curve), scrolling (a
-// scroll view shows its content from the top), keyboard focus, the pressed
-// state, and text too long for its box (moi cuts it; this draws it all).
+// destination at once, so transition only names a curve), the pressed state,
+// and text too long for its box (moi cuts it; this draws it all). README.md
+// has the whole list.
 //
 // Hand-written, not generated: tools/aether.ss emits calls to these.
 // Translated in part from moi, Copyright (c) 2026 Mohammadreza Hajianpour.
@@ -29,8 +29,9 @@ import vg
 import vg.live (vg_px)
 import moi_theme (space, type_size, radius, color)
 import std.fs (file_exists)
+import std.list
 import std.mem (ptr_to_long)
-import std.os (argv0, os_getenv)
+import std.os (argv0, os_getenv, getpid, kill, platform, spawn_proc, wait)
 import std.path (dirname)
 import std.string (string_split, string_array_size, string_array_get, string_array_free, string_get_float,
                    string_length, string_char_at, string_substring, string_trim, string_get_int)
@@ -44,7 +45,10 @@ exports (
     size, keyed, selected, typography, corner_radius, transition,
     content_padding, scroll_indicators, live_region,
     FieldError, form, field, checkbox, status, disabled, blank,
-    after_timer, every_timer, cancel_timer
+    after_timer, every_timer, cancel_timer,
+    stack, at, offset, themed, type_style, switch_button, radio, slider, progress_bar,
+    Bounds, screen_box, safe_box, Insets, insets, system_bars, keep_awake,
+    imin, imax, fmin, fmax
 )
 
 // A message: its tag, and what it carries. '(increment) is msg("increment"),
@@ -66,6 +70,11 @@ fill() -> Share { return Share { weight: -1.0, low: 0.0, high: -1.0 } }
 fixed(n: float) -> Share { return Share { weight: 0.0, low: n, high: n } }
 flex(weight: float, low: float, high: float) -> Share { return Share { weight: weight, low: low, high: high } }
 
+// layout.sls's bounds, and canvas.sls's edges: how far something of the
+// system's reaches into the window from each side
+struct Bounds { x: float, y: float, width: float, height: float }
+struct Insets { left: float, top: float, right: float, bottom: float, supported: bool }
+
 const k_root = 0
 const k_inset = 1
 const k_column = 2
@@ -79,6 +88,11 @@ const k_checkbox = 9
 const k_lazy = 10
 const k_field = 11
 const k_skeleton = 12
+const k_stack = 13
+const k_switch = 14
+const k_radio = 15
+const k_slider = 16
+const k_progress = 17
 
 // An element of the view as last described. wset and hset say what size
 // gave it: 0 nothing, 1 #f, 2 a length or a share (ww, wlo, whi).
@@ -93,6 +107,8 @@ struct El {
     ps: float, pt: float, pe: float, pb: float,
     count: int, first: int,
     disabled: bool, compact: bool, form: bool, text: string, err: string,
+    valign: string, theme: string, ftype: string, dx: float, dy: float,
+    num: float, low: float, high: float, step: float, group: string,
     x: float, y: float, w: float, h: float
 }
 
@@ -132,6 +148,11 @@ var p_ps = 0.0
 var p_pt = 0.0
 var p_pe = 0.0
 var p_pb = 0.0
+var p_theme = ""
+var p_ftype = ""
+var p_moved = false
+var p_dx = 0.0
+var p_dy = 0.0
 
 // A lazy column's rows: the element, and the function that describes row i
 var lz_h: int[] = []
@@ -153,6 +174,14 @@ var tm_secs: float[] = []
 
 // The control the keyboard is in, by key
 var mu_focus = ""
+// Whether the last input was a key, when what has the keyboard shows it
+var mu_keyed = false
+// The slider a press is on, by key, where the press was, and whether it has
+// been dragged since
+var mu_grab = ""
+var mu_gx = 0.0
+var mu_gy = 0.0
+var mu_dragged = false
 var mu_windowed = false
 
 // How far each scroll view is scrolled, by key: the elements are made
@@ -173,6 +202,8 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
         ps: p_ps, pt: p_pt, pe: p_pe, pb: p_pb,
         count: 0, first: 0,
         disabled: p_disabled, compact: p_compact, form: false, text: "", err: "",
+        valign: "", theme: p_theme, ftype: p_ftype, dx: p_dx, dy: p_dy,
+        num: 0.0, low: 0.0, high: 0.0, step: 0.0, group: "",
         x: 0.0, y: 0.0, w: 0.0, h: 0.0
     }
     if p_keyed { e.key = p_key }
@@ -193,6 +224,11 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
     p_pt = 0.0
     p_pe = 0.0
     p_pb = 0.0
+    p_theme = ""
+    p_ftype = ""
+    p_moved = false
+    p_dx = 0.0
+    p_dy = 0.0
     return els.len
 }
 
@@ -209,6 +245,13 @@ column(_ctx: ptr, key: string, gap: float, align: string) -> int { return make_e
 
 // (tree/row key gap align children ...)
 row(_ctx: ptr, key: string, gap: float, align: string) -> int { return make_el(h_of(_ctx), k_row, key, "", gap, align, "", false, msg("")) }
+
+// (tree/stack key horizontal vertical children ...): one over another
+stack(_ctx: ptr, key: string, horizontal: string, vertical: string) -> int {
+    h = make_el(h_of(_ctx), k_stack, key, "", 0.0, horizontal, "", false, msg(""))
+    els[h - 1].valign = vertical
+    return h
+}
 
 // (tree/scroll-view key content), down the page
 scroll_view(_ctx: ptr, key: string) -> int { return make_el(h_of(_ctx), k_scroll, key, "", 0.0, "", "", false, msg("")) }
@@ -252,6 +295,37 @@ field(_ctx: ptr, key: string, name: string, text: string, change: string) -> int
 
 // (tree/checkbox key name checked? message): a mark and its label
 checkbox(_ctx: ptr, key: string, name: string, checked: bool, m: Msg) -> int { return make_el(h_of(_ctx), k_checkbox, key, name, 0.0, "", "", checked, m) }
+
+// (tree/switch key name checked? message); switch is a word of Aether's own
+switch_button(_ctx: ptr, key: string, name: string, checked: bool, m: Msg) -> int { return make_el(h_of(_ctx), k_switch, key, name, 0.0, "", "", checked, m) }
+
+// (tree/radio key name checked? message group): the arrow keys go between
+// those of a group
+radio(_ctx: ptr, key: string, name: string, checked: bool, m: Msg, group: string = "") -> int {
+    h = make_el(h_of(_ctx), k_radio, key, name, 0.0, "", "", checked, m)
+    els[h - 1].group = group
+    return h
+}
+
+// (tree/slider key name value low high step change): a change is the
+// message (change value). A message carries an int, so the values are whole
+// numbers: the translator takes no other slider yet.
+slider(_ctx: ptr, key: string, name: string, value: float, low: float, high: float, step: float, change: string) -> int {
+    h = make_el(h_of(_ctx), k_slider, key, name, 0.0, "", "", false, msg(change))
+    els[h - 1].num = value
+    els[h - 1].low = low
+    els[h - 1].high = high
+    els[h - 1].step = step
+    return h
+}
+
+// (tree/progress-bar key name fraction)
+progress_bar(_ctx: ptr, key: string, name: string, fraction: float) -> int {
+    h = make_el(h_of(_ctx), k_progress, key, name, 0.0, "", "", false, msg(""))
+    els[h - 1].num = fraction
+    els[h - 1].high = 1.0
+    return h
+}
 
 // controls.sls status: a message, and a bar for what is loading, in a
 // column as high as they are
@@ -302,6 +376,35 @@ size(_ctx: ptr, w: Share, h: Share) -> int {
         p_hset = 2
         if h.weight < 0.0 { p_hset = 1 }
     }
+    return h_of(_ctx)
+}
+
+// (tree/offset dx dy el): moved from where it is laid out, its children with it
+offset(_ctx: ptr, dx: float, dy: float) -> int {
+    if !p_moved {
+        p_moved = true
+        p_dx = dx
+        p_dy = dy
+    }
+    return h_of(_ctx)
+}
+
+// (tree/at x y width height el): an offset, and a size
+at(_ctx: ptr, x: float, y: float, w: Share, h: Share) -> int {
+    offset(_ctx, x, y)
+    return size(_ctx, w, h)
+}
+
+// (tree/themed theme el): it and what is in it take their colours from
+// that theme, "night" or "day"
+themed(_ctx: ptr, theme: string) -> int {
+    if p_theme == "" { p_theme = theme }
+    return h_of(_ctx)
+}
+
+// (tree/type-style name el): the theme's type of that name
+type_style(_ctx: ptr, name: string) -> int {
+    if p_ftype == "" { p_ftype = name }
     return h_of(_ctx)
 }
 
@@ -476,6 +579,73 @@ describe() {
     lz_fn = make([]ptr, 0)
     root_el() { call0(mu_render) }
     place(1, 0.0, 0.0, mu_w as float, mu_h as float, 0)
+    // a control that is gone, or takes no input now, gives the keyboard up
+    if focused() == 0 { mu_focus = "" }
+}
+
+// ---- the window and the system: canvas.sls, view.sls, system.sls ----
+
+// (canvas/viewport): the window
+screen_box() -> Bounds { return Bounds { x: 0.0, y: 0.0, width: mu_w as float, height: mu_h as float } }
+
+// (canvas/safe-area): the part of the window clear of the system's bars and
+// a camera's cutout. A desktop window has neither, and this port has no
+// other: all of it.
+safe_box() -> Bounds { return screen_box() }
+
+// (canvas/insets category): system-bars, cutout, gestures or keyboard.
+// aether-ui does not say how far a phone's keyboard comes up, so none is
+// supported, which is what moi says where his host has none.
+insets(category: string) -> Insets { return Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0, supported: false } }
+
+// (view/system-bars! dark-status? dark-navigation?): whether a phone's
+// status and navigation bars have dark icons. Nothing is done: moi's own
+// host only keeps the two flags anywhere but on Android.
+system_bars(dark_status: bool, dark_navigation: bool) { }
+
+// Who has asked for the display to be kept on, and what keeps it
+var aw_owner: string[] = []
+var aw_token = 0
+
+// (system/keep-awake! owner enabled?): the display kept on while anybody
+// asks for it, and whether that could be done. aether-ui has no word for it
+// (GAPS.md), so on macOS the system's own caffeinate is run beside the app;
+// it ends when the app does. Anywhere else the answer is no. moi's host lets
+// the display sleep while another app is in front, which this does not. With
+// no window, as in the check, moi's host takes the request and does nothing
+// yet, and so does this.
+keep_awake(owner: string, enabled: bool) -> bool {
+    held = -1
+    for i in 0..aw_owner.len { if aw_owner[i] == owner { held = i } }
+    if enabled == (held >= 0) { return true }
+    if enabled {
+        if aw_owner.len == 0 && !awake_policy(true) { return false }
+        aw_owner.push(owner)
+        return true
+    }
+    if aw_owner.len == 1 && !awake_policy(false) { return false }
+    rest = make([]string, 0)
+    for o in aw_owner { if o != owner { rest.push(o) } }
+    aw_owner = rest
+    return true
+}
+
+awake_policy(on: bool) -> bool {
+    if !mu_windowed { return true }
+    if platform() != "darwin" { return false }
+    if on {
+        argv = list.new()
+        for a in ["-d", "-w", "${getpid()}"] { list.add(argv, a) }
+        token, err = spawn_proc("/usr/bin/caffeinate", argv, null)
+        list.free(argv)
+        if err != "" { return false }
+        aw_token = token
+        return true
+    }
+    if kill(aw_token, 15) != 0 { return false }
+    wait(aw_token)
+    aw_token = 0
+    return true
 }
 
 // ---- what an element is, by its options: tree.sls ----
@@ -501,13 +671,46 @@ floor(f: float) -> int {
 
 fmin(a: float, b: float) -> float { if a < b { return a } return b }
 fmax(a: float, b: float) -> float { if a > b { return a } return b }
+imin(a: int, b: int) -> int { if a < b { return a } return b }
+imax(a: int, b: int) -> int { if a > b { return a } return b }
 
-// element-font-size: its own, or its type's, body for a label and control
-// for the rest
+// Scheme's round: a half goes to the even one
+round_even(f: float) -> float {
+    n = floor(f + 0.5)
+    if (n as float) - f == 0.5 && n % 2 != 0 { n = n - 1 }
+    return n as float
+}
+
+// The theme an element is in: the nearest themed around it, or Night
+theme_of(h: int) -> string {
+    p = h
+    while p > 0 {
+        if els[p - 1].theme != "" { return els[p - 1].theme }
+        p = els[p - 1].parent
+    }
+    return "night"
+}
+
+// A colour of the theme the element is in. The rest of a theme is alike in
+// Night and Day, which --theme checks, so sizes and spaces ask for none.
+tone(h: int, k: string) -> long { return color(theme_of(h), k) }
+
+// control?
+is_control(k: int) -> bool {
+    return k == k_button || k == k_checkbox || k == k_field || k == k_switch || k == k_radio || k == k_slider
+}
+
+// element-type: what type-style said, or body for a label and control for the rest
+type_of_el(h: int) -> string {
+    if els[h - 1].ftype != "" { return els[h - 1].ftype }
+    if els[h - 1].kind == k_label { return "body" }
+    return "control"
+}
+
+// element-font-size: its own, or its type's
 font_size(h: int) -> float {
     if els[h - 1].fsize > 0.0 { return els[h - 1].fsize }
-    if els[h - 1].kind == k_label { return type_size("body") }
-    return type_size("control")
+    return type_size(type_of_el(h))
 }
 
 // node-radius
@@ -520,9 +723,10 @@ radius_of(h: int) -> float {
 // node-text-color: primary is the theme's accent
 text_colour(h: int) -> long {
     c = els[h - 1].tcolor
-    if c == "" { return color("text") }
-    if c == "primary" { return color("accent") }
-    return color(c)
+    if c == "" && type_of_el(h) == "caption" { return tone(h, "muted") }
+    if c == "" { return tone(h, "text") }
+    if c == "primary" { return tone(h, "accent") }
+    return tone(h, c)
 }
 
 is_len(weight: float, low: float, high: float) -> bool { return weight == 0.0 && low == high }
@@ -539,7 +743,8 @@ default_height(h: int) -> float {
     k = els[h - 1].kind
     line = ceil(1.5 * font_size(h))
     if k == k_label { return fmax(32.0, line) }
-    if k == k_button || k == k_checkbox { return fmax(space("control"), line + 2.0 * space("ring")) }
+    if k == k_slider { return fmax(64.0, 40.0 + type_size("body")) }
+    if k == k_button || k == k_checkbox || k == k_switch || k == k_radio || k == k_progress { return fmax(space("control"), line + 2.0 * space("ring")) }
     if k == k_field { return fmax(space("field"), line + 2.0 * space("ring")) + error_height(h) }
     return -1.0
 }
@@ -567,7 +772,7 @@ height_share(h: int) -> Share {
     return fixed(d)
 }
 
-is_container(k: int) -> bool { return k == k_inset || k == k_surface || k == k_row || k == k_column }
+is_container(k: int) -> bool { return k == k_inset || k == k_surface || k == k_row || k == k_column || k == k_stack }
 
 // measure-content: what an element takes along an axis, in a width
 measure(h: int, across: bool, width: float) -> float {
@@ -597,7 +802,7 @@ measure(h: int, across: bool, width: float) -> float {
         if kids.len > 1 { total = total + ((kids.len - 1) as float) * e.pad }
         return total
     }
-    if k == k_row || k == k_column {
+    if k == k_row || k == k_column || k == k_stack {
         most = 0.0
         for c in kids { most = fmax(most, measure(c, across, inner)) }
         return most
@@ -649,7 +854,7 @@ allocate(sizes: Share[], span: float) -> float[] {
     return lengths
 }
 
-offset(align: string, room: float) -> float {
+aligned(align: string, room: float) -> float {
     if align == "center" { return room / 2.0 }
     if align == "end" || align == "right" { return room }
     return 0.0
@@ -679,7 +884,10 @@ child_shares(parent: int, c: int, width: float, axis: int, across: bool) -> Shar
 // tree.sls arrange and build: an element's box, and its children's in it.
 // axis is the way the nearest scroll view around it scrolls: 0 none, 1
 // down, 2 across.
-place(h: int, x: float, y: float, w: float, hh: float, axis: int) {
+place(h: int, x0: float, y0: float, w: float, hh: float, axis: int) {
+    // tree.sls shift: an offset moves the box it was given
+    x = x0 + els[h - 1].dx
+    y = y0 + els[h - 1].dy
     els[h - 1].x = x
     els[h - 1].y = y
     els[h - 1].w = w
@@ -699,6 +907,12 @@ place(h: int, x: float, y: float, w: float, hh: float, axis: int) {
             cw = fit(child_shares(h, c, w, axis, true), iw)
             ch = fit(child_shares(h, c, w, axis, false), ih)
             place(c, ix + (iw - cw) / 2.0, iy + (ih - ch) / 2.0, cw, ch, axis)
+        }
+    } else if k == k_stack {
+        for c in kids {
+            cw = fit(child_shares(h, c, w, axis, true), w)
+            ch = fit(child_shares(h, c, w, axis, false), hh)
+            place(c, x + aligned(els[h - 1].align, w - cw), y + aligned(els[h - 1].valign, hh - ch), cw, ch, axis)
         }
     } else if k == k_scroll {
         // the content is as long as it measures, and no shorter than the
@@ -751,7 +965,7 @@ place(h: int, x: float, y: float, w: float, hh: float, axis: int) {
         pos = 0.0
         for i in 0..n {
             a = fit(child_shares(h, kids[i], w, axis, !along), cross)
-            shift = offset(els[h - 1].align, cross - a)
+            shift = aligned(els[h - 1].align, cross - a)
             if along { place(kids[i], x + pos, y + shift, lengths[i], a, axis) }
             else { place(kids[i], x + shift, y + pos, a, lengths[i], axis) }
             pos = pos + lengths[i] + gap
@@ -811,19 +1025,81 @@ shape(rn: ptr, pts: float[], x: float, y: float, side: float, c: long) {
     vg.fill(vg.path(rn, "${d}Z"), colour(c))
 }
 
+// Somewhere to draw that shows only what is in a box
+clipped(rn: ptr, x: float, y: float, w: float, h: float) -> ptr {
+    mu_clips = mu_clips + 1
+    vg.defs(rn, "<clipPath id='mu${mu_clips}'><rect x='${x}' y='${y}' width='${w}' height='${h}'/></clipPath>")
+    gp = vg.g(rn)
+    vg.clip_path(gp, "mu${mu_clips}")
+    return gp
+}
+
+round_rect(rn: ptr, x: float, y: float, w: float, h: float, r: float, c: long) {
+    vg.fill(vg.rrect(rn, x, y, w, h, fmin(r, fmin(w, h) / 2.0)), colour(c))
+}
+
+// view.sls paint-toggle: a switch or a radio, and its label
+paint_toggle(rn: ptr, h: int) {
+    e = els[h - 1]
+    w = 21.0
+    hh = 21.0
+    if e.kind == k_switch {
+        w = 42.0
+        hh = 24.0
+    }
+    x = e.x + 16.0
+    y = e.y + (e.h - hh) / 2.0
+    round_rect(rn, x, y, w, hh, hh / 2.0, tone(h, if e.value { "accent" } else { "outline" }))
+    if e.kind == k_switch {
+        // the knob is at the end it slides to in moi
+        kx = x + 3.0
+        if e.value { kx = kx + w - hh }
+        round_rect(rn, kx, y + 3.0, 18.0, 18.0, 9.0, tone(h, if e.value { "on-accent" } else { "surface" }))
+    } else {
+        round_rect(rn, x + 2.0, y + 2.0, w - 4.0, hh - 4.0, hh / 2.0, tone(h, "control"))
+        if e.value { round_rect(rn, x + 5.0, y + 5.0, w - 10.0, hh - 10.0, hh / 2.0, tone(h, "accent")) }
+    }
+    lx = e.x + w + 26.0
+    left_line(clipped(rn, lx, e.y, fmax(0.0, e.w - w - 42.0), e.h), h, e.name, lx, e.y, e.h, font_size(h), tone(h, "text"))
+}
+
+// tree.sls slider-track: the line a slider or a progress bar runs along
+track_of(h: int) -> Bounds {
+    e = els[h - 1]
+    inset = fmin(16.0, e.w / 2.0)
+    return Bounds { x: e.x + inset, y: e.y + e.h * 0.7 - 2.0, width: e.w - 2.0 * inset, height: 4.0 }
+}
+
+// view.sls paint-range: a slider or a progress bar, its name and its value
+paint_range(rn: ptr, h: int) {
+    e = els[h - 1]
+    t = track_of(h)
+    text = "${e.num}"
+    if e.kind == k_progress { text = "${round_even(e.num * 100.0) as int}%" }
+    else if ((e.num as int) as float) == e.num { text = "${e.num as int}" }
+    full = t.width * (e.num - e.low) / (e.high - e.low)
+    right = t.x + t.width - vg.text_paths_width_in(font_of(h), text, font_size(h))
+    half = e.h * 0.5
+    left_line(clipped(rn, t.x, e.y, fmax(0.0, right - 6.0 - t.x), half), h, e.name, t.x, e.y, half, font_size(h), tone(h, "text"))
+    left_line(rn, h, text, right, e.y, half, font_size(h), tone(h, "muted"))
+    round_rect(rn, t.x, t.y, t.width, 4.0, 2.0, tone(h, "outline"))
+    if full > 0.0 { round_rect(rn, t.x, t.y, full, 4.0, 2.0, tone(h, "accent")) }
+    if e.kind == k_slider {
+        round_rect(rn, t.x + full - 9.0, t.y - 7.0, 18.0, 18.0, 9.0, tone(h, "accent"))
+        round_rect(rn, t.x + full - 4.0, t.y - 2.0, 8.0, 8.0, 4.0, tone(h, "on-accent"))
+    }
+}
+
 paint(rn: ptr, h: int) {
     e = els[h - 1]
     k = e.kind
-    faint = !enabled(h) && k != k_surface && (k == k_label || k == k_button || k == k_checkbox || k == k_field || k == k_skeleton)
+    faint = !enabled(h) && k != k_surface && (is_control(k) || k == k_label || k == k_progress || k == k_skeleton)
     if faint { vg.group_begin(rn, 0.5) }
     paint_own(rn, h)
     if faint { vg.group_end(rn, 0.5) }
     if k == k_scroll || k == k_lazy {
         // what is scrolled out of the view is cut off at its edge
-        mu_clips = mu_clips + 1
-        vg.defs(rn, "<clipPath id='mu${mu_clips}'><rect x='${e.x}' y='${e.y}' width='${e.w}' height='${e.h}'/></clipPath>")
-        gp = vg.g(rn)
-        vg.clip_path(gp, "mu${mu_clips}")
+        gp = clipped(rn, e.x, e.y, e.w, e.h)
         for c in kids_of(h) { paint(gp, c) }
         return
     }
@@ -840,18 +1116,26 @@ left_line(rn: ptr, h: int, t: string, x: float, y: float, hh: float, s: float, c
     return vg.text_paths_width_in(fh, t, s)
 }
 
+// The view's own element, whose theme the window's background is of
+top_el() -> int {
+    if els.len > 1 { return 2 }
+    return 1
+}
+
 paint_own(rn: ptr, h: int) {
     e = els[h - 1]
     k = e.kind
     if k == k_root {
-        vg.fill(vg.rect(rn, e.x, e.y, e.w, e.h), colour(color("background")))
+        vg.fill(vg.rect(rn, e.x, e.y, e.w, e.h), colour(tone(top_el(), "background")))
     } else if k == k_surface {
-        vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, radius_of(h)), colour(color("surface")))
+        vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, radius_of(h)), colour(tone(h, "surface")))
     } else if k == k_label {
         centred(rn, h, e.x, e.w, text_colour(h))
     } else if k == k_skeleton {
-        vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, radius("mark")), colour(color("control")))
-    } else if k == k_button || k == k_checkbox || k == k_field {
+        vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, radius("mark")), colour(tone(h, "control")))
+    } else if k == k_progress {
+        paint_range(rn, h)
+    } else if is_control(k) {
         ring = space("ring")
         r = radius_of(h)
         plain = e.icon != ""
@@ -865,49 +1149,52 @@ paint_own(rn: ptr, h: int) {
             face = "accent"
             if over { face = "accent-hover" }
         }
-        if k == k_field && mu_focus == e.key && enabled(h) {
-            vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, r + ring), colour(color("focus")))
+        ringed = mu_focus == e.key && enabled(h) && (mu_keyed || k == k_field)
+        if ringed {
+            vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, r + ring), colour(tone(h, "focus")))
         }
         if !plain && !primary && enabled(h) {
             edge_colour = "outline"
             if e.err != "" { edge_colour = "danger" }
-            vg.fill(vg.rrect(rn, e.x + ring, e.y + ring, e.w - 2.0 * ring, e.h - 2.0 * ring, r), colour(color(edge_colour)))
+            vg.fill(vg.rrect(rn, e.x + ring, e.y + ring, e.w - 2.0 * ring, e.h - 2.0 * ring, r), colour(tone(h, edge_colour)))
         }
-        if !plain || primary || over {
-            vg.fill(vg.rrect(rn, e.x + ring + border, e.y + ring + border, e.w - 2.0 * (ring + border), e.h - 2.0 * (ring + border), fmax(0.0, r - border)), colour(color(face)))
+        if !plain || primary || over || ringed {
+            vg.fill(vg.rrect(rn, e.x + ring + border, e.y + ring + border, e.w - 2.0 * (ring + border), e.h - 2.0 * (ring + border), fmax(0.0, r - border)), colour(tone(h, face)))
         }
-        tint = color("text")
-        if primary { tint = color("on-accent") }
-        if k == k_field {
+        tint = tone(h, "text")
+        if primary { tint = tone(h, "on-accent") }
+        if k == k_switch || k == k_radio { paint_toggle(rn, h) }
+        else if k == k_slider { paint_range(rn, h) }
+        else if k == k_field {
             // private/field.sls: the text, or the name faint where there is
             // none, a caret after it, and what is wrong underneath
             edge = ring + 1.0
             ih = e.h - 2.0 * edge - error_height(h)
             tx = e.x + fmax(edge, space("md"))
             tw = 0.0
-            if e.text != "" { tw = left_line(rn, h, e.text, tx, e.y + edge, ih, font_size(h), color("text")) }
-            else { left_line(rn, h, e.name, tx, e.y + edge, ih, font_size(h), color("muted")) }
+            if e.text != "" { tw = left_line(rn, h, e.text, tx, e.y + edge, ih, font_size(h), tone(h, "text")) }
+            else { left_line(rn, h, e.name, tx, e.y + edge, ih, font_size(h), tone(h, "muted")) }
             if mu_focus == e.key && enabled(h) {
                 bar = fmin(ih, 1.3 * font_size(h))
-                vg.fill(vg.rect(rn, tx + tw, e.y + edge + (ih - bar) / 2.0, 2.0, bar), colour(color("accent")))
+                vg.fill(vg.rect(rn, tx + tw, e.y + edge + (ih - bar) / 2.0, 2.0, bar), colour(tone(h, "accent")))
             }
-            if e.err != "" { left_line(rn, h, e.err, e.x + space("lg"), e.y + edge + ih, error_height(h), type_size("caption"), color("danger")) }
+            if e.err != "" { left_line(rn, h, e.err, e.x + space("lg"), e.y + edge + ih, error_height(h), type_size("caption"), tone(h, "danger")) }
         } else if k == k_checkbox {
             // paint-check: the mark in the middle, or before its label
             side = fmax(18.0, 3.0 + font_size(h))
             mx = e.x + (e.w - side) / 2.0
             if e.icon == "" {
                 mx = e.x + space("lg")
-                left_line(rn, h, e.name, mx + side + space("sm"), e.y, e.h, font_size(h), color("text"))
+                left_line(rn, h, e.name, mx + side + space("sm"), e.y, e.h, font_size(h), tone(h, "text"))
             }
             my = e.y + (e.h - side) / 2.0
             mr = radius("mark")
             if e.value {
-                vg.fill(vg.rrect(rn, mx, my, side, side, mr), colour(color("accent")))
-                shape(rn, [0.17, 0.50, 0.27, 0.40, 0.43, 0.56, 0.73, 0.24, 0.83, 0.34, 0.43, 0.77], mx, my, side, color("on-accent"))
+                vg.fill(vg.rrect(rn, mx, my, side, side, mr), colour(tone(h, "accent")))
+                shape(rn, [0.17, 0.50, 0.27, 0.40, 0.43, 0.56, 0.73, 0.24, 0.83, 0.34, 0.43, 0.77], mx, my, side, tone(h, "on-accent"))
             } else {
-                vg.fill(vg.rrect(rn, mx, my, side, side, mr), colour(color("outline")))
-                vg.fill(vg.rrect(rn, mx + 2.0, my + 2.0, side - 4.0, side - 4.0, fmax(0.0, mr - 2.0)), colour(color("control")))
+                vg.fill(vg.rrect(rn, mx, my, side, side, mr), colour(tone(h, "outline")))
+                vg.fill(vg.rrect(rn, mx + 2.0, my + 2.0, side - 4.0, side - 4.0, fmax(0.0, mr - 2.0)), colour(tone(h, "control")))
             }
         } else if e.icon == "star" {
             // paint-icon
@@ -932,7 +1219,7 @@ hit(x: float, y: float) -> int {
     found = 0
     for i in 0..els.len {
         e = els[i]
-        if (e.kind == k_button || e.kind == k_checkbox || e.kind == k_field) && enabled(i + 1) && inside(i + 1, x, y) && in_view(i + 1, x, y) { found = i + 1 }
+        if is_control(e.kind) && enabled(i + 1) && inside(i + 1, x, y) && in_view(i + 1, x, y) { found = i + 1 }
     }
     return found
 }
@@ -976,13 +1263,112 @@ tap(x: float, y: float) -> bool {
     h = hit(x, y)
     was = mu_focus
     mu_focus = ""
+    mu_keyed = false
+    mu_grab = ""
     if h == 0 { return was != "" }
     // what is tapped takes the keyboard; a field says nothing yet
     mu_focus = els[h - 1].key
     if els[h - 1].kind == k_field { return true }
+    // a slider waits for where it is let go of
+    if els[h - 1].kind == k_slider {
+        mu_grab = els[h - 1].key
+        mu_gx = x
+        mu_gy = y
+        mu_dragged = false
+        return true
+    }
     call3(mu_dispatch, els[h - 1].mtag, els[h - 1].mn, els[h - 1].ms)
     describe()
     return true
+}
+
+// ---- sliders: tree.sls slider-tick, slider-set, slider-pointer and
+// slider-step ----
+
+// The value nearest v that the slider can have, as a message to the app
+// when it is another than it has
+slider_set(h: int, v: float) -> bool {
+    e = els[h - 1]
+    to = e.low + e.step * (floor(0.5 + (v - e.low) / e.step) as float)
+    if v <= e.low { to = e.low }
+    else if v >= e.high || to > e.high { to = e.high }
+    if to == e.num { return false }
+    call3(mu_dispatch, e.mtag, to as int, "")
+    describe()
+    return true
+}
+
+slider_step(h: int, key: string) -> bool {
+    e = els[h - 1]
+    if key == "home" { return slider_set(h, e.low) }
+    if key == "end" { return slider_set(h, e.high) }
+    count = 1.0
+    if key == "down" || key == "left" { count = -1.0 }
+    else if key == "page-down" { count = -10.0 }
+    else if key == "page-up" { count = 10.0 }
+    else if (key == "enter" || key == "space") && e.num == e.high { count = -1.0 }
+    // a last step cut short still ends at a tick on the way back
+    units = (e.num - e.low) / e.step
+    k = round_even(units)
+    if units - k >= 0.000000001 || k - units >= 0.000000001 {
+        k = ceil(units)
+        if count > 0.0 { k = floor(units) as float }
+    }
+    return slider_set(h, e.low + e.step * (k + count))
+}
+
+// The pointer let go of (up), or moved, with a slider under its press: a
+// move counts once it has gone 8 from there
+slid(x: float, y: float, up: bool) -> bool {
+    if mu_grab == "" { return false }
+    h = focused()
+    if h == 0 || els[h - 1].key != mu_grab {
+        mu_grab = ""
+        return false
+    }
+    if (x - mu_gx) * (x - mu_gx) + (y - mu_gy) * (y - mu_gy) > 64.0 { mu_dragged = true }
+    if up { mu_grab = "" }
+    else if !mu_dragged { return false }
+    t = track_of(h)
+    if t.width <= 0.0 { return false }
+    e = els[h - 1]
+    return slider_set(h, e.low + (e.high - e.low) * (x - t.x) / t.width)
+}
+
+// tree.sls radio-move: the next of the group, or the one before, round from
+// one end to the other, takes the keyboard and is chosen
+radio_move(h: int, back: bool) -> bool {
+    all = make([]int, 0)
+    here = 0
+    for i in 0..els.len {
+        if els[i].kind == k_radio && els[i].group == els[h - 1].group && enabled(i + 1) {
+            if i + 1 == h { here = all.len }
+            all.push(i + 1)
+        }
+    }
+    if all.len < 2 { return false }
+    to = (here + 1) % all.len
+    if back { to = (here + all.len - 1) % all.len }
+    e = els[all[to] - 1]
+    mu_focus = e.key
+    call3(mu_dispatch, e.mtag, e.mn, e.ms)
+    describe()
+    return true
+}
+
+// A key by moi's name for it, from the host's
+key_name(key: string) -> string {
+    if key == "Return" || key == "KP_Enter" { return "enter" }
+    if key == "BackSpace" { return "backspace" }
+    if key == "Left" { return "left" }
+    if key == "Right" { return "right" }
+    if key == "Up" { return "up" }
+    if key == "Down" { return "down" }
+    if key == "Home" { return "home" }
+    if key == "End" { return "end" }
+    if key == "Page_Up" { return "page-up" }
+    if key == "Page_Down" { return "page-down" }
+    return key
 }
 
 // The control the keyboard is in, or 0
@@ -990,7 +1376,7 @@ focused() -> int {
     if mu_focus == "" { return 0 }
     for i in 0..els.len {
         k = els[i].kind
-        if (k == k_field || k == k_button || k == k_checkbox) && els[i].key == mu_focus && enabled(i + 1) { return i + 1 }
+        if is_control(k) && els[i].key == mu_focus && enabled(i + 1) { return i + 1 }
     }
     return 0
 }
@@ -1005,11 +1391,25 @@ typed(text: string) -> bool {
     return true
 }
 
-// A key: BackSpace takes the field's last character, Return submits its form
-pressed(key: string) -> bool {
+// A key, by the host's name or moi's: whether there is anything new to draw,
+// if only the ring around what has the keyboard
+pressed(name: string) -> bool {
+    ring = !mu_keyed && focused() != 0
+    mu_keyed = true
+    return key_to(key_name(name)) || ring
+}
+
+// BackSpace takes the field's last character, Enter submits its form
+key_to(key: string) -> bool {
     h = focused()
     if h == 0 { return false }
-    enter = key == "Return" || key == "enter" || key == "KP_Enter"
+    enter = key == "enter"
+    arrow = key == "left" || key == "right" || key == "up" || key == "down"
+    if els[h - 1].kind == k_slider {
+        if !(enter || arrow || key == "space" || key == "home" || key == "end" || key == "page-up" || key == "page-down") { return false }
+        return slider_step(h, key)
+    }
+    if els[h - 1].kind == k_radio && els[h - 1].group != "" && arrow { return radio_move(h, key == "up" || key == "left") }
     if els[h - 1].kind != k_field {
         // Enter and space press the control the keyboard is in
         if !(enter || key == "space") { return false }
@@ -1017,7 +1417,7 @@ pressed(key: string) -> bool {
         describe()
         return true
     }
-    if key == "BackSpace" || key == "backspace" {
+    if key == "backspace" {
         t = els[h - 1].text
         n = string_length(t)
         if n == 0 { return false }
@@ -1048,9 +1448,21 @@ fire(x: float, y: float) {
 moved(x: float, y: float) {
     mu_px = x
     mu_py = y
+    if slid(x, y, false) {
+        mu_hover = hit(x, y)
+        refresh()
+        return
+    }
     h = hit(x, y)
     if h != mu_hover {
         mu_hover = h
+        refresh()
+    }
+}
+
+let_go(x: float, y: float) {
+    if slid(x, y, true) {
+        mu_hover = hit(x, y)
         refresh()
     }
 }
@@ -1073,6 +1485,7 @@ run(title: string) {
         mu_canvas = vg.scene_canvas(mu_scene)
         paint(rn, 1)
         ui.canvas_on_click(mu_canvas) callback |x: float, y: float| { fire(x, y) }
+        ui.canvas_on_release(mu_canvas) callback |x: float, y: float| { let_go(x, y) }
         ui.canvas_on_move(mu_canvas) callback |x: float, y: float| { moved(x, y) }
         ui.canvas_on_text(mu_canvas) callback |text: string| { if typed(text) { refresh() } }
         ui.canvas_on_key(mu_canvas) callback |key: string| { if pressed(key) { refresh() } }
@@ -1100,6 +1513,11 @@ kind_name(k: int) -> string {
     if k == k_lazy { return "lazy-column" }
     if k == k_field { return "field" }
     if k == k_skeleton { return "skeleton" }
+    if k == k_stack { return "stack" }
+    if k == k_switch { return "switch" }
+    if k == k_radio { return "radio" }
+    if k == k_slider { return "slider" }
+    if k == k_progress { return "progress" }
     return "root"
 }
 
@@ -1148,21 +1566,36 @@ find_el(spec: string) -> int {
 dump_el(h: int) {
     e = els[h - 1]
     state = "-"
-    if e.kind == k_checkbox {
+    if e.kind == k_checkbox || e.kind == k_switch || e.kind == k_radio {
         state = "off"
         if e.value { state = "on" }
+    } else if e.kind == k_slider || e.kind == k_progress {
+        state = "${num(e.num)}:${num(e.low)}:${num(e.high)}:${num(e.step)}"
     } else if e.selected { state = "selected" }
     if !enabled(h) { state = "${state}/disabled" }
     println("${e.key} ${kind_name(e.kind)} ${num(e.x)} ${num(e.y)} ${num(e.w)} ${num(e.h)} ${state} ${num(font_size(h))} ${num(radius_of(h))} ${text_colour(h)} ${e.name}")
     for c in kids_of(h) { dump_el(c) }
 }
 
+// A press and a release, that far across the element and half way down it
+press_at(h: int, across: float) {
+    if h == 0 {
+        println("no element to press")
+        return
+    }
+    x = els[h - 1].x + els[h - 1].w * across
+    y = els[h - 1].y + els[h - 1].h / 2.0
+    tap(x, y)
+    slid(x, y, true)
+}
+
 // The view as laid out in a w by h window, a line an element, as
 // tools/aether.ss --oracle writes moi's own: no window is opened. taps
 // names controls, with spaces between: each is tapped in its middle first,
 // in order. key~v is the wheel turned v steps over key's middle, key=text
-// a field tapped and text typed in it, key^enter Enter in the field the
-// keyboard is in, and !key the timer key coming due.
+// a field tapped and text typed in it, key^enter that key to whatever has
+// the keyboard, key@0.25 a press a quarter of the way across key, and !key
+// the timer key coming due.
 dump(w: int, h: int, taps: string) {
     mu_w = w
     mu_h = h
@@ -1174,19 +1607,22 @@ dump(w: int, h: int, taps: string) {
             turn = string_split(key, "~")
             said = string_split(key, "=")
             push = string_split(key, "^")
+            part = string_split(key, "@")
             f = find_el(string_array_get(turn, 0))
             if string_char_at(key, 0) == 33 { timer_fire(string_substring(key, 1, string_length(key))) }
             else if string_array_size(said) > 1 {
                 f = find_el(string_array_get(said, 0))
-                tap(els[f - 1].x + els[f - 1].w / 2.0, els[f - 1].y + els[f - 1].h / 2.0)
+                press_at(f, 0.5)
                 typed(string_array_get(said, 1))
             } else if string_array_size(push) > 1 { pressed(string_array_get(push, 1)) }
+            else if string_array_size(part) > 1 { press_at(find_el(string_array_get(part, 0)), string_get_float(string_array_get(part, 1))) }
             else if f == 0 { println("no element ${key}") }
             else if string_array_size(turn) > 1 { wheel(els[f - 1].x + els[f - 1].w / 2.0, els[f - 1].y + els[f - 1].h / 2.0, string_get_float(string_array_get(turn, 1))) }
-            else { tap(els[f - 1].x + els[f - 1].w / 2.0, els[f - 1].y + els[f - 1].h / 2.0) }
+            else { press_at(f, 0.5) }
             string_array_free(turn)
             string_array_free(said)
             string_array_free(push)
+            string_array_free(part)
         }
     }
     string_array_free(keys)

@@ -23,6 +23,8 @@ A gap fixed upstream stays, marked fixed.
 
 | Gap | Found by | What the port did | Status |
 |---|---|---|---|
+| No way to keep the display on: nothing in `ui/module.ae` or its backends, nor in Aether's standard library, asks the system for it. moi has `(system/keep-awake! owner enabled?)` | `reading`'s "Keep screen awake", on aether-ui `ac513ec8` | on macOS `/usr/bin/caffeinate -d -w <pid>` run beside the app while anybody asks; elsewhere the answer is no and the switch stays off | Open: found by reading the source, not sent upstream |
+| No word for how far a phone's bars, cutout or software keyboard reach into the window, though aether-ui has iOS and Android backends. moi has `(canvas/insets category)` and `(canvas/safe-area)` | `reading`, which makes room for the keyboard, on aether-ui `ac513ec8` | `insets` says none is supported, and the safe part of the window is all of it: right on a desktop, not on a phone | Open: found by reading the source, not sent upstream |
 
 ## ae3d
 

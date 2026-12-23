@@ -17,6 +17,7 @@
   ;; is the window, "360 640"; MOI_ORACLE_STEPS the steps taken first, with
   ;; spaces between:
   ;;   key, or above/key   a press and a release in the middle of the control
+  ;;   key@f               the same, the fraction f of the way across it
   ;;   key~v               the wheel turned v steps over it
   ;;   key=text            a field tapped, and text typed
   ;;   key^enter           a key, to whatever has the keyboard
@@ -71,11 +72,12 @@
     (define (step! event)
       (when event
         (set! model (call-with-values (lambda () (update model event)) (lambda (m . effects) m)))))
-    (define (middle name k)
+    (define (point name across k)
       (let ([b (tree:node-bounds (named name))])
-        (k (+ (l:x b) (/ (l:width b) 2)) (+ (l:y b) (/ (l:height b) 2)))))
-    (define (press name)
-      (middle name (lambda (x y)
+        (k (+ (l:x b) (* (l:width b) across)) (+ (l:y b) (/ (l:height b) 2)))))
+    (define (middle name k) (point name 1/2 k))
+    (define (press name across)
+      (point name across (lambda (x y)
         (screen:send! page (list 'down x y 0))
         (screen:send! page (list 'up x y 0.08)))))
     (for-each
@@ -88,10 +90,12 @@
                   (lambda (x y) (screen:send! page (list 'wheel (string->number (rest spec i)) 0 x y)))))]
           [(cut spec #\=)
            => (lambda (i)
-                (step! (press (substring spec 0 i)))
+                (step! (press (substring spec 0 i) 1/2))
                 (step! (screen:send! page (list 'text (rest spec i)))))]
           [(cut spec #\^) => (lambda (i) (step! (screen:send! page (list 'key (string->symbol (rest spec i))))))]
-          [else (step! (press spec))])
+          [(cut spec #\@)
+           => (lambda (i) (step! (press (substring spec 0 i) (string->number (rest spec i)))))]
+          [else (step! (press spec 1/2))])
         (screen:render! page (show model) w h)
         ;; where his motion ends: the port has none, and is there at once
         (let settle ([n 0])
@@ -105,7 +109,11 @@
             (join (list (key n) (format "~a" role)
                         (num (l:x b)) (num (l:y b)) (num (l:width b)) (num (l:height b))
                         (string-append
-                          (cond [(eq? role 'checkbox) (if (tree:node-value n) "on" "off")]
+                          (cond [(memq role '(checkbox switch radio)) (if (tree:node-value n) "on" "off")]
+                                ;; a slider or a progress bar: value:low:high:step
+                                [(memq role '(slider progress))
+                                 (fold-left (lambda (a b) (string-append a ":" (num b)))
+                                            (num (tree:node-value n)) (tree:node-range n))]
                                 [(tree:node-selected? n) "selected"]
                                 [else "-"])
                           (if (tree:node-enabled? n) "" "/disabled"))
