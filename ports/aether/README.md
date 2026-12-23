@@ -287,7 +287,10 @@ What that does not hold:
   `MOI_MOTION=1` grew some 4 MB a second with a processor nearly all taken.
   With `42349446` the hundred clicks were 5 MB and motion some 3 MB a
   second, all of it what `vg.defs` keeps of each clip path.
-  Motion is still not how the port runs.
+  With `59611574`, and the port clipping by `vg.clip_rect`, Daybreak with
+  its sky moving stayed at 330 MB for the 15 seconds it moves, with a
+  processor still nearly all taken. Motion is still not how the port runs:
+  that has not been decided, nor measured for longer.
 - A picture that is turned, as the balloon is, a little, when it moves: it is
   drawn unturned. The shadow under Add task is drawn as moi's
   software renderer draws it, not blurred as his others do.

@@ -261,7 +261,6 @@ var mu_bold: ptr = null
 var mu_px = 0.0
 var mu_py = 0.0
 var mu_pointing = false
-var mu_clips = 0
 
 // What the wrappers around the next element said. The outermost was called
 // first and is applied last in moi, so the first to say a thing keeps it.
@@ -2775,10 +2774,8 @@ shape(rn: ptr, pts: float[], x: float, y: float, side: float, c: long) {
 
 // Somewhere to draw that shows only what is in a box
 clipped(rn: ptr, x: float, y: float, w: float, h: float) -> ptr {
-    mu_clips = mu_clips + 1
-    vg.defs(rn, "<clipPath id='mu${mu_clips}'><rect x='${x}' y='${y}' width='${w}' height='${h}'/></clipPath>")
     gp = vg.g(rn)
-    vg.clip_path(gp, "mu${mu_clips}")
+    vg.clip_rect(gp, x, y, w, h)
     return gp
 }
 
