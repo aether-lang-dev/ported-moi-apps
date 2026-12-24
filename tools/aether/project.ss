@@ -38,7 +38,9 @@
 (define stand-ins
   '(("moi/window" . "aether/window") ("moi/canvas" . "aether/canvas") ("moi-sound" . "aether/sound")
     ("moi/system" . "aether/system") ("moi/http" . "aether/http") ("moi/media-session" . "aether/media-session")
-    ("moi-playback" . "aether/playback") ("moi-mpv" . "aether/mpv") ("moi-metadata" . "aether/metadata")))
+    ("moi-playback" . "aether/playback") ("moi-mpv" . "aether/mpv") ("moi-metadata" . "aether/metadata")
+    ;; no camera is opened or looked for by the check
+    ("moi/camera" . "aether/camera")))
 ;; What his Scheme asks the machine itself, which the check answers (host.sls):
 ;; the day, the time since it started, a number at random, to be ended
 (define asked-of-host
@@ -51,7 +53,13 @@
          [project? (file-exists? (string-append app "/moi.json"))]
          [out (string-append dir "/build/oracle")]
          [text (call-with-input-file source get-string-all)]
-         [header (if (and (>= (string-length text) 7) (string=? (substring text 0 7) "(import")) 0 (fail source ": no import header"))]
+         ;; the import header, after whatever comments the file starts with
+         [header (let skip ([i 0])
+                   (cond [(>= (+ i 7) (string-length text)) (fail source ": no import header")]
+                         [(char-whitespace? (string-ref text i)) (skip (+ i 1))]
+                         [(char=? (string-ref text i) #\;) (let line ([j i]) (if (or (= j (string-length text)) (char=? (string-ref text j) #\newline)) (skip j) (line (+ j 1))))]
+                         [(string=? (substring text i (+ i 7)) "(import") i]
+                         [else (fail source ": no import header")]))]
          [header-end (closing text header)]
          [own (substring text 0 header-end)]
          [uses? (lambda (text name) (not (string=? text (replaced text (list (cons name ""))))))]
@@ -107,8 +115,10 @@
         (when run
           (put-string p "\n  aether/oracle:aether-oracle")
           (when documents? (put-string p "\n  aether/documents:aether-documents"))
-          ;; what time it is, the check says
-          (put-string p (replaced (substring text header-end run) '(("(current-time)" . "(aether-oracle/clock)"))))
+          ;; what time it is, the check says; and what day, where the app's own file asks
+          (let* ([body (substring text header-end run)] [dated (replaced body asked-of-host)])
+            (unless (string=? dated body) (put-string p "\n  aether/host:aether-host"))
+            (put-string p (replaced dated '(("(current-time)" . "(aether-oracle/clock)")))))
           (put-string p (with-oracle text run)))
         (put-string p (substring text (if run (+ (closing text run) 1) header-end) (string-length text))))
       'replace)

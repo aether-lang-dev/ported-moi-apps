@@ -2,7 +2,8 @@
   (export ask! asked answer! take-answer! clock later! today num
           opened! closed! painting painted! panes noting noted! heard! heard
           elapsed seconds chance truth said! said fetched! fetched quit!
-          key-asked! key-asked place)
+          key-asked! key-asked place
+          camera-opened! camera-told! camera-stream camera-frame!)
   (import (chezscheme))
 
   ;; tools/aether/host.sls -- what the check stands in for of moi's host. A
@@ -96,6 +97,18 @@
   (define pressed #f)
   (define (key-asked! name) (set! pressed name))
   (define (key-asked) (let ([name pressed]) (set! pressed #f) name))
+
+  ;; The camera the check stands in for (camera.sls): what its stream has come
+  ;; to, as the system would say, pending until the user has answered; and the
+  ;; pictures that have come from it and have not been taken. The step
+  ;; &camera=ready, denied or disconnected says the one, &camera=frame the other.
+  (define stream 'closed)
+  (define waiting 0)
+  (define (camera-opened! answer) (set! stream answer) (set! waiting 0))
+  (define (camera-told! what)
+    (if (eq? what 'frame) (set! waiting (+ waiting 1)) (set! stream what)))
+  (define (camera-stream) stream)
+  (define (camera-frame!) (and (> waiting 0) (begin (set! waiting (- waiting 1)) #t)))
 
   ;; A file a step names: *name in the directory both sides read, MOI_SHARED,
   ;; * alone that directory itself, and any other in MOI_FILES

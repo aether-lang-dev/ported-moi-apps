@@ -1,6 +1,6 @@
 # Moi's apps in Aether
 
-Fourteen apps in [Aether](https://github.com/aether-lang-dev/aether), their
+Eighteen apps in [Aether](https://github.com/aether-lang-dev/aether), their
 views drawn by AeVG in an
 [aether-ui](https://github.com/aether-lang-dev/aether-ui) window. Each is a
 port of one of the example apps of Mohammadreza Hajianpour's Moi.
@@ -32,6 +32,10 @@ README shows.
 | [`hello`](hello/) | 1 | a canvas, drag, three themes, timers | 44 | [`examples/hello.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/hello.moi) |
 | [`folio`](folio/) | 1 | `contrib.sqlite` on a worker, a navigation stack, English and Persian by `moi_i18n` | 190 | [`examples/folio/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/folio/README.md) |
 | [`sona`](sona/) | 1 | audio and video through libmpv, a wide window, `moi_settings`, `moi_metadata`, `moi_icons`, `moi_playback`, `moi_mpv` | 461 | [`examples/sona/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/sona/README.md) |
+| [`themes`](themes/) | 1 | themes made as the view runs, their gaps and sizes read by the blocks inside; a segmented control | 29 | [`examples/themes.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/themes.moi) |
+| [`editor`](editor/) | 1 | a field of several lines, a password, a message under a field, a button inside one | 30 | [`examples/editor.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/editor.moi) |
+| [`camera`](camera/) | 1 | a canvas and its painter. No camera: aether-ui has none, and the port says so | 50 | [`examples/camera.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/camera.moi) |
+| [`studio`](studio/) | 1 | a calendar, a dropdown, a grid, a drawer, a sheet and a dialog; one view for a phone and a wide window | 89 | [`examples/studio.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/studio.moi) |
 
 Every port is `<app>/<app>.ae`, written by a translator from Moi's source and
 not by hand. Sona is the one exception in part: about 500 of its 3,300 lines
@@ -130,7 +134,7 @@ Run one `port.sh` at a time: Moi's build directory is shared by all of them.
 To play anything Sona needs libmpv where it runs (`brew install mpv`, or
 `MOI_MPV_LIB`); without it Sona says so and carries on.
 
-Three apps keep files, each where Moi's own does, in the user's preferences
+Four apps keep files, each where Moi's own does, in the user's preferences
 directory, unless told otherwise:
 
 | App | Keeps | Elsewhere with |
@@ -138,6 +142,7 @@ directory, unless told otherwise:
 | Daybreak | its tasks | `DAYBREAK_DATA`, a directory |
 | Folio | its notebook, `data/folio.db` | `FOLIO_STORE`, a name |
 | Sona | settings, the library's index, subtitles | `SONA_STORE`, a name |
+| Camera | a directory, `Camera/data`, made as it starts; its photo, were there a camera | nothing of its own: on macOS `CFFIXED_USER_HOME`, a home |
 
 So far the ports have been built and checked on macOS on Apple silicon only.
 

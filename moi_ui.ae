@@ -119,7 +119,14 @@ exports (
     display_scale, texture_limit, transparency, animation_time, linear_gradient2, linear_gradient, radial_gradient,
     canvas_backdrop, canvas_backdrop_layer, canvas_backdrop_blur, canvas_glass, make_bitmap, is_bitmap, bitmap_rgba, image_size,
     canvas_fitted_image, canvas_masked_image, canvas_pixels, canvas_svg,
-    clip_children, slider_preview, on_wheel, field_content, field_leading, field_trailing
+    clip_children, slider_preview, on_wheel, field_content, field_leading, field_trailing,
+    segmented, theme_space,
+    semantic_group, accessible_description, decorative, tooltip, input_mode, validation_error,
+    high_contrast, text_scale, scaled_theme, copy_texts, copy_ints, copy_floats, has_char,
+    CameraDevice, camera_devices, camera_device_id, camera_device_name, camera_device_position, camera_open, camera_status,
+    camera_update, camera_close, camera_width, camera_height, camera_preview, camera_save, root_write_bytes,
+    option_keys, option_labels, option_label, split_view, grid, list_tile, date_picker, time_picker, dropdown,
+    toast, snackbar, navigation_bar
 )
 
 // A message, as moi's is a list: its tag, and what it carries. A part is a
@@ -174,6 +181,27 @@ copy_part(p: Part) -> Part {
     own = make([]Part, 0)
     for x in p.parts { own.push(x) }
     return Part { kind: p.kind, n: p.n, f: p.f, s: p.s, parts: own }
+}
+// (vector-copy v), of a vector whose things are all of a kind
+copy_texts(xs: string[]) -> string[] {
+    out = make([]string, 0)
+    for x in xs { out.push(x) }
+    return out
+}
+copy_ints(xs: int[]) -> int[] {
+    out = make([]int, 0)
+    for x in xs { out.push(x) }
+    return out
+}
+copy_floats(xs: float[]) -> float[] {
+    out = make([]float, 0)
+    for x in xs { out.push(x) }
+    return out
+}
+// (memv c (string->list s)): whether the character of that code is in the text
+has_char(s: string, code: int) -> bool {
+    for i in 0..char_count(s) { if char_code(s, i) == code { return true } }
+    return false
 }
 // (equal? a b), of any two
 same_part(a: Part, b: Part) -> bool {
@@ -302,6 +330,8 @@ const k_slider = 16
 const k_progress = 17
 const k_canvas = 18
 const k_backdrop = 19
+const k_matrix = 20
+const k_choice = 21
 
 // An element of the view as last described. wset and hset say what size
 // gave it: 0 nothing, 1 #f, 2 a length or a share (ww, wlo, whi).
@@ -320,6 +350,7 @@ struct El {
     num: float, low: float, high: float, step: float, group: string,
     path: string, autofocus: bool, submit: Msg, back: Msg, request: int, amount: float, token: int, limit: float,
     passes: bool, multi: bool, measured: bool, part: string,
+    nav: string, tile: bool, detail: string, mode: string, hint: string, mul: float, add: float,
     x: float, y: float, w: float, h: float
 }
 
@@ -418,10 +449,14 @@ var tm_last: long[] = []
 var tm_id: int[] = []
 var tm_secs: float[] = []
 
-// The control the keyboard is in, by path
+// The control the keyboard is in, by path; and the field it is in a slot of
 var mu_focus = ""
+var mu_owner = ""
 var mu_over = false
 var mu_under = ""
+// The layers that have a panel up, by path, and what had the keyboard when each came
+var md_path: string[] = []
+var md_origin: string[] = []
 // Whether the last input was a key, when what has the keyboard shows it
 var mu_keyed = false
 // Whether the pointer is down, on what, by path, where and when, and whether
@@ -448,7 +483,27 @@ var sc_token: int[] = []
 
 h_of(_ctx: ptr) -> int { return ptr_to_long(_ctx) as int }
 
-make_el(p: int, k: int, key: string, name: string, pad: float, align: string, icon: string, value: bool, m: Msg) -> int {
+// (theme_space "sm"): a space of the theme the element is in, which is not
+// known until the element is made: a number that stands for the name till then
+theme_space(k: string) -> float {
+    names = ["xs", "sm", "md", "lg", "xl", "control", "field", "ring", "indicator"]
+    for i in 0..names.len { if names[i] == k { return -1001.0 - (i as float) } }
+    return space(k)
+}
+// what such a number is in the theme of an element made in p now
+space_at(p: int, pad: float) -> float {
+    if pad > -1000.5 { return pad }
+    names = ["xs", "sm", "md", "lg", "xl", "control", "field", "ring", "indicator"]
+    i = (-1001.0 - pad + 0.5) as int
+    if i < 0 || i >= names.len { return pad }
+    theme = p_theme
+    if theme == "" && p > 0 { theme = theme_of(p) }
+    if theme == "" { theme = "night" }
+    return size_in(theme, "space", names[i])
+}
+
+make_el(p: int, k: int, key: string, name: string, given_pad: float, align: string, icon: string, value: bool, m: Msg) -> int {
+    pad = space_at(p, given_pad)
     e = El {
         kind: k, parent: p, key: key, name: name, pad: pad, align: align,
         wset: p_wset, ww: p_w.weight, wlo: p_w.low, whi: p_w.high,
@@ -463,9 +518,12 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
         num: 0.0, low: 0.0, high: 0.0, step: 0.0, group: "",
         path: "", autofocus: p_autofocus, submit: p_submit, back: p_back, request: p_request, amount: p_amount, token: p_token, limit: 0.0,
         passes: false, multi: false, measured: false, part: "",
+        nav: "", tile: false, detail: "", mode: "", hint: "", mul: 1.0, add: 0.0,
         x: 0.0, y: 0.0, w: 0.0, h: 0.0
     }
     if p_keyed { e.key = p_key }
+    e.hint = p_hint
+    p_hint = ""
     // which element it is from one view to the next: its keys, from the top
     if p > 0 { e.path = "${els[p - 1].path}/${e.key}" }
     els.push(e)
@@ -573,6 +631,11 @@ form(_ctx: ptr, key: string, errors: FieldError[], attempt: int, pending: bool, 
 field(_ctx: ptr, key: string, name: string, text: string, change: Msg) -> int {
     h = make_el(h_of(_ctx), k_field, key, name, 0.0, "", "", false, change)
     els[h - 1].text = text
+    els[h - 1].mode = p_mode
+    if p_error_said { els[h - 1].err = p_error }
+    p_mode = ""
+    p_error = ""
+    p_error_said = false
     p_field = h
     f = form_of(h)
     for i in 0..fe_form.len { if fe_form[i] == f && fe_key[i] == key { els[h - 1].err = fe_msg[i] } }
@@ -621,7 +684,7 @@ progress_bar(_ctx: ptr, key: string, name: string, fraction: float) -> int {
 // column as high as they are
 status(_ctx: ptr, key: string, kind: string, text: string) -> int {
     p_compact = true
-    c = make_el(h_of(_ctx), k_column, key, "", space("sm"), "center", "", false, msg(""))
+    c = make_el(h_of(_ctx), k_column, key, "", theme_space("sm"), "center", "", false, msg(""))
     p_fsize = type_size("body")
     p_weight = "medium"
     p_tcolor = "text"
@@ -1825,6 +1888,7 @@ hex(n: int, wide: int) -> string {
 }
 
 describe() {
+    focus_before = mu_focus
     els = make([]El, 0)
     mu_wheel = null
     sp_h = make([]int, 0)
@@ -1890,6 +1954,18 @@ describe() {
         up = els[i].parent
         if up > 0 && els[i].back.tag != "" && els[up - 1].passes && els[up - 1].back.tag == "" { els[up - 1].back = els[i].back }
     }
+    // controls.sls grid: as high as its rows, which is known now that its cells are
+    for i in 0..els.len {
+        if els[i].kind == k_matrix && els[i].part == "grid" && els[i].hset == 0 {
+            cells = kids_of(i + 1).len
+            columns = imax(1, imin(cells, floor((els[i].num + els[i].pad) / (els[i].low + els[i].pad))))
+            rows = (cells + columns - 1) / columns
+            els[i].hset = 2
+            els[i].hw = 0.0
+            els[i].hlo = (rows as float) * els[i].high + els[i].pad * (imax(0, rows - 1) as float)
+            els[i].hhi = els[i].hlo
+        }
+    }
     place(1, 0.0, 0.0, mu_w as float, mu_h as float, 0)
     mu_order = make([]int, 0)
     in_order(1)
@@ -1935,14 +2011,72 @@ describe() {
     // came has it again when it goes
     over = false
     for e in els { if e.part == "panel" { over = true } }
-    if over && !mu_over { mu_under = mu_focus }
-    if !over && mu_over {
-        mu_focus = mu_under
-        mu_under = ""
+    // tree.sls modal-layout: each layer keeps what had the keyboard when its
+    // panel came, and that has it again when the panel goes, if it is there to
+    // take it; of two that go at once it is the later's
+    open_paths = make([]string, 0)
+    open_origins = make([]string, 0)
+    restore = ""
+    restoring = false
+    for h in mu_order {
+        e = els[h - 1]
+        if e.part == "dialog" || e.part == "sheet" || e.part == "left" || e.part == "right" {
+            has_panel = false
+            for c in kids_of(h) { if els[c - 1].part == "panel" { has_panel = true } }
+            was = -1
+            for i in 0..md_path.len { if md_path[i] == e.path { was = i } }
+            if has_panel {
+                open_paths.push(e.path)
+                open_origins.push(if was >= 0 { md_origin[was] } else { focus_before })
+            } else if was >= 0 {
+                restore = md_origin[was]
+                restoring = true
+            }
+        }
+    }
+    md_path = open_paths
+    md_origin = open_origins
+    if restoring && restore != "" {
+        t = element_at(restore)
+        if t != 0 && is_control(els[t - 1].kind) && available(t) && on_show(visible_box(t)) { mu_focus = restore }
     }
     mu_over = over
+    // tree.sls arrange-tree!: a panel that the keyboard opened has the keyboard,
+    // in its first control, where nothing in it asked for it
+    if over && mu_keyed && focused() == 0 {
+        panel = 0
+        for h in mu_order { if els[h - 1].part == "panel" && !inert(h) { panel = h } }
+        first = 0
+        if panel != 0 {
+            for h in mu_order {
+                if first == 0 && is_control(els[h - 1].kind) && available(h) {
+                    p = els[h - 1].parent
+                    while p > 0 {
+                        if p == panel { first = h }
+                        p = els[p - 1].parent
+                    }
+                }
+            }
+        }
+        if first != 0 {
+            mu_focus = els[first - 1].path
+            reveal(first)
+        }
+    }
+    // tree.sls arrange-tree!: when what had the keyboard was in a field's slot
+    // and is gone, as a button that empties the field is, the field has it
+    if focused() == 0 && mu_owner != "" {
+        o = element_at(mu_owner)
+        if o != 0 && els[o - 1].kind == k_field && available(o) { mu_focus = mu_owner }
+    }
     // a control that is gone, or takes no input now, gives the keyboard up
     if focused() == 0 { mu_focus = "" }
+    mu_owner = ""
+    at = focused()
+    while at > 0 {
+        if els[at - 1].kind == k_field && kids_of(at).len > 0 { mu_owner = els[at - 1].path }
+        at = els[at - 1].parent
+    }
     // what is under the pointer may be another now
     mu_hover = if mu_pointing { hit(mu_px, mu_py) } else { 0 }
     retarget()
@@ -2873,7 +3007,7 @@ tone(h: int, k: string) -> long { return colour_in(theme_of(h), k) }
 
 // control?
 is_control(k: int) -> bool {
-    return k == k_button || k == k_checkbox || k == k_field || k == k_switch || k == k_radio || k == k_slider
+    return k == k_button || k == k_checkbox || k == k_field || k == k_switch || k == k_radio || k == k_slider || k == k_choice
 }
 
 // element-type: what type-style said, or body for a label and control for the rest
@@ -2907,21 +3041,69 @@ text_colour(h: int) -> long {
 
 is_len(weight: float, low: float, high: float) -> bool { return weight == 0.0 && low == high }
 
-// control-metrics.sls: the room under a field for what is wrong with it.
-// moi breaks a long message into lines; one line is taken here.
-error_height(h: int) -> float {
+// control-metrics.sls: the room under a field for what is wrong with it, a
+// line for each of up to three that the message is broken into in that
+// width. With no width said it is one line.
+error_height(h: int, width: float = -1.0) -> float {
     if els[h - 1].err == "" { return 0.0 }
-    return ceil(1.6 * size_of(h, "type", "caption"))
+    step = ceil(1.6 * size_of(h, "type", "caption"))
+    if width < 0.0 { return step }
+    return step * (error_lines(h, els[h - 1].err, width).len as float)
+}
+// validation-lines: the message, broken at spaces where it is too long
+error_lines(h: int, text: string, width: float) -> string[] {
+    size = size_of(h, "type", "caption")
+    room = width - 2.0 * size_of(h, "space", "lg")
+    out = make([]string, 0)
+    s = text
+    left = 3
+    while true {
+        at = -1
+        if left > 1 && room > 0.0 && words_width(s, size) > room {
+            // the last space that what is before it fits, or the first
+            n = char_count(s)
+            i = 0
+            going = true
+            while going && i < n && i <= 512 {
+                if is_space(char_code(s, i)) {
+                    if words_width(characters(s, 0, i), size) <= room { at = i }
+                    else {
+                        if at < 0 { at = i }
+                        going = false
+                    }
+                }
+                i = i + 1
+            }
+        }
+        if at > 0 && at + 1 < char_count(s) {
+            out.push(characters(s, 0, at))
+            s = characters(s, at + 1, char_count(s))
+            left = left - 1
+        } else {
+            out.push(s)
+            return out
+        }
+    }
+    return out
+}
+// label-width, of words that are no element's
+words_width(text: string, size: float) -> float {
+    if !mu_windowed { return ceil(0.6 * size * (grapheme_len(text) as float)) }
+    return ceil(line_width(regular(), text, size))
 }
 
 // default-height: a kind's own height, or -1 for none
-default_height(h: int) -> float {
+default_height(h: int, width: float = -1.0) -> float {
     k = els[h - 1].kind
     line = ceil(1.5 * font_size(h))
     if k == k_label { return fmax(32.0, line) }
     if k == k_slider { return fmax(64.0, 40.0 + size_of(h, "type", "body")) }
-    if k == k_button || k == k_checkbox || k == k_switch || k == k_radio || k == k_progress { return fmax(size_of(h, "space", "control"), line + 2.0 * size_of(h, "space", "ring")) }
-    if k == k_field { return fmax(size_of(h, "space", "field"), line + 2.0 * size_of(h, "space", "ring")) + error_height(h) }
+    if k == k_button || k == k_checkbox || k == k_switch || k == k_radio || k == k_progress || k == k_choice {
+        // a tile with something under its title is the higher for that line
+        under = if els[h - 1].tile && els[h - 1].detail != "" { 8.0 + ceil(1.5 * size_of(h, "type", "caption")) } else { 0.0 }
+        return fmax(size_of(h, "space", "control"), line + 2.0 * size_of(h, "space", "ring") + under)
+    }
+    if k == k_field { return fmax(size_of(h, "space", "field"), (if els[h - 1].multi { 5.0 } else { 1.0 }) * line + 2.0 * size_of(h, "space", "ring")) + error_height(h, width) }
     return -1.0
 }
 
@@ -2940,10 +3122,10 @@ width_share(h: int) -> Share {
 }
 
 // constraint, down: the height size gave it, #f too, or its kind's own
-height_share(h: int) -> Share {
+height_share(h: int, width: float = -1.0) -> Share {
     e = els[h - 1]
     if e.hset != 0 { return dimension(e.hset, e.hw, e.hlo, e.hhi) }
-    d = default_height(h)
+    d = default_height(h, width)
     if d < 0.0 { return flex(1.0, 0.0, -1.0) }
     return fixed(d)
 }
@@ -2963,7 +3145,7 @@ measure(h: int, across: bool, width: float) -> float {
     inner = w
     if k == k_inset || k == k_surface { inner = fmax(0.0, w - 2.0 * e.pad) }
     if !across {
-        d = default_height(h)
+        d = default_height(h, w)
         if d >= 0.0 { return d }
     }
     kids = kids_of(h)
@@ -2972,6 +3154,8 @@ measure(h: int, across: bool, width: float) -> float {
         return 2.0 * e.pad + measure(kids[0], across, inner)
     }
     along = (across && k == k_row) || (!across && k == k_column)
+    // a segmented control's buttons, one under another where they do not fit
+    if !across && k == k_row && e.part == "segments" && segments_stack(kids, e.pad, w) { along = true }
     if along {
         total = 0.0
         for c in kids { total = total + measure(c, across, inner) }
@@ -3063,7 +3247,7 @@ child_shares(parent: int, c: int, width: float, axis: int, across: bool) -> Shar
         }
     }
     if across { return width_share(c) }
-    return height_share(c)
+    return height_share(c, width)
 }
 
 // tree.sls arrange and build: an element's box, and its children's in it.
@@ -3113,7 +3297,7 @@ place(h: int, x0: float, y0: float, w: float, hh: float, axis: int) {
         // tree.sls field-layout: what is in a field's slots, at its ends
         ring = size_of(h, "space", "ring")
         edge = ring + 1.0
-        ih = fmax(0.0, hh - 2.0 * edge - error_height(h))
+        ih = fmax(0.0, hh - 2.0 * edge - fmin(error_height(h, w), fmax(0.0, hh - 2.0 * edge - font_size(h))))
         for c in kids {
             sw = size_of(h, "space", "control")
             inner = kids_of(c)
@@ -3271,9 +3455,38 @@ place(h: int, x0: float, y0: float, w: float, hh: float, axis: int) {
         for j in 0..rows.len {
             place(rows[j], x + e.ps, y + e.pt - pos + ((first + j) as float) * extent, fmax(0.0, w - e.ps - e.pe), extent, 1)
         }
+    } else if k == k_matrix {
+        // tree.sls: a grid's columns are as many as fit, none narrower than it
+        // says, and it is as high as its rows; told now that its cells are known
+        if els[h - 1].part == "grid" {
+            cells = kids.len
+            fit_in = floor((els[h - 1].num + els[h - 1].pad) / (els[h - 1].low + els[h - 1].pad))
+            els[h - 1].count = imax(1, imin(cells, fit_in))
+        }
+        // layout.sls grid: cells all of a size, each child in the middle of its own
+        columns = imax(1, els[h - 1].count)
+        n = kids.len
+        rows = imax(1, (n + columns - 1) / columns)
+        gap = els[h - 1].pad
+        gx = fmin(gap, w / (imax(1, columns - 1) as float))
+        gy = fmin(gap, hh / (imax(1, rows - 1) as float))
+        cw = fmax(0.0, w - gx * ((columns - 1) as float)) / (columns as float)
+        ch = fmax(0.0, hh - gy * ((rows - 1) as float)) / (rows as float)
+        for i in 0..n {
+            a = fit(child_shares(h, kids[i], w, axis, true), cw)
+            b = fit(child_shares(h, kids[i], w, axis, false), ch)
+            place(kids[i], x + ((i % columns) as float) * (cw + gx) + (cw - a) / 2.0, y + ((i / columns) as float) * (ch + gy) + (ch - b) / 2.0, a, b, axis)
+        }
     } else if k == k_column || k == k_row {
         // layout.sls linear
         along = k == k_row
+        // tree.sls arrange: a segmented control's buttons share the row, none
+        // narrower than its words; or are a column, where they do not fit
+        segments = along && els[h - 1].part == "segments" && kids.len > 0
+        if segments && segments_stack(kids, els[h - 1].pad, w) && hh >= 44.0 * (kids.len as float) {
+            along = false
+            segments = false
+        }
         span = hh
         cross = w
         if along {
@@ -3286,11 +3499,11 @@ place(h: int, x0: float, y0: float, w: float, hh: float, axis: int) {
         gap = els[h - 1].pad
         if gaps > 0 { gap = fmin(gap, span / (gaps as float)) } else { gap = fmin(gap, span) }
         sizes = make([]Share, 0)
-        for c in kids { sizes.push(child_shares(h, c, w, axis, along)) }
+        for c in kids { sizes.push(if segments { flex(1.0, segment_width(c), -1.0) } else { child_shares(h, c, w, axis, along) }) }
         lengths = allocate(sizes, fmax(0.0, span - (gaps as float) * gap))
         pos = 0.0
         for i in 0..n {
-            a = fit(child_shares(h, kids[i], w, axis, !along), cross)
+            a = fit(if segments { fixed(default_height(kids[0])) } else { child_shares(h, kids[i], w, axis, !along) }, cross)
             shift = aligned(els[h - 1].align, cross - a)
             if along { place(kids[i], x + pos, y + shift, lengths[i], a, axis) }
             else { place(kids[i], x + shift, y + pos, a, lengths[i], axis) }
@@ -4188,7 +4401,7 @@ paint_own(rn: @keep ptr, h: int) {
             // private/field.sls: the text, or the name faint where there is
             // none, a caret after it, and what is wrong underneath
             edge = ring + 1.0
-            ih = e.h - 2.0 * edge - error_height(h)
+            ih = e.h - 2.0 * edge - fmin(error_height(h, e.w), fmax(0.0, e.h - 2.0 * edge - font_size(h)))
             tx = e.x + fmax(edge, size_of(h, "space", "md"))
             tw = 0.0
             if e.multi {
@@ -4214,13 +4427,21 @@ paint_own(rn: @keep ptr, h: int) {
                 }
                 return
             }
-            if e.text != "" { tw = left_line(rn, h, e.text, tx, e.y + edge, ih, font_size(h), tone(h, "text")) }
+            if e.text != "" { tw = left_line(rn, h, shown_text(h), tx, e.y + edge, ih, font_size(h), tone(h, "text")) }
             else { left_line(rn, h, e.name, tx, e.y + edge, ih, font_size(h), tone(h, "muted")) }
             if mu_focus == e.path && enabled(h) {
                 bar = fmin(ih, 1.3 * font_size(h))
                 vg.fill(vg.rect(rn, tx + tw, e.y + edge + (ih - bar) / 2.0, 2.0, bar), colour(tone(h, "accent")))
             }
-            if e.err != "" { left_line(rn, h, e.err, e.x + size_of(h, "space", "lg"), e.y + edge + ih, error_height(h), size_of(h, "type", "caption"), tone(h, "danger")) }
+            if e.err != "" {
+                // what is wrong, a line under another where it is long
+                step = error_height(h)
+                ey = e.y + edge + ih
+                for row in error_lines(h, e.err, e.w) {
+                    left_line(rn, h, row, e.x + size_of(h, "space", "lg"), ey, step, size_of(h, "type", "caption"), tone(h, "danger"))
+                    ey = ey + step
+                }
+            }
         } else if k == k_checkbox {
             // paint-check: the mark in the middle, or before its label
             side = fmax(18.0, 3.0 + font_size(h))
@@ -4243,6 +4464,34 @@ paint_own(rn: @keep ptr, h: int) {
             side = fmin(24.0, 0.54 * fmin(e.w, e.h))
             shape(rn, [0.5, 0.0, 0.65, 0.32, 1.0, 0.38, 0.75, 0.63, 0.81, 0.98, 0.5, 0.81, 0.19, 0.98, 0.25, 0.63, 0.0, 0.38, 0.35, 0.32],
                   e.x + (e.w - side) / 2.0, e.y + (e.h - side) / 2.0, side, tint)
+        } else if e.icon == "plus" || e.icon == "close" {
+            side = fmin(24.0, 0.54 * fmin(e.w, e.h))
+            ix = e.x + (e.w - side) / 2.0
+            iy = e.y + (e.h - side) / 2.0
+            if e.icon == "plus" {
+                shape(rn, [0.0, 0.44, 1.0, 0.44, 1.0, 0.56, 0.0, 0.56], ix, iy, side, tint)
+                shape(rn, [0.44, 0.0, 0.56, 0.0, 0.56, 1.0, 0.44, 1.0], ix, iy, side, tint)
+            } else {
+                shape(rn, [0.09, 0.18, 0.18, 0.09, 0.91, 0.82, 0.82, 0.91], ix, iy, side, tint)
+                shape(rn, [0.09, 0.82, 0.82, 0.09, 0.91, 0.18, 0.18, 0.91], ix, iy, side, tint)
+            }
+        } else if k == k_choice {
+            // paint-choice: its name and what is chosen, and a mark that turns over when it is open
+            words = if e.text == "" { e.name } else { "${e.name}   ${e.text}" }
+            left_line(rn, h, words, e.x + 16.0, e.y, e.h, font_size(h), tone(h, "text"))
+            mx = e.x + e.w - 25.0
+            my = e.y + e.h / 2.0
+            d = if e.selected { -1.0 } else { 1.0 }
+            vg.fill(vg.path(rn, "M${mx - 6.0} ${my - 3.0 * d} L${mx + 6.0} ${my - 3.0 * d} L${mx} ${my + 4.0 * d} Z"), colour(tone(h, "accent")))
+        } else if e.tile {
+            // paint-tile: its title at the leading edge, and what is said of it under that
+            small = size_of(h, "type", "caption")
+            tx = e.x + size_of(h, "space", "lg")
+            if e.detail == "" { left_line(rn, h, e.name, tx, e.y, e.h, font_size(h), tint) }
+            else {
+                left_line(rn, h, e.name, tx, e.y - 0.7 * small, e.h, font_size(h), tint)
+                left_line(rn, h, e.detail, tx, e.y + 0.7 * font_size(h), e.h, small, if e.selected { tint } else { tone(h, "muted") })
+            }
         } else {
             edge = ring + fmin(8.0, r / 2.0)
             centred(rn, h, e.x + edge, e.w - 2.0 * edge, tint)
@@ -4405,8 +4654,20 @@ wheel(x: float, y: float, v: float) -> bool {
 press(x: float, y: float, second: float) {
     h = target(x, y)
     mu_keyed = false
-    mu_focus = ""
-    if h != 0 && is_control(els[h - 1].kind) { mu_focus = els[h - 1].path }
+    // tree.sls pointer!: a press on what is in a field's own slots leaves the keyboard in the field
+    before = focused()
+    kept = false
+    if before != 0 && h != 0 && els[before - 1].kind == k_field {
+        p = h
+        while p > 0 {
+            if p == before { kept = true }
+            p = els[p - 1].parent
+        }
+    }
+    if !kept {
+        mu_focus = ""
+        if h != 0 && is_control(els[h - 1].kind) { mu_focus = els[h - 1].path }
+    }
     mu_down = h != 0
     mu_press = if h == 0 { "" } else { els[h - 1].path }
     mu_gx = x
@@ -4489,7 +4750,7 @@ release(x: float, y: float, second: float) -> bool {
 // tree.sls activate: what a control says when it is chosen
 activated(h: int) -> Msg {
     k = els[h - 1].kind
-    if available(h) && (k == k_button || k == k_checkbox || k == k_switch || k == k_radio) { return els[h - 1].msg }
+    if available(h) && (k == k_button || k == k_checkbox || k == k_switch || k == k_radio || k == k_choice) { return els[h - 1].msg }
     return no_msg()
 }
 
@@ -4512,7 +4773,7 @@ slider_set(h: int, v: float) -> bool {
     if v <= e.low { to = e.low }
     else if v >= e.high || to > e.high { to = e.high }
     if to == e.num { return false }
-    tell(msg_and(e.msg, float_part(to)))
+    tell(msg_and(e.msg, float_part(to * e.mul + e.add)))
     describe()
     return true
 }
@@ -4550,7 +4811,7 @@ slider_said(h: int, x: float, m: Msg, always: bool) -> bool {
     if v <= e.low { to = e.low }
     else if v >= e.high || to > e.high { to = e.high }
     if !always && to == e.num { return false }
-    tell(msg_and(m, float_part(to)))
+    tell(msg_and(m, float_part(to * e.mul + e.add)))
     describe()
     return true
 }
@@ -4581,6 +4842,45 @@ radio_move(h: int, back: bool) -> bool {
     mu_focus = e.path
     tell(e.msg)
     describe()
+    return true
+}
+
+// tree.sls navigation-group: the nearest group an element is in, or 0
+nav_group(h: int) -> int {
+    p = h
+    while p > 0 {
+        if els[p - 1].nav != "" { return p }
+        p = els[p - 1].parent
+    }
+    return 0
+}
+// the controls of a group, in order, but those of a group inside it
+in_group(g: int, h: int) -> bool {
+    p = h
+    while p > 0 && p != g {
+        if els[p - 1].nav != "" { return false }
+        p = els[p - 1].parent
+    }
+    return p == g
+}
+// tree.sls group-move: the next of the group, or the one before, round from
+// one end to the other, takes the keyboard; and is chosen, in a group that selects
+group_move(g: int, h: int, back: bool) -> bool {
+    all = make([]int, 0)
+    for i in mu_order { if is_control(els[i - 1].kind) && available(i) && in_group(g, i) { all.push(i) } }
+    here = -1
+    for i in 0..all.len { if all[i] == h { here = i } }
+    if here < 0 || all.len < 2 { return false }
+    to = (here + 1) % all.len
+    if back { to = (here + all.len - 1) % all.len }
+    mu_focus = els[all[to] - 1].path
+    select = els[g - 1].nav == "select"
+    m = activated(all[to])
+    reveal(all[to])
+    if select && m.tag != "" {
+        tell(m)
+        describe()
+    }
     return true
 }
 
@@ -4647,6 +4947,11 @@ key_to(key: string) -> bool {
         return slider_step(h, key)
     }
     if els[h - 1].kind == k_radio && els[h - 1].group != "" && arrow { return radio_move(h, key == "up" || key == "left") }
+    // tree.sls group-move: the arrow keys go round the controls of a group
+    if arrow && (els[h - 1].kind != k_field || key == "up" || key == "down") {
+        g = nav_group(h)
+        if g != 0 { return group_move(g, h, key == "up" || key == "left") }
+    }
     if els[h - 1].kind != k_field {
         // Enter and space press the control the keyboard is in
         if !(enter || key == "space") { return false }
@@ -4676,8 +4981,15 @@ key_to(key: string) -> bool {
         return true
     }
     if enter {
+        // tree.sls edit!: Enter in a field of one line gives the keyboard up,
+        // unless something is wrong with what is in it and no form takes it
         f = form_of(h)
-        if f == 0 || els[f - 1].msg.tag == "" { return false }
+        if f == 0 || els[f - 1].msg.tag == "" {
+            if els[h - 1].err != "" { return false }
+            mu_focus = ""
+            return true
+        }
+        mu_focus = ""
         tell(els[f - 1].msg)
         describe()
         return true
@@ -5054,7 +5366,8 @@ nav_host(_ctx: ptr, key: string, nav: Part, width: float, render: @keep fn) -> i
 // and over it content when there is some. The block makes the page, with
 // modal_page, and the panel, with modal_panel, if there is one.
 modal_layer(_ctx: ptr, key: string, style: string, dismiss: Msg) -> int {
-    h = stack(_ctx, key, "center", if style == "sheet" { "end" } else { "center" })
+    // a drawer is at the side it is of; a sheet at the bottom
+    h = stack(_ctx, key, if style == "left" || style == "right" { style } else { "center" }, if style == "sheet" { "end" } else { "center" })
     els[h - 1].passes = true
     els[h - 1].msg = dismiss
     els[h - 1].part = style
@@ -5141,7 +5454,7 @@ sheet_panel(_ctx: ptr, key: string, screen: Bounds, safe: Bounds, height: float)
     p_moved = true
     p_dx = 0.0
     p_dy = 20.0
-    c = make_el(s, k_surface, "surface", "", space("md"), "", "", false, msg(""))
+    c = make_el(s, k_surface, "surface", "", theme_space("md"), "", "", false, msg(""))
     make_el(c, k_spacer, "fill", "", 0.0, "", "", false, msg(""))
     p_wset = 2
     p_w = fixed(width)
@@ -5176,6 +5489,354 @@ text_area(_ctx: ptr, key: string, name: string, text: string, change: Msg) -> in
     h = field(_ctx, key, name, text, change)
     els[h - 1].multi = true
     return h
+}
+
+// (controls/segmented key items value choose): a panel with round ends, and
+// in it a button for each of the items, the one that is the value selected.
+// The arrow keys go from one to the next, and choose it (tree/focus-group
+// 'select). Where the buttons do not fit side by side they are one under
+// another.
+segmented(_ctx: ptr, key: string, keys: string[], labels: string[], value: string, change: Msg) -> int {
+    found = false
+    for k in keys { if k == value { found = true } }
+    if !found { panic("segmented: expected a key from the available options") }
+    if p_rad < 0.0 { p_rad = radius("pill") }
+    p_compact = true
+    s = make_el(h_of(_ctx), k_surface, key, "", 4.0, "", "", false, msg(""))
+    els[s - 1].nav = "select"
+    r = make_el(s, k_row, "segments", "", 2.0, "center", "", false, msg(""))
+    els[r - 1].part = "segments"
+    for i in 0..keys.len {
+        p_rad = radius("pill")
+        p_selected = keys[i] == value
+        text_button(ctx_of(r), keys[i], labels[i], msg_and(change, text_part(keys[i])))
+    }
+    return s
+}
+
+// control-metrics.sls label-width: how wide some words are. With no window
+// it is moi's headless tree's rule, three fifths of the size a character.
+label_width(c: int) -> float {
+    if !mu_windowed { return ceil(0.6 * font_size(c) * (grapheme_len(els[c - 1].name) as float)) }
+    return ceil(line_width(font_of(c), els[c - 1].name, font_size(c)))
+}
+
+// tree.sls segment-widths, and stack-segments?: what each button of a
+// segmented control needs across, and whether that is more than there is
+segment_width(c: int) -> float { return fmax(44.0, fmin(16384.0, 24.0 + label_width(c))) }
+segments_stack(kids: int[], gap: float, width: float) -> bool {
+    total = 0.0
+    for c in kids { total = total + segment_width(c) }
+    if kids.len > 1 { total = total + gap * ((kids.len - 1) as float) }
+    return total > width
+}
+
+// (tree/semantic-group name el), (tree/accessible-description text el) and
+// (tree/decorative flag el): what a reader is told of it, or that it is told
+// nothing. Nothing reads here. (tree/tooltip hint el): the hint is kept, and
+// not shown yet.
+semantic_group(_ctx: ptr, name: string) -> int { return h_of(_ctx) }
+accessible_description(_ctx: ptr, text: string) -> int { return h_of(_ctx) }
+decorative(_ctx: ptr, flag: bool) -> int { return h_of(_ctx) }
+var p_hint = ""
+tooltip(_ctx: ptr, hint: string) -> int {
+    if p_hint == "" { p_hint = hint }
+    return h_of(_ctx)
+}
+
+// (tree/input-mode mode field): text, password, number or email. What is in
+// a password's field is shown, and said, as dots.
+var p_mode = ""
+shown_text(h: int) -> string {
+    if els[h - 1].mode != "password" { return els[h - 1].text }
+    dots = ""
+    for i in 0..grapheme_len(els[h - 1].text) { dots = "${dots}•" }
+    return dots
+}
+input_mode(_ctx: ptr, mode: string) -> int {
+    if p_mode == "" { p_mode = mode }
+    return h_of(_ctx)
+}
+// (tree/validation-error message field): what is wrong with what is in the
+// field made next, under it; or none
+var p_error = ""
+var p_error_said = false
+validation_error(_ctx: ptr, wrong: string?) -> int {
+    if !p_error_said {
+        p_error_said = true
+        p_error = if wrong == none { "" } else { wrong! }
+    }
+    return h_of(_ctx)
+}
+
+// (system/high-contrast?) and (system/text-scale): what the user has asked of
+// the system. aether-ui has no word for either (GAPS.md), so it is what the
+// environment says, MOI_CONTRAST=1 and MOI_TEXT_SCALE=1.5, or no and 1.
+high_contrast() -> bool {
+    told = os_getenv("MOI_CONTRAST")
+    return told != null && told != "" && told != "0"
+}
+text_scale() -> float {
+    told = os_getenv("MOI_TEXT_SCALE")
+    if told == null || told == "" { return 1.0 }
+    f = string_get_float(told)
+    return if f > 0.0 { f } else { 1.0 }
+}
+
+// (theme/scale-text base factor): the theme with its type so many times the
+// size, and its controls and fields the higher for it
+scaled_theme(base: string, factor: float) -> string {
+    if factor == 1.0 { return base }
+    scaled = derived_theme(base)
+    for k in ["caption", "body", "control", "title", "display"] {
+        theme_size(scaled, "type", k, fmin(1024.0, fmax(1.0, factor * size_in(base, "type", k))))
+    }
+    growth = fmax(0.0, size_in(scaled, "type", "control") - size_in(base, "type", "control"))
+    out = derived_theme(scaled)
+    theme_size(out, "space", "control", size_in(base, "space", "control") + 1.55 * growth)
+    theme_size(out, "space", "field", size_in(base, "space", "field") + 1.55 * growth)
+    return out
+}
+
+// '((loft . "Loft") (hall . "Hall")), the choices a control offers, which is
+// a list of FieldError here as a form's errors are: each one's key, what
+// each is called, and what the one of a key is called
+option_keys(items: FieldError[]) -> string[] {
+    out = make([]string, 0)
+    for item in items { out.push(item.key) }
+    return out
+}
+option_labels(items: FieldError[]) -> string[] {
+    out = make([]string, 0)
+    for item in items { out.push(item.text) }
+    return out
+}
+option_label(items: FieldError[], key: string) -> string {
+    for item in items { if item.key == key { return item.text } }
+    panic("assq: no ${key}")
+    return ""
+}
+chosen_of(who: string, keys: string[], labels: string[], value: string) -> string {
+    for i in 0..keys.len { if keys[i] == value { return labels[i] } }
+    panic("${who}: expected a key from the available options")
+    return ""
+}
+
+// (tree/matrix key columns gap children): cells of one size, so many across
+matrix(_ctx: ptr, key: string, columns: int, gap: float) -> int {
+    h = make_el(h_of(_ctx), k_matrix, key, "", gap, "", "", false, msg(""))
+    els[h - 1].count = columns
+    return h
+}
+// (controls/split-view key width breakpoint gap first second): side by side
+// where it is that wide, and one under the other where it is not
+split_view(_ctx: ptr, key: string, width: float, breakpoint: float, gap: float) -> int {
+    if breakpoint <= 0.0 { panic("split-view: expected width, positive breakpoint and gap") }
+    return matrix(_ctx, key, if width >= breakpoint { 2 } else { 1 }, gap)
+}
+// (controls/grid key width minimum height gap children): as many columns as
+// fit in width, none narrower than minimum, and rows that high
+grid(_ctx: ptr, key: string, width: float, minimum: float, height: float, gap: float) -> int {
+    if minimum <= 0.0 || height <= 0.0 { panic("grid: expected width, positive cell width and height, gap and list of elements") }
+    h = matrix(_ctx, key, 1, gap)
+    els[h - 1].part = "grid"
+    els[h - 1].num = width
+    els[h - 1].low = minimum
+    els[h - 1].high = height
+    return h
+}
+
+// (tree/list-tile key title detail message): a button that is a row of a
+// list, with a line under its title where detail is not ""
+list_tile(_ctx: ptr, key: string, title: string, detail: string, m: Msg) -> int {
+    h = button(_ctx, key, title, m)
+    els[h - 1].tile = true
+    els[h - 1].detail = detail
+    return h
+}
+
+// (tree/choice key name text expanded? message): what is chosen, and a tap
+// shows the choices
+choice(_ctx: ptr, key: string, name: string, text: string, expanded: bool, m: Msg) -> int {
+    if expanded { p_selected = true }
+    h = make_el(h_of(_ctx), k_choice, key, name, 0.0, "", "", false, m)
+    els[h - 1].text = text
+    return h
+}
+
+// (controls/dropdown key name items value expanded? toggle choose): what is
+// chosen, and under it while it is open a button for each of the choices
+dropdown(_ctx: ptr, key: string, name: string, keys: string[], labels: string[], value: string, expanded: bool, toggle: Msg, choose: Msg) -> int {
+    chosen = chosen_of("dropdown", keys, labels, value)
+    if p_wset == 0 { p_wset = 1 }
+    if p_hset == 0 {
+        p_hset = 2
+        p_h = fixed(if expanded { 56.0 + fmin(260.0, 52.0 * (keys.len as float)) } else { 52.0 })
+    }
+    c = make_el(h_of(_ctx), k_column, key, "", if expanded { 4.0 } else { 0.0 }, "center", "", false, msg(""))
+    choice(ctx_of(c), "trigger", name, chosen, expanded, toggle)
+    if expanded {
+        sv = make_el(c, k_scroll, "options", "", 0.0, "", "", false, msg(""))
+        items = make_el(sv, k_column, "items", "", 0.0, "center", "", false, msg(""))
+        for i in 0..keys.len {
+            p_selected = keys[i] == value
+            button(ctx_of(items), keys[i], labels[i], msg_and(choose, text_part(keys[i])))
+        }
+    }
+    return c
+}
+
+// controls.sls's calendar: how long a month is, and the day of the week its first is
+month_length(y: int, m: int) -> int {
+    if m == 4 || m == 6 || m == 9 || m == 11 { return 30 }
+    if m == 2 { return if y % 4 == 0 && (y % 100 > 0 || y % 400 == 0) { 29 } else { 28 } }
+    return 31
+}
+month_start(y: int, m: int) -> int {
+    past = y - 1
+    days = 1 + 365 * past + past / 4 - past / 100 + past / 400
+    for i in 1..m { days = days + month_length(y, i) }
+    return imod(days, 7)
+}
+
+// (controls/date-picker key name value change first): a month, a button for
+// each of its days, the one that is the value selected, and a button each
+// way to the months beside it. value is (year month day), and so is what a
+// change carries; first is the day a week starts on, 0 for Sunday.
+date_picker(_ctx: ptr, key: string, name: string, value: int[], change: Msg, first: int = 0) -> int {
+    if value.len != 3 || first < 0 || first > 6 || value[0] < 1 || value[0] > 9999 || value[1] < 1 || value[1] > 12 || value[2] < 1 || value[2] > month_length(value[0], value[1]) {
+        panic("date-picker: expected (year month day), change procedure and week start 0..6")
+    }
+    y = value[0]
+    m = value[1]
+    d = value[2]
+    months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    days = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+    limit = month_length(y, m)
+    start = imod(month_start(y, m) - first, 7)
+    if p_wset == 0 { p_wset = 1 }
+    if p_hset == 0 {
+        p_hset = 2
+        p_h = fixed(386.0)
+    }
+    c = make_el(h_of(_ctx), k_column, key, "", 3.0, "center", "", false, msg(""))
+    p_wset = 1
+    p_hset = 2
+    p_h = fixed(48.0)
+    head = make_el(c, k_row, "head", "", 2.0, "center", "", false, msg(""))
+    ids = ["previous", "next"]
+    glyphs = ["‹", "›"]
+    for side in 0..2 {
+        if side == 1 { make_el(head, k_label, "month", "${months[m - 1]} ${y}", 0.0, "", "", false, msg("")) }
+        // the month before or after, on the same day or its last
+        index = 12 * y + (m - 1) + (if side == 0 { -1 } else { 1 })
+        year = idiv(index, 12)
+        month = 1 + imod(index, 12)
+        there = year >= 1 && year <= 9999
+        p_wset = 2
+        p_w = fixed(48.0)
+        p_hset = 2
+        p_h = fixed(48.0)
+        p_ftype = "title"
+        p_disabled = !there
+        to = if there { msg_and(change, ints_part([year, month, imin(d, month_length(year, month))])) } else { msg("") }
+        make_el(head, k_button, ids[side], glyphs[side], 0.0, "", "", false, to)
+    }
+    p_wset = 1
+    p_hset = 2
+    p_h = fixed(29.0)
+    names = make_el(c, k_row, "days", "", 0.0, "center", "", false, msg(""))
+    for i in 0..7 {
+        p_ftype = "caption"
+        make_el(names, k_label, "${i}", days[imod(i + first, 7)], 0.0, "", "", false, msg(""))
+    }
+    for week in 0..6 {
+        p_wset = 1
+        p_hset = 2
+        p_h = fixed(48.0)
+        r = make_el(c, k_row, "${week}", "", 0.0, "center", "", false, msg(""))
+        for i in 0..7 {
+            day = 1 + week * 7 + i - start
+            if day >= 1 && day <= limit {
+                p_selected = d == day
+                text_button(ctx_of(r), "${i}", "${day}", msg_and(change, ints_part([y, m, day])))
+            } else { make_el(r, k_spacer, "${i}", "", 0.0, "", "", false, msg("")) }
+        }
+    }
+    return c
+}
+
+// (controls/time-picker key name value change): the time, and a slider for
+// its hour and one for its minute. value is minutes from midnight, and so is
+// what a change carries.
+time_picker(_ctx: ptr, key: string, name: string, value: int, change: Msg) -> int {
+    if value < 0 || value > 1439 { panic("time-picker: expected minutes since midnight in 0..1439 and a change procedure") }
+    hour = value / 60
+    minute = value % 60
+    if p_wset == 0 { p_wset = 1 }
+    if p_hset == 0 {
+        p_hset = 2
+        p_h = fixed(168.0)
+    }
+    c = make_el(h_of(_ctx), k_column, key, "", 4.0, "center", "", false, msg(""))
+    make_el(c, k_label, "time", "${name}   ${padded(hour, 2)}:${padded(minute, 2)}", 0.0, "", "", false, msg(""))
+    hs = slider(ctx_of(c), "hour", "Hour", hour as float, 0.0, 23.0, 1.0, change)
+    els[hs - 1].mul = 60.0
+    els[hs - 1].add = minute as float
+    ms = slider(ctx_of(c), "minute", "Minute", minute as float, 0.0, 59.0, 1.0, change)
+    els[ms - 1].add = (hour * 60) as float
+    return c
+}
+
+// controls.sls notice: a panel over the page that says something, and takes
+// the taps that are on it
+notice(_ctx: ptr, key: string, height: float) -> int {
+    if p_wset == 0 { p_wset = 1 }
+    if p_hset == 0 {
+        p_hset = 2
+        p_h = fixed(height)
+    }
+    if p_gestures == null { p_gestures = box_closure(|e: Msg| { return no_msg() }) }
+    return make_el(h_of(_ctx), k_surface, key, "", 8.0, "", "", false, msg(""))
+}
+// (controls/toast key text), and (controls/snackbar key text action-label
+// action), which has a button too
+toast(_ctx: ptr, key: string, text: string) -> int {
+    h = notice(_ctx, key, 52.0)
+    make_el(h, k_label, "message", text, 0.0, "", "", false, msg(""))
+    return h
+}
+snackbar(_ctx: ptr, key: string, text: string, action_label: string, action: Msg) -> int {
+    h = notice(_ctx, key, 68.0)
+    r = make_el(h, k_row, "notice", "", 4.0, "center", "", false, msg(""))
+    make_el(r, k_label, "message", text, 0.0, "", "", false, msg(""))
+    p_wset = 2
+    p_w = fixed(104.0)
+    p_hset = 1
+    p_selected = true
+    make_el(r, k_button, "action", action_label, 0.0, "", "", false, action)
+    return h
+}
+
+// (controls/navigation-bar key items value choose): a panel across the
+// bottom, a button for each place, the one that is the value selected
+navigation_bar(_ctx: ptr, key: string, keys: string[], labels: string[], value: string, choose: Msg) -> int {
+    chosen_of("tabs", keys, labels, value)
+    if p_wset == 0 { p_wset = 1 }
+    if p_hset == 0 {
+        p_hset = 2
+        p_h = fixed(68.0)
+    }
+    s = make_el(h_of(_ctx), k_surface, key, "", 8.0, "", "", false, msg(""))
+    p_wset = 1
+    p_hset = 2
+    p_h = fixed(52.0)
+    r = make_el(s, k_row, "destinations", "", 4.0, "center", "", false, msg(""))
+    for i in 0..keys.len {
+        p_selected = keys[i] == value
+        button(ctx_of(r), keys[i], labels[i], msg_and(choose, text_part(keys[i])))
+    }
+    return s
 }
 
 // (tree/accessible-name name el): what a reader calls it. Nothing reads here.
@@ -5511,6 +6172,106 @@ root_read_text(root: string, name: string) -> string {
     return decoded(data)
 }
 root_write_text(root: string, name: string, text: string) { save_file(root_path(root, name), text) }
+// (files/write-bytes! root name bytes): the file whole, or not at all
+root_write_bytes(root: string, name: string, data: byte[]) {
+    path = root_path(root, name)
+    if dir_exists(path) == 1 || fs.write_binary(path, data) != "" { panic("move!: could not replace file ${name}") }
+}
+
+// ---- moi/camera ----
+//
+// No camera is opened here, and none is looked for: aether-ui has no word
+// for one (GAPS.md), and this must not have the system ask whether the camera
+// may be used. In a window there is no camera, which is what moi's own host
+// says where there is none, and an app says so.
+//
+// Under the check it is the stand-in tools/aether/camera.sls is for moi's
+// side, the same to the letter: MOI_CAMERA=front,back is the cameras there
+// are taken to be; opening one gives what MOI_CAMERA_ANSWER says, pending
+// where it says nothing; the steps &camera=ready, &camera=denied and
+// &camera=disconnected are what becomes of the stream, and &camera=frame is a
+// picture come from it, 48 by 64 and one green. What the app asks is noted.
+struct CameraDevice { id: int, name: string, position: string }
+var cm_active = 0
+var cm_state = "closed"
+var cm_frame = false
+var cm_stream = "closed"
+var cm_waiting = 0
+
+camera_devices() -> CameraDevice[] {
+    out = make([]CameraDevice, 0)
+    told = os_getenv("MOI_CAMERA")
+    if !checking() || told == null || told == "" { return out }
+    names = string_split(told, ",")
+    for i in 0..string_array_size(names) {
+        w = string_array_get(names, i)
+        if w != "" { out.push(CameraDevice { id: out.len + 1, name: "Camera ${out.len + 1}", position: if w == "front" || w == "back" { w } else { "unknown" } }) }
+    }
+    string_array_free(names)
+    return out
+}
+camera_device_id(d: CameraDevice) -> int { return d.id }
+camera_device_name(d: CameraDevice) -> string { return d.name }
+camera_device_position(d: CameraDevice) -> string { return d.position }
+// (camera/open! device): ready, pending, denied, unavailable, or busy when one is open
+camera_open(d: CameraDevice, w: int = 640, h: int = 480) -> string {
+    if w < 1 || w > 4096 || h < 1 || h > 4096 { panic("open!: invalid preview dimensions") }
+    result = "busy"
+    if cm_active == 0 {
+        told = os_getenv("MOI_CAMERA_ANSWER")
+        result = if told == null || told == "" { "pending" } else { told }
+        cm_stream = result
+        cm_waiting = 0
+        cm_frame = false
+        cm_active = if result == "pending" || result == "ready" { d.id } else { 0 }
+        cm_state = result
+    }
+    if checking() { check_note("camera-open ${d.id} ${w} ${h} ${result}") }
+    return result
+}
+camera_status() -> string {
+    if cm_active != 0 {
+        if cm_stream != "pending" && cm_stream != "ready" {
+            cm_active = 0
+            cm_frame = false
+        }
+        cm_state = cm_stream
+    }
+    return cm_state
+}
+// (camera/update!): whether a picture has come since it was last asked
+camera_update() -> bool {
+    if camera_status() != "ready" || cm_waiting == 0 { return false }
+    cm_waiting = cm_waiting - 1
+    cm_frame = true
+    return true
+}
+camera_close() {
+    if checking() { check_note("camera-close") }
+    cm_active = 0
+    cm_frame = false
+    cm_state = "closed"
+}
+camera_width() -> int { return if cm_frame { 48 } else { 0 } }
+camera_height() -> int { return if cm_frame { 64 } else { 0 } }
+// (camera/preview bounds), from a painter: where the picture is put. Nothing is drawn.
+camera_preview(box: Bounds) -> bool {
+    if !cm_frame { return false }
+    if mu_noting { paint_note("camera-preview ${num(box.x)} ${num(box.y)} ${num(box.width)} ${num(box.height)}") }
+    return true
+}
+// (camera/save! root name): the picture, as a PNG, in a file of the app's own
+camera_save(root: string, name: string) {
+    if checking() { check_note("camera-save ${name}") }
+    if !cm_frame { panic("png: no frame or PNG encoding failed") }
+    let picture: byte[] = [137 as byte, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 48, 0, 0, 0, 64, 8, 6, 0, 0, 0, 92, 32, 244, 70, 0, 0, 0, 80, 73, 68, 65, 84, 120, 218, 237, 207, 65, 17, 0, 0, 4, 0, 48, 145, 228, 145, 83, 63, 34, 120, 187, 219, 99, 1, 22, 217, 53, 159, 133, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 192, 101, 1, 55, 123, 221, 135, 244, 90, 192, 247, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]
+    root_write_bytes(root, name, picture)
+}
+// the step &camera=...: what becomes of the stream, or a picture from it
+camera_told(what: string) {
+    if what == "frame" { cm_waiting = cm_waiting + 1 } else { cm_stream = what }
+}
+
 root_remove(root: string, name: string) {
     if file_exists(root_path(root, name)) != 1 { panic("remove-file!: ${name}") }
     fs.delete(root_path(root, name))
@@ -6110,6 +6871,8 @@ kind_name(k: int) -> string {
     if k == k_progress { return "progress" }
     if k == k_canvas { return "canvas" }
     if k == k_backdrop { return "backdrop" }
+    if k == k_matrix { return "matrix" }
+    if k == k_choice { return "choice" }
     return "root"
 }
 
@@ -6207,7 +6970,7 @@ dump_el(h: int) {
         if e.value { state = "on" }
     } else if e.kind == k_slider || e.kind == k_progress {
         state = "${num(e.num)}:${num(e.low)}:${num(e.high)}:${num(e.step)}"
-    } else if e.kind == k_field { state = "\"${e.text}\"" }
+    } else if e.kind == k_field { state = "\"${shown_text(h)}\"" }
     else if e.selected { state = "selected" }
     if !enabled(h) { state = "${state}/disabled" }
     else if inert(h) { state = "${state}/inert" }
@@ -6433,6 +7196,7 @@ dump(w: int, h: int, taps: string) {
                     else { tell(msg_of("media", [text_part(string_substring(given, 0, at)), float_part(string_get_float(string_substring(given, at + 1, string_length(given))))])) }
                 }
                 else if word == "player" { mu_player_key = given }
+                else if word == "camera" { camera_told(given) }
                 else if word == "clipboard" { mu_clip = string_replace_all(given, "␣", " ") }
                 else if given == "" { tell(msg(word)) } else { tell(msg_s(word, given)) }
                 describe()

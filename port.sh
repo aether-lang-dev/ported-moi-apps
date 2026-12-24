@@ -41,6 +41,8 @@
 #      SDL take for the home on macOS, and XDG_DATA_HOME elsewhere. Its
 #      fixtures go where the app keeps its files, and one named x.db.sql
 #      is made the SQLite file x.db by the sqlite3 command.
+#      An app that keeps them by a name of its own, whatever it is told, says
+#      it: (kept "Camera").
 #      An SQLite file is not compared byte for byte, since SQLite writes
 #      its own version in it: what is in it is, as sqlite3's .dump says it,
 #      with the version of its schema.
@@ -209,7 +211,10 @@ DATA="$(sed -n 's/^(data "\([A-Z_]*\)")$/\1/p' "$PORT/port.inc")"
 # an app that keeps its files in the preferences directory: the name it is
 # told to keep them by, and where under a home SDL then has them
 STORE="$(sed -n 's/^(store "\([A-Z_]*\)")$/\1/p' "$PORT/port.inc")"
-case "$(uname -s)" in Darwin) KEPT="Library/Application Support/moi/check" ;; *) KEPT="share/moi/check" ;; esac
+# (kept "Camera"): the name an app keeps its files by where it has one of its
+# own and is told none, which is where its fixtures go
+KEPT_AS="$(sed -n 's/^(kept "\([A-Za-z0-9_-]*\)")$/\1/p' "$PORT/port.inc")"
+case "$(uname -s)" in Darwin) KEPT="Library/Application Support/moi/${KEPT_AS:-check}" ;; *) KEPT="share/moi/${KEPT_AS:-check}" ;; esac
 [ -z "$STORE" ] || command -v sqlite3 >/dev/null || { echo "port.sh: what is in an SQLite file is compared by the sqlite3 command: install it" >&2; exit 1; }
 SIZE="$(sed -n 's/^(size \([0-9]*\) \([0-9]*\))$/\1 \2/p' "$PORT/port.inc")"
 SHARED="$(sed -n 's/^(shared "\([^"]*\)")$/\1/p' "$PORT/port.inc")"
@@ -248,7 +253,9 @@ check() {
 # on the files as they are
 compare() {
     # his host opens no window for --smoke, and SDL's dummy driver shows none
-    # that the app opens; nor is any sound heard from its dummy one
+    # that the app opens; nor is any sound heard from its dummy one; and no
+    # camera is found by its dummy one, were his camera's code to be reached,
+    # which the check's stand-in for it sees that it is not (tools/aether/camera.sls)
     # what the fixtures' env says, for this run, to both
     local SET=() LINE AT OK
     if [ -f "$PORT/$FIXTURES/env" ]; then
@@ -257,7 +264,7 @@ compare() {
         done < "$PORT/$FIXTURES/env"
     fi
     enter moi; AT="$(at moi)"; OK=1
-    (cd "$ROOT/build/$HOST/native" && env ${DATA:+"$DATA=$AT"} ${STORE:+"$STORE=check"} ${STORE:+"CFFIXED_USER_HOME=$AT"} ${STORE:+"XDG_DATA_HOME=$AT/share"} SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy MOI_FILES="$AT" ${SET[@]+"${SET[@]}"} MOI_ORACLE_STEPS="$*" ./moi --smoke 2>"$PORT/build/moi.err") > "$PORT/build/moi.layout" || OK=0
+    (cd "$ROOT/build/$HOST/native" && env ${DATA:+"$DATA=$AT"} ${STORE:+"$STORE=check"} ${STORE:+"CFFIXED_USER_HOME=$AT"} ${STORE:+"XDG_DATA_HOME=$AT/share"} SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy SDL_CAMERA_DRIVER=dummy MOI_FILES="$AT" ${SET[@]+"${SET[@]}"} MOI_ORACLE_STEPS="$*" ./moi --smoke 2>"$PORT/build/moi.err") > "$PORT/build/moi.layout" || OK=0
     leave moi
     [ "$OK" = 1 ] || {
         cat "$PORT/build/moi.layout" >&2; echo "port.sh: moi's own run of the app failed, after: $*" >&2; exit 1; }
@@ -307,7 +314,7 @@ run() {
         # shellcheck disable=SC2086
         check $SOFAR
     done
-    ELEMENTS="$(grep -c -v -E '^((paint|rect|label|path|image|shadow|sound|dialog|window|playback|mpv|media-session|http|window-size|backdrop|backdrop-layer|backdrop-blur|glass-rect|svg|masked-image|fitted-image) |quit$)' "$PORT/build/moi.layout" || true)"
+    ELEMENTS="$(grep -c -v -E '^((paint|rect|label|path|image|shadow|sound|dialog|window|playback|mpv|media-session|http|window-size|camera-open|camera-save|camera-preview|backdrop|backdrop-layer|backdrop-blur|glass-rect|svg|masked-image|fitted-image) |(quit|camera-close)$)' "$PORT/build/moi.layout" || true)"
     # an app that keeps files, started again on the ones it has
     if [ -n "$DATA$STORE" ]; then compare; fi
 }

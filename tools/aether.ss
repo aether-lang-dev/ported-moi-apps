@@ -131,7 +131,7 @@
     ((moi clipboard) . "clipboard") ((moi-swatches) . "swatches")
     ((moi navigation) . "nav") ((moi navigation ui) . "navui") ((moi database) . "db") ((moi files) . "files") ((moi-i18n) . "i18n")
     ((moi-playback) . "playback") ((moi-mpv) . "mpv") ((moi-metadata) . "metadata") ((moi media-session) . "session")
-    ((moi http) . "http") ((moi json) . "json") ((moi-settings store) . "store") ((moi-icons) . "icons")))
+    ((moi camera) . "camera") ((moi http) . "http") ((moi json) . "json") ((moi-settings store) . "store") ((moi-icons) . "icons")))
 (define used-libraries '())
 (define (name-places! lib prefix)
   (unless (member lib used-libraries)
@@ -478,7 +478,12 @@
   (let ([v ((#%$top-level-value g))])
     (cond [(null? v) '(quote ())] [(symbol? v) (list 'quote v)] [(or (number? v) (string? v) (boolean? v)) v]
           [(navigation-of v) => values]
+          ;; one that is worked out as the record is made, (today): the form of a
+          ;; record's that comes to this now, to be worked out then
+          [(find (lambda (form) (equal? v (guard (c [else (void)]) (eval form env)))) computed-defaults) => (lambda (form) (expand-body '() form))]
           [else (fail "a default that is no literal: " v)])))
+(define computed-defaults '())
+(define falsy-parts '())   ; a message's tag and a part's place in it, where it is made with #f there
 ;; A navigation that a record starts with, made again from what is in it:
 ;; (navigation/start (navigation/screen 'library #f "All") ...)
 (define (navigation-of v)
@@ -584,7 +589,11 @@
   (let* ([own (string->symbol (format "~a-~a" inside name))]
          [caught (let once ([vs (free-values f)])
                    (cond [(null? vs) '()] [(or (memq (car vs) (cdr vs)) (not (memq (car vs) around))) (once (cdr vs))] [else (cons (car vs) (once (cdr vs)))]))]
-         [params (append (cadr f) caught)] [kind (if (element-call? (caddr f)) 'view 'fn)])
+         [params (append (cadr f) caught)]
+         ;; one that gives what makes a message of a value, (state/event-fn :change i), is written out where it is called
+         [kind (cond [(element-call? (caddr f)) 'view]
+                     [(and (lib-head? (caddr f) 'event-fn) (pair? (cdr (caddr f))) (quoted? (cadr (caddr f)))) 'inline]
+                     [else 'fn])])
     (when show-forms (pretty-print (list own kind params (caddr f)) (current-error-port)))
     (hashtable-set! kinds own kind) (hashtable-set! params-of own params) (hashtable-set! bodies own (caddr f))
     (hashtable-set! lifted inside (append (hashtable-ref lifted inside '()) (list own)))
@@ -892,8 +901,25 @@
          ;; (view/canvas key painter): an element that is nothing but what is painted
          [(and (equal? f '(lib canvas)) (= 3 (length x)) (pair? (caddr x)) (eq? (car (caddr x)) 'lambda))
           `((lib paint) ,(caddr x) ((lib canvas-leaf) ,(cadr x)))]
+         ;; (view/canvas key painter), the painter a function of the app's by name: written out where it paints
+         [(and (equal? f '(lib canvas)) (= 3 (length x)) (symbol? (caddr x)) (memq (hashtable-ref kinds (caddr x) #f) '(fn inline))
+               (= 2 (length (hashtable-ref params-of (caddr x) '()))))
+          `((lib paint) (lambda ,(hashtable-ref params-of (caddr x) #f) ,(hashtable-ref bodies (caddr x) #f)) ((lib canvas-leaf) ,(cadr x)))]
          ;; a vector written out is a list here, where all in it is of one kind
          [(eq? f 'vector) (cons 'vector-of (cdr x))]
+         ;; (apply format "~d-~d" xs), of a list the app holds: each of xs where the text asks
+         [(and (eq? f 'apply) (= 4 (length x)) (eq? (cadr x) 'format) (string? (caddr x))
+               (or (symbol? (cadddr x)) (and (pair? (cadddr x)) (eq? (car (cadddr x)) 'field))))
+          (let ([n (let count ([cs (string->list (caddr x))])
+                     (cond [(null? cs) 0]
+                           [(char=? (car cs) #\~)
+                            (let skip ([cs (cdr cs)])   ; ~2,'0d: what is between is how it is written
+                              (cond [(null? cs) 0] [(memv (car cs) '(#\~ #\%)) (count (cdr cs))]
+                                    [(char-alphabetic? (car cs)) (+ 1 (count (cdr cs)))]
+                                    [(char=? (car cs) #\') (if (pair? (cdr cs)) (skip (cddr cs)) 0)]
+                                    [else (skip (cdr cs))]))]
+                           [else (count (cdr cs))]))])
+            `(format ,(caddr x) ,@(map (lambda (i) `(list-ref ,(cadddr x) ,i)) (iota n))))]
          ;; (apply format "~a ~a" (vector->list v)): each of v where the text asks
          [(and (eq? f 'apply) (= 4 (length x)) (eq? (cadr x) 'format) (string? (caddr x)) (pair? (cadddr x)) (eq? (car (cadddr x)) 'vector->list) (symbol? (cadr (cadddr x))))
           (let ([n (let count ([cs (string->list (caddr x))])
@@ -1076,6 +1102,8 @@
           (let ([ts (map (lambda (a) (if (eq? a #f) "false" (settled (type-of a locals)))) (cdr x))])
             (if (and (pair? ts) (for-all (lambda (t) (string=? t (car ts))) ts) (not (string=? (car ts) "Datum"))) (string-append (car ts) "[]") "Datum"))]
          [(memq f '(vector-copy)) (type-of (cadr x) locals)]
+         ;; (memv #\@ (string->list s)): whether the character is in the text
+         [(and (eq? f 'memv) (char? (cadr x)) (pair? (caddr x)) (eq? (car (caddr x)) 'string->list)) "bool"]
          [(memq f '(vector? char-numeric? string->symbol)) (if (eq? f 'string->symbol) "string" "bool")]
          [(eq? f 'vector-length) "int"]
          [(eq? f 'string-foldcase) "string"]
@@ -1112,6 +1140,10 @@
          [(equal? x '(time-second (current-time))) "long"]
          [(eq? f '$guard) (either (append (if (eq? (handled x) #f) '("false") (alternatives (type-of (handled x) (guard-locals x locals)))) (alternatives (type-of (caddr (cadddr x)) locals))))]
          [(eq? f 'lambda) "fn"]
+         ;; one of the choices a control offers, (key . "what it is called"), and what one of a key is called
+         [(and (memq f '(car cdr)) (= 2 (length x)) (equal? (try (lambda () (type-of (cadr x) locals))) "FieldError")) "string"]
+         [(and (eq? f 'cdr) (= 2 (length x)) (pair? (cadr x)) (eq? (car (cadr x)) 'assq) (= 3 (length (cadr x)))
+               (equal? (try (lambda () (type-of (caddr (cadr x)) locals))) "FieldError[]")) "string"]
          [(memq f '(car cadr)) 
           (let ([t (settled (type-of (cadr x) locals))])
             (cond [(string=? (bare t) "Msg") "string"] [(string=? t "Selection?") "Document"] [(string=? (bare t) "Pair") "float"]
@@ -1251,6 +1283,13 @@
     (nav/snapshot "nav_snapshot" ("Nav") "Datum") (nav/transition "nav_transition" ("Nav") "string")
     (nav/link-parts "nav_link_parts" ("string" "string") "string[]?")
     (files/open-root "open_root" ("string") "string")
+    ;; moi/camera, which is a stand-in here: no camera is opened
+    (camera/devices "camera_devices" () "CameraDevice[]") (camera/device-position "camera_device_position" ("CameraDevice") "string")
+    (camera/device-name "camera_device_name" ("CameraDevice") "string") (camera/device-id "camera_device_id" ("CameraDevice") "int")
+    (camera/open! "camera_open" ("CameraDevice") "string") (camera/status "camera_status" () "string") (camera/update! "camera_update" () "bool")
+    (camera/close! "camera_close" () "void") (camera/width "camera_width" () "int") (camera/height "camera_height" () "int")
+    (camera/preview "camera_preview" ("Bounds") "bool") (camera/save! "camera_save" ("string" "string") "void")
+    (scale-text "scaled_theme" ("Theme" "float") "Theme") (high-contrast? "high_contrast" () "bool") (text-scale "text_scale" () "float")
     (i18n/translate "moi_i18n.translate" ("string[]" "string" "string") "string")
     (previous-grapheme "previous_grapheme" ("string" "int") "int") (focus-visible? "focus_visible" ("tree") "bool")
     (swatches/ramp "moi_swatches.ramp" ("int") "int[]") (swatches/hex-color "moi_swatches.hex_color" ("int") "string")
@@ -1602,6 +1641,14 @@
                                                      [(and sona-ways? (or (string=? a "false") (string=? b "false") (ends? a "?") (ends? b "?"))) (join-types a b)]
                                                      [else b])) before ts)
                             ts)])
+               ;; a part that is #f where one message is made and something where another is, may not be there
+               (unless sona-ways?
+                 (for-each (lambda (a i) (when (eq? a #f) (set! falsy-parts (cons (cons (cadr (cadr x)) i) falsy-parts)))) (cddr x) (iota (length (cddr x))))
+                 (when (= (length now) (length ts))
+                   (set! now (map (lambda (n b t i)
+                                    (let ([other (find (lambda (c) (and c (not (string=? c "bool")))) (list n b t))])
+                                      (if (and other (member (cons (cadr (cadr x)) i) falsy-parts)) (if (ends? other "?") other (string-append other "?")) n)))
+                                  now (or (and before (= (length before) (length ts)) before) (map (lambda (t) #f) ts)) ts (iota (length ts))))))
                (unless (equal? now before) (when sona-ways? (set! changed? #t)))
                (hashtable-set! tags (cadr (cadr x)) now))))]
         [(and (symbol? f) (hashtable-ref structs f #f))
@@ -1621,6 +1668,11 @@
          => (lambda (tag)
               (each (list-head (cdr x) 6))
               (hashtable-set! tags tag (list (if (for-all (lambda (a) (string=? (type-of a locals) "int")) (list-head (list-tail x 3) 4)) "int" "float"))))]
+        ;; what a date picker's change carries is (year month day), and a time picker's the minutes from midnight
+        [(and (equal? f '(lib date-picker)) (memv (length x) '(5 6)) (change-of (list-ref x 4)))
+         => (lambda (tag) (each (list-head (cdr x) 3)) (hashtable-set! tags tag (list "int[]")))]
+        [(and (equal? f '(lib time-picker)) (= (length x) 5) (change-of (list-ref x 4)))
+         => (lambda (tag) (each (list-head (cdr x) 3)) (hashtable-set! tags tag (list "int")))]
         [(and (equal? f '(lib event-fn)) (quoted? (cadr x)))
          (when (null? (hashtable-ref tags (cadr (cadr x)) '()))
            (hashtable-set! tags (cadr (cadr x)) (append (map (lambda (a) (type-of a locals)) (cddr x)) '("string"))))]
@@ -1646,7 +1698,10 @@
     (let ([v (thunk)]) (set! out saved) (cons (get-output-string port) v))))
 
 (define (str s) (let ([o (open-output-string)]) (write s o) (get-output-string o)))
-(define (float x) (if (and (number? x) (exact? x)) (string-append (number->string x) ".0") (number->string x)))
+;; 1/30, which Scheme has exactly, is the nearest float
+(define (float x) (cond [(and (number? x) (exact? x) (integer? x)) (string-append (number->string x) ".0")]
+                        [(and (number? x) (exact? x)) (number->string (inexact x))]
+                        [else (number->string x)]))
 (define (escaped s) (apply string-append (map (lambda (c) (case c [(#\" #\\ #\$) (string #\\ c)] [(#\newline) "\\n"] [else (string c)])) (string->list s))))
 (define (quoted-text s) (string-append "\"" (escaped s) "\""))
 (define infix '((+ . "+") (- . "-") (* . "*") (= . "==") (< . "<") (> . ">") (<= . "<=") (>= . ">=")))
@@ -2059,6 +2114,7 @@
        [(boolean? x) (if x "true" "false")]
        ;; a number of six figures in hex is a colour
        [(and (integer? x) (exact? x) (>= x #x100000)) (string-append "0x" (string-downcase (number->string x 16)))]
+       [(and (number? x) (exact? x) (not (integer? x))) (float x)]
        [(number? x) (number->string x)]
        [(symbol? x)
         (cond
@@ -2110,6 +2166,10 @@
                           (fail "two records of as many fields can not be told apart: " t))
                         (string-append (v (cadr x)) ".parts.len == " (number->string n)))]
                      [else "false"])))]
+       [(and (eq? (car x) 'vector-copy) (member (type-of (cadr x) locals) '("string[]" "int[]" "float[]")))
+        (string-append (cdr (assoc (type-of (cadr x) locals) '(("string[]" . "copy_texts") ("int[]" . "copy_ints") ("float[]" . "copy_floats")))) "(" (v (cadr x)) ")")]
+       [(and (eq? (car x) 'memv) (char? (cadr x)) (pair? (caddr x)) (eq? (car (caddr x)) 'string->list))
+        (string-append "has_char(" (value-as (cadr (caddr x)) "string" locals depth) ", " (number->string (char->integer (cadr x))) ")")]
        [(eq? (car x) 'vector-copy) (string-append "copy_part(" (v (cadr x)) ")")]
        [(eq? (car x) 'vector?) (string-append "is_vector(" (v (cadr x)) ")")]
        [(and (eq? (car x) 'vector-length) (datum? (cadr x) locals)) (string-append (v (cadr x)) ".parts.len")]
@@ -2179,6 +2239,11 @@
        ;; (cons dx dy), and its car and cdr
        [(and (eq? (car x) 'cons) (equal? (try (lambda () (type-of x locals))) "Pair"))
         (string-append "Pair { a: " (value-as (cadr x) "float" locals depth) ", b: " (value-as (caddr x) "float" locals depth) " }")]
+       [(and (memq (car x) '(car cdr)) (= 2 (length x)) (equal? (try (lambda () (type-of (cadr x) locals))) "FieldError"))
+        (string-append (v (cadr x)) (if (eq? (car x) 'car) ".key" ".text"))]
+       [(and (eq? (car x) 'cdr) (= 2 (length x)) (pair? (cadr x)) (eq? (car (cadr x)) 'assq) (= 3 (length (cadr x)))
+             (equal? (try (lambda () (type-of (caddr (cadr x)) locals))) "FieldError[]"))
+        (string-append "option_label(" (v (caddr (cadr x))) ", " (value-as (cadr (cadr x)) "string" locals depth) ")")]
        [(and (memq (car x) '(car cdr)) (equal? (try (lambda () (bare (type-of (cadr x) locals)))) "Pair"))
         (string-append (v (cadr x)) (if (eq? (car x) 'car) ".a" ".b"))]
        [(and (eq? (car x) 'cons) (pair-type? (or (try (lambda () (type-of x locals))) "")))
@@ -2523,7 +2588,9 @@
        [(and (memq (car x) '(mod modulo)) (= 3 (length x))) (string-append "imod(" (v (cadr x)) ", " (v (caddr x)) ")")]
        ;; the one of a list that is so far along it
        [(and (eq? (car x) 'list-ref) (= 3 (length x)) (let ([t (try (lambda () (type-of (cadr x) locals)))]) (and t (ends? (bare t) "[]") (not (starts? t "Part:")))))
-        (string-append (if (symbol? (cadr x)) (v (cadr x)) (let ([r (temp)]) (line depth r " = " (v (cadr x))) r)) "[" (v (caddr x)) "]")]
+        ;; a record's field that is a list is a place like a name: m.day[0]
+        (string-append (if (or (symbol? (cadr x)) (and (not sona-ways?) (eq? (car (cadr x)) 'field) (symbol? (cadr (cadr x))) (not (optional? (cadr x) locals))))
+                           (v (cadr x)) (let ([r (temp)]) (line depth r " = " (v (cadr x))) r)) "[" (v (caddr x)) "]")]
        ;; what case asks: is it one of these
        [(and (eq? (car x) 'member) (pair? (caddr x)) (eq? (car (caddr x)) 'quote) (for-all symbol? (cadr (caddr x))))
         (let ([a (if (optional? (cadr x) locals) (raw (cadr x) locals depth) (v (cadr x)))])
@@ -2764,17 +2831,26 @@
 (define (lib-call? x name) (and (pair? x) (equal? (car x) (list 'lib name))))
 (define (no x) (string-append "/* untranslated: " (str x) " */"))
 ;; An argument of a constructor, by what the manifest calls it
+;; Whether the app derives a theme whose spaces between things are its own,
+;; '(space sm 10): a gap or a padding by name is then the theme's the element
+;; is in, told as the view is laid out, and not Night's
+(define themed-gaps? #f)
+(define (own-gaps? x)
+  (and (pair? x)
+       (or (and (eq? (car x) 'quote) (pair? (cdr x)) (pair? (cadr x)) (list? (cadr x)) (= 3 (length (cadr x))) (eq? (car (cadr x)) 'space) (memq (cadr (cadr x)) '(xs sm md lg xl)) #t)
+           (own-gaps? (car x)) (own-gaps? (cdr x)))))
 (define (argument role x locals depth)
   (define (v) (value x locals depth))
   (define (token f) (cond [(number? x) (float x)] [(quoted? x) (string-append f "(" (word x) ")")] [else (v)]))
   (cond
     [(string=? role "key")
      (cond [(quoted? x) (word x)]
+           [(and (integer? x) (exact? x)) (str (number->string x))]
            [(string=? (type-of x locals) "string") (v)]
            [(and sona-ways? (optional? x locals)) (string-append "\"${" (raw x locals depth) (if (string=? (type-of x locals) "string?") " ?? \"#f\"}\"" " ?? 0}\""))]
            [(ends? (type-of x locals) "?") (string-append "\"${" (v) " ?? 0}\"")]
            [else (string-append "\"${" (v) "}\"")])]
-    [(member role '("gap" "padding" "pad" "start" "top" "end" "bottom")) (token "space")]
+    [(member role '("gap" "padding" "pad" "start" "top" "end" "bottom")) (token (if themed-gaps? "theme_space" "space"))]
     [(string=? role "radius") (token "radius")]
     [(string=? role "size") (if x (token "type_size") "0.0")]
     [(member role '("weight" "color")) (cond [(not x) "\"\""] [(quoted? x) (word x)] [else (no x)])]
@@ -2855,6 +2931,14 @@
      (for-each (lambda (k) (element (+ depth 1) k locals)) (cdr (caddr x)))
      (line depth "}")]
     [(and (pair? x) (eq? (car x) 'cons)) (element depth (cadr x) locals) (children depth (caddr x) locals)]
+    ;; those of one list or of another
+    [(and (pair? x) (eq? (car x) 'if) (= 4 (length x)))
+     (line depth "if " (truth (cadr x) locals depth) " {")
+     (children (+ depth 1) (caddr x) (narrowed (cadr x) #t locals))
+     (unless (equal? (cadddr x) '(quote ()))
+       (line depth "} else {")
+       (children (+ depth 1) (cadddr x) (narrowed (cadr x) #f locals)))
+     (line depth "}")]
     [(and (pair? x) (eq? (car x) 'map) (pair? (cadr x)) (eq? (car (cadr x)) 'lambda) (= 1 (length (cadr (cadr x)))))
      (let ([name (car (cadr (cadr x)))])
        (line depth "for " (snake name) " in " (value (caddr x) locals depth) " {")
@@ -2876,6 +2960,18 @@
 ;; each of its arguments is
 (define package-elements
   '((swatches/swatch-button "moi_swatches.swatch_button" ("key" "int" "flag" "message"))))
+;; '((night . "Night") (day . "Day")), the choices a control offers: the keys
+;; and what each is called, as two lists, or #f where it is not written out
+(define (options-text x locals depth)
+  (let ([items (and (pair? x) (eq? (car x) 'quote) (cadr x))])
+    (cond [(and (list? items) (pair? items)
+                (for-all (lambda (p) (and (pair? p) (or (symbol? (car p)) (string? (car p))) (string? (cdr p)))) items))
+           (string-append "[" (join (map (lambda (p) (str (if (symbol? (car p)) (symbol->string (car p)) (car p)))) items) ", ") "], ["
+                          (join (map (lambda (p) (quoted-text (cdr p))) items) ", ") "]")]
+          ;; the app's own (def rooms '((loft . "Loft") ...)), by name
+          [(equal? (try (lambda () (type-of x locals))) "FieldError[]")
+           (let ([v (value x locals depth)]) (string-append "option_keys(" v "), option_labels(" v ")"))]
+          [else #f])))
 ;; An element: a constructor's call with its children in its block, a
 ;; wrapper's with the element it is of in its, or a view of the app's own
 (define (element depth x locals)
@@ -2941,9 +3037,51 @@
        (line depth "revised(\"${datum_text(" deps ")}" revision "\") {")
        (element (+ depth 1) el locals)
        (line depth "}"))]
+    ;; moi/controls: a card is a solid panel
+    [(and (lib-head? x 'card) (memv (length x) '(3 4)))
+     (element depth `((lib surface) ,(cadr x) 'solid ,(if (= 4 (length x)) (caddr x) ''md) ,(car (last-pair x))) locals)]
+    ;; two things side by side, or one under the other where it is narrow
+    [(and (lib-head? x 'split-view) (= 7 (length x)))
+     (line depth "split_view(" (argument "key" (cadr x) locals depth) ", " (join (map (lambda (a) (value-as a "float" locals depth)) (list-head (cddr x) 3)) ", ") ") {")
+     (element (+ depth 1) (list-ref x 5) locals)
+     (element (+ depth 1) (list-ref x 6) locals)
+     (line depth "}")]
+    ;; (controls/grid key width minimum height gap children)
+    [(and (lib-head? x 'grid) (= 7 (length x)))
+     (line depth "grid(" (argument "key" (cadr x) locals depth) ", " (join (map (lambda (a) (value-as a "float" locals depth)) (list-head (cddr x) 4)) ", ") ") {")
+     (children (+ depth 1) (list-ref x 6) locals)
+     (line depth "}")]
+    [(and (lib-head? x 'list-tile) (= 5 (length x)))
+     (line depth "list_tile(" (argument "key" (cadr x) locals depth) ", " (value-as (caddr x) "string" locals depth) ", "
+           (if (cadddr x) (value-as (cadddr x) "string" locals depth) "\"\"") ", " (argument "message" (list-ref x 4) locals depth) ")")]
+    [(and (lib-head? x 'date-picker) (memv (length x) '(5 6)))
+     (line depth "date_picker(" (argument "key" (cadr x) locals depth) ", " (value-as (caddr x) "string" locals depth) ", " (value-as (cadddr x) "int[]" locals depth) ", "
+           (argument "change" (list-ref x 4) locals depth) (if (= 6 (length x)) (string-append ", " (value-as (list-ref x 5) "int" locals depth)) "") ")")]
+    [(and (lib-head? x 'time-picker) (= 5 (length x)))
+     (line depth "time_picker(" (argument "key" (cadr x) locals depth) ", " (value-as (caddr x) "string" locals depth) ", " (value-as (cadddr x) "int" locals depth) ", "
+           (argument "change" (list-ref x 4) locals depth) ")")]
+    [(and (lib-head? x 'dropdown) (= 8 (length x)) (options-text (cadddr x) locals depth))
+     => (lambda (items)
+          (line depth "dropdown(" (argument "key" (cadr x) locals depth) ", " (value-as (caddr x) "string" locals depth) ", " items ", " (value-as (list-ref x 4) "string" locals depth) ", "
+                (truth (list-ref x 5) locals depth) ", " (argument "message" (list-ref x 6) locals depth) ", " (argument "change" (list-ref x 7) locals depth) ")"))]
+    [(and (lib-head? x 'navigation-bar) (= 5 (length x)) (options-text (caddr x) locals depth))
+     => (lambda (items)
+          (line depth "navigation_bar(" (argument "key" (cadr x) locals depth) ", " items ", " (value-as (cadddr x) "string" locals depth) ", " (argument "change" (list-ref x 4) locals depth) ")"))]
+    [(and (lib-head? x 'toast) (= 3 (length x)))
+     (line depth "toast(" (argument "key" (cadr x) locals depth) ", " (value-as (caddr x) "string" locals depth) ")")]
+    [(and (lib-head? x 'snackbar) (= 5 (length x)))
+     (line depth "snackbar(" (argument "key" (cadr x) locals depth) ", " (value-as (caddr x) "string" locals depth) ", " (value-as (cadddr x) "string" locals depth) ", " (argument "message" (list-ref x 4) locals depth) ")")]
+    ;; a drawer at one side of what is there, when there is one
+    [(and (lib-head? x 'drawer) (memv (length x) '(6 7)) (quoted? (list-ref x 5)))
+     (line depth "modal_layer(" (argument "key" (cadr x) locals depth) ", " (word (list-ref x 5)) ", " (some-message (list-ref x 4) locals depth) ") {")
+     (line (+ depth 1) "modal_page() {")
+     (element (+ depth 2) (caddr x) locals)
+     (line (+ depth 1) "}")
+     (maybe-element (+ depth 1) (cadddr x) locals "modal_panel()")
+     (line depth "}")]
     ;; moi/navigation/ui: a dialog or a sheet over what is there, when there is one
-    [(and (or (lib-head? x 'navui/dialog) (lib-head? x 'navui/bottom-sheet)) (memv (length x) '(5 6)))
-     (line depth "modal_layer(" (argument "key" (cadr x) locals depth) ", " (if (lib-head? x 'navui/dialog) "\"dialog\"" "\"sheet\"") ", " (some-message (list-ref x 4) locals depth) ") {")
+    [(and (or (lib-head? x 'navui/dialog) (lib-head? x 'navui/bottom-sheet) (lib-head? x 'dialog) (lib-head? x 'bottom-sheet)) (memv (length x) '(5 6)))
+     (line depth "modal_layer(" (argument "key" (cadr x) locals depth) ", " (if (or (lib-head? x 'navui/dialog) (lib-head? x 'dialog)) "\"dialog\"" "\"sheet\"") ", " (some-message (list-ref x 4) locals depth) ") {")
      (line (+ depth 1) "modal_page() {")
      (element (+ depth 2) (caddr x) locals)
      (line (+ depth 1) "}")
@@ -3039,6 +3177,30 @@
      (line depth "scroll_request(" (truth (cadr x) locals depth) ", " (value-as (caddr x) "float" locals depth) ", " (value (cadddr x) locals depth) ") {")
      (element (+ depth 1) (list-ref x 4) locals)
      (line depth "}")]
+    ;; what a reader is told of an element, and how a field is typed in and what is wrong in it
+    [(and (or (lib-head? x 'semantic-group) (lib-head? x 'accessible-description) (lib-head? x 'tooltip)) (= 3 (length x)))
+     (line depth (snake (cadar x)) "(" (value-as (cadr x) "string" locals depth) ") {")
+     (element (+ depth 1) (caddr x) locals)
+     (line depth "}")]
+    [(and (lib-head? x 'decorative) (= 3 (length x)))
+     (line depth "decorative(" (truth (cadr x) locals depth) ") {")
+     (element (+ depth 1) (caddr x) locals)
+     (line depth "}")]
+    [(and (lib-head? x 'input-mode) (= 3 (length x)))
+     (line depth "input_mode(" (if (quoted? (cadr x)) (word (cadr x)) (value-as (cadr x) "string" locals depth)) ") {")
+     (element (+ depth 1) (caddr x) locals)
+     (line depth "}")]
+    [(and (lib-head? x 'validation-error) (= 3 (length x)))
+     (line depth "validation_error(" (value-as (cadr x) "string?" locals depth) ") {")
+     (element (+ depth 1) (caddr x) locals)
+     (line depth "}")]
+    ;; (ui's (animate :move)): the curve the theme has by that name, spring being bounce
+    [(and (lib-head? x 'transition) (lib-call? (cadr x) 'curve) (quoted? (cadr (cadr x))))
+     (element depth (list (car x) (if (eq? (cadr (cadr (cadr x))) 'spring) ''bounce (cadr (cadr x))) (caddr x)) locals)]
+    ;; (controls/segmented key items value choose): a button for each of the items
+    [(and (lib-head? x 'segmented) (= 5 (length x)) (options-text (caddr x) locals depth))
+     => (lambda (items)
+          (line depth "segmented(" (argument "key" (cadr x) locals depth) ", " items ", " (value-as (cadddr x) "string" locals depth) ", " (argument "change" (list-ref x 4) locals depth) ")"))]
     ;; a transition by a curve of the app's own
     [(and (lib-head? x 'transition) (eq? (cadr x) #f)) (element depth (caddr x) locals)]
     [(and (lib-head? x 'transition) (not (quoted? (cadr x))))
@@ -3124,6 +3286,9 @@
     ;; (write x), in what is being put together as a string
     [(and (pair? x) (eq? (car x) 'write) (= 2 (length x)) sink)
      (line depth sink " = \"${" sink "}${datum_text(" (value-as (cadr x) "Datum" locals depth) ")}\"")]
+    ;; (vector-set! v i x), of a vector whose things are all of a kind
+    [(and (pair? x) (eq? (car x) 'vector-set!) (= 4 (length x)) (symbol? (cadr x)) (ends? (or (try (lambda () (type-of (cadr x) locals))) "") "[]"))
+     (line depth (var-name (cadr x) locals) "[" (value-as (caddr x) "int" locals depth) "] = " (value-as (cadddr x) (elem (type-of (cadr x) locals)) locals depth))]
     [(and (pair? x) (eq? (car x) 'vector-set!) (= 4 (length x)) (symbol? (cadr x)) (datum? (cadr x) locals))
      (line depth (snake (cadr x)) ".parts[" (value (caddr x) locals depth) "] = " (part (cadddr x) locals depth))]
     [(or (lib-head? x 'db/execute!) (lib-head? x 'db/query)) (line depth (value x locals depth))]
@@ -3463,7 +3628,7 @@
      (result (+ depth 1) (caddr x) locals t)
      (line depth "}")
      (result depth (cadddr x) locals t)]
-    [(and (not giving) (ends? t "[]") (pair? x) (eq? (car x) 'quote) (or (vector? (cadr x)) (pair? (cadr x))) (not (catalog? (cadr x))) (not (string=? t "Datum[]")))
+    [(and (not giving) (ends? t "[]") (pair? x) (eq? (car x) 'quote) (or (vector? (cadr x)) (pair? (cadr x))) (not (catalog? (cadr x))) (not (string=? t "Datum[]")) (not (string=? t "FieldError[]")))
      (let ([r (temp)])
        (line depth r " = make([]" (written (elem t)) ", 0)")
        (for-each (lambda (a) (line depth r ".push(" (value-as a (elem t) locals depth) ")")) (if (vector? (cadr x)) (vector->list (cadr x)) (cadr x)))
@@ -3693,6 +3858,7 @@
        ;; what port.inc says of a field that its Scheme leaves to its values
        (for-each (lambda (f) (let ([said (assq (car f) (cond [(assq (capital name) declared-fields) => cdr] [else '()]))]) (when said (set-cdr! f (cadr said))))) fields)
        (for-each (lambda (f) (when (and (pair? f) (pair? (cadr f)) (eq? (car (cadr f)) 'quote) (symbol? (cadr (cadr f)))) (set! symbolic (cons (cons (capital name) (car f)) symbolic)))) (cddr x))
+       (for-each (lambda (f) (when (and (pair? f) (pair? (cadr f)) (not (eq? (car (cadr f)) 'quote))) (set! computed-defaults (cons (cadr f) computed-defaults)))) (cddr x))
        (hashtable-set! records name (capital name))
        (hashtable-set! kinds (capital name) 'struct)
        (hashtable-set! structs (capital name) fields)
@@ -3725,6 +3891,8 @@
                     [(and (pair? body) (eq? (car body) 'lambda) (list? (cadr body)) (> (length (cadr body)) 1)) 'inline]
                     [(handed? params body) 'inline]
                     [(and (pair? body) (pair? (car body)) (eq? (caar body) 'lib) (pair? params) (equal? (cdr body) params)) 'inline]
+                    ;; one that gives what makes a message of a value, (state/event-fn :change i)
+                    [(and (lib-call? body 'event-fn) (pair? (cdr body)) (quoted? (cadr body))) 'inline]
                     [else 'fn])
               params body))]
     [(defview)
@@ -3854,6 +4022,7 @@
     (cond [(assq 'opaque config) => (lambda (h) (set! opaque-types (map (lambda (e) (cons (symbol->string (car e)) (cdr e))) (cdr h))))])
     (let* ([files (library-files source (cdar forms))]
            [_ (set! own-errors (errors-in (cons forms (map read-moi files))))]
+           [_ (set! themed-gaps? (own-gaps? (cons forms (map read-moi files))))]
            ;; a library's forms: (library name (export ...) (import ...) form ...)
            [forms-of (lambda (file) (cddddr (car (read-moi file))))]
            [renames (let each ([files files])

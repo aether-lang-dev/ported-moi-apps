@@ -67,6 +67,8 @@
   ;;   &player=fullscreen  a key pressed in the player's own window, which the
   ;;                       app has when next it asks (mpv.sls)
   ;;   &clipboard=text     text put on the clipboard, by somebody else
+  ;;   &camera=ready       what has become of the stand-in camera's stream: ready,
+  ;;                       denied or disconnected; &camera=frame, a picture from it
   ;;
   ;; After the elements it writes what each of them that has a painter of its
   ;; own paints: a line for each box, picture, label or shape, with where moi's
@@ -278,6 +280,8 @@
                   (step! (list 'media (string->symbol (if j (substring told 0 j) told)) (and j (string->number (rest told j))))))]
                [(and told (eq? name 'player)) (key-asked! (string->symbol told))]
                [(and told (eq? name 'clipboard)) (clip:write-text! (spaced told))]
+               ;; &camera=ready: what has become of the stand-in camera's stream (camera.sls)
+               [(and told (eq? name 'camera)) (camera-told! (string->symbol told))]
                [else (step! (if i (list name (rest spec i)) (list name)))]))]
           [(cut spec #\~)
            => (lambda (i)

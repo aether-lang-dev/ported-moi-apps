@@ -39,6 +39,17 @@ How [`tools/aether.ss`](tools/aether.ss) turns one of
   whatever the case; a function of the app's that is asked after before it
   is defined; and words that are never true on a desktop
   (`playback/document-provider?`), with what hangs on them left out.
+  With the last four, Themes, Editor, Camera and Studio, came: a record's
+  default that is worked out each time one is made, `(today)`; a vector of
+  things of one kind copied and set in; the choices a control offers,
+  `'((loft . "Loft") ...)`, as a list by name or two lists written out, and
+  `(cdr (assq key choices))`; a function that only gives what makes a
+  message, `(state/event-fn :change i)`, written out where it is called; a
+  painter that is a function by name; a part of a message that is `#f` where
+  one view makes it and a word where another does; `1/30` as a float; children
+  that are those of one list or of another; and, where an app derives a theme
+  whose gaps are its own, a gap by name left to be worked out in the theme the
+  element is in (`theme_space`).
 - `moi_ui.ae` — his view tree, hand-written: laid out by his rules
   (`layout.sls`, `tree.sls`) and painted as his default painter does
   (`view.sls`), through AeVG. So far: inset, surface, column, row, stack,
@@ -84,6 +95,17 @@ How [`tools/aether.ss`](tools/aether.ss) turns one of
   clipboard read; dotted pairs read and written; and, where the check
   stands in for them, the window's title bar and buttons, the system's
   media session and the network.
+  And for the last four: of moi/controls a segmented control, a card, a
+  dropdown, a calendar (`date_picker`), a time's two sliders, a grid, two
+  things side by side or one under the other (`split_view`), the bar of
+  places at the foot of a page, a word at the foot of the page with or
+  without a button, and a drawer; of moi/view a grid of cells all of a size,
+  a row of a list, a control that shows what is chosen, a field's kind and
+  what is wrong with it in up to three lines, what a reader is told (kept,
+  read by nothing) and a hint (kept, not shown); the arrow keys round a
+  group of controls; a theme with its type scaled; what the user has asked of
+  the system, by the environment; and moi/camera, which says there is no
+  camera, and under the check is a stand-in.
 - `packages/` — moi's packages that an app uses, in Aether: see below.
 - `moi_theme.ae` — his Night, Day and High contrast themes, their values read
   out of moi by `tools/aether.ss --theme`. Night and Day differ only in
@@ -95,7 +117,7 @@ How [`tools/aether.ss`](tools/aether.ss) turns one of
   check. It is where a type the translator can not see goes: Folio says what
   four of its words give, which take a note apart, a note being a vector of
   four things that its Scheme does not name; the other twelve of the first
-  thirteen need none. Sona has a `hand.inc` beside it, for what is said of
+  thirteen need none, nor do the last four. Sona has a `hand.inc` beside it, for what is said of
   it at more length: which of its functions are written by hand (`hand.ae`,
   which the translator puts in before `main`), what its records' fields
   hold, a name for what may be one record or another, and what some
@@ -127,7 +149,8 @@ elements:
   A thread finds its scope in his by a parameter of the thread; here a
   function that asks for it is handed it, `scope`, by the translator.
 
-None of the first thirteen has a hand-written part or a `fixups.patch`.
+None of the first thirteen, nor of the last four, has a hand-written part
+or a `fixups.patch`.
 Sona has a hand-written part, some 500 of its 3,300 lines written again in
 `sona/hand.ae` ([which, and why](sona/README.md#what-is-written-by-hand)),
 and no patch.

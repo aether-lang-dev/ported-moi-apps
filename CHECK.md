@@ -51,7 +51,7 @@ step is one of:
   opens the app with, `&window=maximized` what the window has become,
   `&media=next` and `&media=seek:30` the system's media controls,
   `&player=name` a key in the player's own window, `&clipboard=text` what is
-  on the clipboard.
+  on the clipboard, `&camera=ready` what has become of the stand-in camera.
 - `&pause`, `&resume`, `&stop`: what his host tells an app that is put aside,
   taken up again and ended. What `stop` asks for is done as his loop does it
   while it closes, work waited for included. `&open-url=moi-folio://note/2`
@@ -96,7 +96,8 @@ SDL, which moi's host asks, takes for the user's home on macOS, and
 `XDG_DATA_HOME` elsewhere. Nothing of the user's is read or written. A
 fixture there goes where the app keeps its files, and one named `x.db.sql`
 is the SQL that makes the SQLite file `x.db`, which the `sqlite3` command is
-given.
+given. An app that keeps its files by a name of its own whatever it is told,
+as Camera does, says the name, `(kept "Camera")`, and its fixtures go there.
 
 An SQLite file is the one thing that is not compared byte for byte: SQLite
 writes its own version into the file, and moi's host has another than
@@ -123,6 +124,23 @@ system's media session, the window's title bar and buttons (`window.sls`),
 and the network (`http.sls`: the answer to a request is a file of the port's
 `http/`, and nothing is sent). Time for these is the seconds the steps
 `+seconds` let go by, and `(random n)` gives the same numbers every run.
+
+A camera is stood in for too, and more strictly: no camera is opened by the
+check, none is looked for, and nobody is asked whether one may be used. His
+copy of Camera is given `tools/aether/camera.sls` in place of his
+`moi/camera`, so his native camera code is not in what runs, and the port's
+runtime has the same stand-in. With nothing said there is no camera;
+`MOI_CAMERA=front,back` in a run's `env` is the cameras there are taken to
+be, and `MOI_CAMERA_ANSWER` what opening one gives, `pending` where it says
+nothing. The steps `&camera=ready`, `&camera=denied`,
+`&camera=disconnected` and `&camera=frame` are the user's answer, the camera
+gone, and a picture come from it. What the app asks of it is noted and
+compared, and the photo it saves is the stand-in's own bytes on both sides.
+
+What the user has asked of the system, more contrast and larger type, is
+not asked of this machine: `MOI_CONTRAST=1` and `MOI_TEXT_SCALE=1.5` in a
+run's `env` say it to both sides, and with neither it is no and 1
+(`tools/aether/system.sls` for his).
 
 What an app paints itself is compared too. When the elements have been
 written, each of them that has a painter of its own is asked to paint, on
@@ -229,6 +247,20 @@ What that does not hold:
   the port asks `pmset` how full the battery is, every fifteen seconds as
   the app asks; elsewhere, and for the accelerometer everywhere, there is
   none. Nothing checks either.
+- A camera, at all: finding one, the system's question, frames, the picture
+  turned upright and drawn, and the PNG of it are his native code, which the
+  check leaves out and the port has not got. In a window the port says there
+  is no camera. See [camera/README.md](camera/README.md) and
+  [GAPS.md](GAPS.md).
+- What the user has asked of the system in a window: the port knows it only
+  by `MOI_CONTRAST` and `MOI_TEXT_SCALE`, where his asks the system.
+- A hint by a control (`tooltip`): kept, and not shown. A panel's glass:
+  drawn solid. What a screen reader is told: nothing reads the port's
+  elements.
+- A size or a radius by its name in a theme an app derives, where it is
+  given to `typography` or `corner_radius`: it is Night's. A gap or a padding
+  by name is the derived theme's, and so are an element's own type, corners
+  and height; Themes changes those, and nothing here the others.
 - The clipboard failing. aether-ui's word says nothing of whether the text
   was put there, so Palette always says Copied; moi's headless host never
   fails either.
@@ -269,7 +301,7 @@ What that does not hold:
   has one to check it by.
 - What `moi_ui.ae` does not do at all yet: the bar that shows how far a
   view is scrolled, scrolling by the keyboard, a window that changes its size while it is open, cutting what is in an element to it (`clip-children`), cutting text
-  too long for its box, an error message of more than one line, and a
+  too long for its box, and a
   form putting the keyboard in its first field in error.
 
 ## What each port's check goes through
@@ -290,6 +322,10 @@ What that does not hold:
 | [`folio`](folio/) | `examples/folio` (`main.moi`, `folio/`: `model`, `view`, `messages`) | translated, no fixups, its card's painter too, with one package and moi's SQLite library; some 20 to 60 elements as his, and what each card paints, at first and after each of 190 steps in seven runs: a link followed when the notebook has opened, and six not taken; folders, search with accents, an emoji and Persian, a note typed, moved by the sheet, saved, left with the dialog; Persian and back, everywhere; the edge dragged back; the draft's timer, pause and stop; a list scrolled; Tab and Enter; a notebook kept with a note open, one whose place is gone, one of a later version and a file that is none. What is in the two SQLite files is the same after every step |
 | [`daybreak`](daybreak/) | `examples/daybreak` (`main.moi`, `day/`: `model`, `store`, `view`, `agenda`, `sheets`, `editor`, `sky`, `art`) | translated, no fixups, its painters too, with two packages; some 40 elements as his, and what each paints, at first and after each of 117 steps in four runs: tasks done, starred, added with a date, a category and a time refused and then taken, edited, deleted, brought back by Undo or not in time, sorted, filtered, cleared; the calendar; day and night; the timers; the sound; the wheel, a long press, a sheet dragged away, Escape and Tab; a file of version 1, one that is broken with its backup good, and both broken. The files are his byte for byte |
 | [`sona`](sona/) | `examples/sona` (`main.moi`, and the 22 files of `sona/`) | translated, no fixups, its painters too, but for some 500 of its 3,300 lines, written again by hand in `hand.ae`; with five packages, the player written afresh on libmpv; some 60 to 110 elements as his, what each paints and what is asked of the player, the window, the media session and the network, at first and after each of 461 steps in nine runs: the library scanned, browsed and searched; a track played, sought, ended, shuffled and repeated by a stand-in player; the queue and playlists; every menu, closed three ways; subtitles, from a file and from OpenSubtitles off the disk; volume and its settling; day, the panel pinned; full screen, taps, drags and the wheel; drops, the system's controls; Linux's window buttons; three smaller windows; settings damaged, lost, kept and old. The files are his byte for byte, and `library.db` row for row. In a window it plays music and video, by libmpv |
+| [`themes`](themes/) | `examples/themes.moi` | translated, no fixups; 18 elements as his, at first and after each of 29 steps in two runs: Night, Day and High contrast by the pointer and by the arrow keys, round the end; a name typed; square corners and larger type, each a theme derived from the one chosen, in each palette, with the type's size, the corners and the gaps his; Tab, Enter, Reset; and a window too narrow for the three names |
+| [`editor`](editor/) | `examples/editor.moi` | translated, no fixups; 10 to 12 elements as his, and what is in each field, at first and after each of 30 steps in three runs: text typed in a field of several lines, Enter there and in a field that is wrong; an email with no @, told so, and emptied by the button in it, the keyboard left in the field; a password as dots; BackSpace, Tab, Reset; High contrast and type half as large again, the message in two lines; a narrow window, scrolled. What the system is asked is told to both |
+| [`camera`](camera/) | `examples/camera.moi` | translated, no fixups, its painter too; 6 elements as his, what the preview paints and what is asked of the camera, at first and after each of 50 steps in five runs, with a stand-in camera on both sides and none opened: no camera; two, waiting, answered, a picture, the photo saved, closed, refused, gone, the app put aside and ended; one that answers at once; one refused; a save that fails. The photo's file is his byte for byte, and is the stand-in's |
+| [`studio`](studio/) | `examples/studio.moi` | translated, no fixups; some 90 elements as his, at first and after each of 89 steps in three runs: a day picked, the months each way, the time by two sliders and the keyboard, the room's list opened, scrolled and chosen from, Undo and the timer after it, the Rooms page, the drawer, the sheet and the dialog each opened and closed three ways, Reset, Tab and Enter with the keyboard going where his does; a window of 900 by 700, where it is two columns, and one of 300 by 420 |
 
 Daybreak's model was held to his in moi's Chez as well: some half a million
 events made at random, 1,500 lists of them at a time, each followed by all
