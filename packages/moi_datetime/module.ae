@@ -5,8 +5,9 @@
 //   d = moi_datetime.local_date(moi_datetime.utc(), 1710892800, "jalali")
 //   moi_datetime.format_date(d, "fa")         // ۱۴۰۳/۰۱/۰۱
 //
-// std.time.calendar has the Gregorian calendar and does its part here; what
-// is translated is the Jalali one, which it has not, and the two locales.
+// std.time.calendar has the Gregorian calendar and std.time.jalali the
+// Jalali one, itself made from moi-datetime, and they do their parts here;
+// what is translated is the two as one kind of date, and the two locales.
 // Years are 1 to 9999 Gregorian and 1278 to 1479 Jalali. A value out of
 // range is a panic, as it is an error raised in moi-datetime.
 //
@@ -21,6 +22,7 @@
 
 import std.string
 import std.time.calendar
+import std.time.jalali
 
 exports (
     Date, Zone, date, convert, leap_year, days_in_month,
@@ -45,24 +47,17 @@ check_year(cal: string, y: int) {
     if y < first_year(cal) || y > last_year(cal) { panic("datetime: year outside calendar range: ${cal} ${y}") }
 }
 
-// Whether a year of the cycle of 33, from 0, is a leap year
-cycle_leap(k: int) -> bool {
-    return k == 1 || k == 5 || k == 9 || k == 13 || k == 17 || k == 22 || k == 26 || k == 30
-}
-
 leap_year(cal: string, y: int) -> bool {
     check_year(cal, y)
     if cal == "gregorian" { return calendar.is_leap_year(y) }
-    return cycle_leap(y % 33)
+    return jalali.is_leap_year(y)
 }
 
 days_in_month(cal: string, y: int, m: int) -> int {
     check_year(cal, y)
     if m < 1 || m > 12 { panic("datetime: month outside 1..12: ${m}") }
     if cal == "gregorian" { return calendar.days_in_month(y, m) }
-    if m <= 6 { return 31 }
-    if m == 12 && !leap_year(cal, y) { return 29 }
-    return 30
+    return jalali.days_in_month(y, m)
 }
 
 date(cal: string, y: int, m: int, d: int) -> Date {
@@ -75,22 +70,16 @@ gregorian_day(y: int, m: int, d: int) -> int {
     return (calendar.to_unix(calendar.from_civil(y, m, d, 0, 0, 0)) / 86400) as int
 }
 
-// Borkowski's 33 year interval, which holds for the years here and is not to
-// be carried on into others: the days before year y of it
-jalali_days(y: int) -> int {
-    n = y - 1
-    leaps = 0
-    for k in 0..(n % 33 + 1) { if cycle_leap(k) { leaps = leaps + 1 } }
-    return n * 365 + 8 * (n / 33) + leaps
+// Days from 1970-01-01 to a Jalali date that is one
+jalali_day(y: int, m: int, d: int) -> int {
+    t, err = jalali.to_unix(y, m, d)
+    if err != "" { panic("datetime: invalid date: jalali ${y} ${m} ${d}") }
+    return (t / 86400) as int
 }
-
-// Days from 1970-01-01 to the first of Farvardin: 1403-01-01 was 2024-03-20
-jalali_start(y: int) -> int { return gregorian_day(2024, 3, 20) - jalali_days(1403) + jalali_days(y) }
 
 day_index(d: Date) -> int {
     if d.calendar == "gregorian" { return gregorian_day(d.year, d.month, d.day) }
-    m = d.month - 1
-    return jalali_start(d.year) + d.day - 1 + 30 * m + if m < 6 { m } else { 6 }
+    return jalali_day(d.year, d.month, d.day)
 }
 
 from_index(cal: string, day: int) -> Date {
@@ -100,20 +89,9 @@ from_index(cal: string, day: int) -> Date {
         c = calendar.from_unix((day as long) * 86400)
         return Date { calendar: cal, year: c.year, month: c.month, day: c.day }
     }
-    lo = first_year(cal)
-    hi = last_year(cal) + 1
-    if day < jalali_start(lo) || day >= jalali_start(hi) { panic("datetime: day outside calendar range: ${day} ${cal}") }
-    while lo + 1 < hi {
-        mid = (lo + hi) / 2
-        if day < jalali_start(mid) { hi = mid } else { lo = mid }
-    }
-    m = 1
-    n = day - jalali_start(lo)
-    while n >= days_in_month(cal, lo, m) {
-        n = n - days_in_month(cal, lo, m)
-        m = m + 1
-    }
-    return Date { calendar: cal, year: lo, month: m, day: n + 1 }
+    j, err = jalali.from_unix((day as long) * 86400)
+    if err != "" { panic("datetime: day outside calendar range: ${day} ${cal}") }
+    return Date { calendar: cal, year: j.year, month: j.month, day: j.day }
 }
 
 // The same day in the other calendar

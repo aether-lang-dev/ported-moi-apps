@@ -26,10 +26,10 @@
 //
 // What is written is what Chez's (format "~s" ...) writes, byte for byte:
 // (moi-settings 1 ((likes "a") (gain . 0.72) (day . #f))) with no newline.
-// The file is his (moi files) snapshot: the text is put in a file beside it
-// (.moi-<pid>-<random>.tmp) that is then renamed over it, the file that was
-// there kept first as <name>.prev by the same two steps, and only where it
-// was read and found good. restore reads the file, and .prev where the file
+// The file is his (moi files) snapshot, kept by Aether's std.recoverable,
+// which was made from this: the text is put in a file beside it that is
+// then renamed over it, the file that was there kept first as <name>.prev by
+// the same two steps, and only where it was read and found good. restore reads the file, and .prev where the file
 // is not good; where one is there and neither is good it panics and both are
 // left as they were, and so does save. A file of a newer revision is no
 // damage: both panic "settings: upgrade required, newer settings preserved".
@@ -48,10 +48,8 @@
 // one; the smallest fractions, which Chez writes as 5e-324|1, are written
 // 5e-324.
 //
-// It stands alone: moi_ui.ae's reader has no fractions and no dotted pairs,
-// and its Part does not tell 1 from 1.0, so this has a reader and a writer of
-// its own. Aether's std.recoverable (not in 0.1020.0) keeps a file and the
-// one before it too; this could sit on it later, if it writes what he does.
+// The reader and writer of his data are its own: moi_ui.ae's reader has no
+// fractions and no dotted pairs, and its Part does not tell 1 from 1.0.
 //
 // Translated from moi-settings (src/moi-settings.sls,
 // src/moi-settings/store.sls) and moi's scheme/moi/files.sls,
@@ -60,9 +58,8 @@
 
 import std.fs
 import std.fs (fs_is_symlink)
-import std.math (math_random_int)
 import std.mem
-import std.os
+import std.recoverable
 import std.strbuilder
 import std.string
 import std.string (string_length, string_char_at, string_substring)
@@ -1019,70 +1016,34 @@ resolve(root: string, name: string) -> string {
     return path
 }
 
-parent_of(path: string) -> string {
-    i = string_length(path) - 1
-    while i > 0 && string_char_at(path, i) != 47 { i = i - 1 }
-    return string_substring(path, 0, i)
-}
-
-// write-bytes!: all of it in a file beside, which then takes the name
-write_bytes(root: string, name: string, data: byte[]) {
-    path = resolve(root, name)
-    temporary = "${parent_of(path)}/.moi-${string.to_lower(hex(os.getpid()))}-${string.to_lower(hex(math_random_int(0, 1073741823)))}.tmp"
-    err = fs.write_binary(temporary, data)
-    if err != "" {
-        fs.delete(temporary)
-        panic("write-bytes!: ${err}")
-    }
-    if fs.rename(temporary, path) != "" {
-        fs.delete(temporary)
-        panic("move!: could not replace file ${temporary} ${path}")
-    }
-}
-
-const copy_none = 0
-const copy_good = 1
-const copy_invalid = 2
-const copy_newer = 3
-
-// One copy as it is on disk: which of those it is, what it holds and its
-// bytes
-struct Copy { status: int, entries: Entry[], data: byte[] }
-
-load_copy(schema: Schema, root: string, name: string) -> Copy {
-    nothing = make([]Entry, 0)
-    file = resolve(root, name)
-    if fs.exists(file) != 1 { return Copy { status: copy_none, entries: nothing, data: [] } }
-    data, err = fs.read_bytes(file)
-    if err != "" { panic("read-snapshot: ${string.concat(err, "")}") }
-    if data.len > limit { panic("read-snapshot: snapshot exceeds 1 MiB ${name}") }
+// Whether a copy's text is good, damaged or of a newer revision, as
+// std.recoverable asks of each copy it finds
+verdict(schema: Schema, text: string) -> int {
+    data = string.bytes(text)
     // Chez's utf8->string drops a byte order mark, and the text is then not
     // the bytes
-    if data.len >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF { return Copy { status: copy_invalid, entries: nothing, data: data } }
+    if data.len >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF { return recoverable.DAMAGED }
     codes, ok = codes_of(data)
-    if !ok { return Copy { status: copy_invalid, entries: nothing, data: data } }
-    status = copy_invalid
-    entries = nothing
+    if !ok { return recoverable.DAMAGED }
+    answer = recoverable.DAMAGED
     try {
-        got, newer = decoded(schema, codes)
-        entries = got
-        status = if newer { copy_newer } else { copy_good }
+        _got, newer = decoded(schema, codes)
+        answer = if newer { recoverable.NEWER } else { recoverable.GOOD }
     } catch reason {
-        status = copy_invalid
+        answer = recoverable.DAMAGED
     }
-    return Copy { status: status, entries: entries, data: data }
+    return answer
 }
 
-// The file, or the one before it where the file is not good, and which
-snapshot(schema: Schema, root: string, name: string) -> (Copy, string) {
-    current = load_copy(schema, root, name)
-    if current.status == copy_newer { panic("settings: upgrade required, newer settings preserved") }
-    if current.status == copy_good { return current, "current" }
-    previous = load_copy(schema, root, "${name}.prev")
-    if previous.status == copy_newer { panic("settings: upgrade required, newer settings preserved") }
-    if previous.status == copy_good { return previous, "previous" }
-    if current.status != copy_none || previous.status != copy_none { panic("read-snapshot: no valid copy, originals preserved ${name}") }
-    return current, "missing"
+// std.recoverable's error, in the words moi-settings raises
+refused(err: string, name: string) {
+    if string.contains(err, "from a newer version") == 1 { panic("settings: upgrade required, newer settings preserved") }
+    if string.contains(err, "no good copy") == 1 { panic("read-snapshot: no valid copy, originals preserved ${name}") }
+    if string.contains(err, "more than ${limit} bytes") == 1 {
+        which = if string.contains(err, ".prev: more than") == 1 { "${name}.prev" } else { name }
+        panic("read-snapshot: snapshot exceeds 1 MiB ${which}")
+    }
+    panic("read-snapshot: ${err}")
 }
 
 // What is kept under a root by a name, and where it was: "current" the file,
@@ -1091,9 +1052,12 @@ snapshot(schema: Schema, root: string, name: string) -> (Copy, string) {
 // It panics where a file is there and neither is good, and where one is of a
 // newer revision.
 restore(schema: Schema, root: string, name: string) -> (Entry[], string) {
-    found, origin = snapshot(schema, root, name)
-    if origin == "missing" { return defaults(schema), origin }
-    return found.entries, origin
+    text, origin, err = recoverable.read(resolve(root, name), |copy: string| { return verdict(schema, copy) })
+    if err != "" { refused(err, name) }
+    if origin == recoverable.MISSING { return defaults(schema), "missing" }
+    codes, _ok = codes_of(string.bytes(text))
+    found, _newer = decoded(schema, codes)
+    return found, if origin == recoverable.CURRENT { "current" } else { "previous" }
 }
 
 // his save!: the entries kept under a root by a name, the file that was there
@@ -1107,7 +1071,6 @@ save(schema: Schema, root: string, name: string, data: Entry[]) {
     if !ok { panic("decode: text is not UTF-8") }
     _validated, newer = decoded(schema, codes)
     if newer { panic("settings: upgrade required, newer settings preserved") }
-    found, origin = snapshot(schema, root, name)
-    if origin == "current" { write_bytes(root, "${name}.prev", found.data) }
-    write_bytes(root, name, bytes)
+    err = recoverable.write(resolve(root, name), kept, |copy: string| { return verdict(schema, copy) })
+    if err != "" { refused(err, name) }
 }
