@@ -2,7 +2,7 @@
 
 Translating moi's apps finds what Aether, its standard library, aether-ui
 (AeVG with it) and ae3d have no short way to say. This lists only what is
-open as of Aether 0.1025.0 and aether-ui `5d04d6c4`: each gap with the app
+open as of Aether 0.1025.0 and aether-ui `bf09173a`: each gap with the app
 that found it, what the port does instead, and where it stands. What was
 found and has since been fixed, and what turned out to be no gap, is in this
 file's history in git.
