@@ -5559,11 +5559,11 @@ video_size() -> Bounds {
     return bounds(0.0, 0.0, moi_playback.video_width() as float, moi_playback.video_height() as float)
 }
 
-// (playback/fullscreen! on): the app lays itself out for the whole window.
-// The window is not made to fill the screen: the runtime has no word for it.
+// (playback/fullscreen! on): the app lays itself out for the whole window,
+// and the window is given the whole screen
 video_fullscreen(on: bool) -> bool {
     if checking() { check_note("playback fullscreen ${on}") }
-    return true
+    return window_fullscreen(primary_window(), on)
 }
 
 // (playback/hide-video!): the picture is drawn only where a painter asks

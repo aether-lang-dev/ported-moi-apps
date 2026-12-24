@@ -33,7 +33,7 @@ speaker.
 
 | Module | From | What it is | Not in it |
 |---|---|---|---|
-| `packages/moi_settings` | `moi-settings` 0.4.0 | a schema of fields with defaults and rules, a revision and a migration; the text of some settings; a file saved with the one before it kept as `.prev`, and restored from either. The file keeping is `std.recoverable`'s. Written by his Scheme and by this, 48 files are the same byte for byte | `open`, `get`, `set!` and `snapshot`, and the save done off the thread; numbers Scheme reads and Sona does not write (`1/2`, `#x1F`, more than 64 bits). It could sit on Aether's `std.recoverable`, which no release has yet |
+| `packages/moi_settings` | `moi-settings` 0.4.0 | a schema of fields with defaults and rules, a revision and a migration; the text of some settings; a file saved with the one before it kept as `.prev`, and restored from either. The file keeping is `std.recoverable`'s. Written by his Scheme and by this, 48 files are the same byte for byte | `open`, `get`, `set!` and `snapshot`, and the save done off the thread; numbers Scheme reads and Sona does not write (`1/2`, `#x1F`, more than 64 bits). |
 | `packages/moi_metadata` | `moi-metadata` 0.5.0 | a folder's entries, with a version of each; a file's title, artist, album and length; its cover as pixels. His native code for macOS and Linux, unchanged, behind an Aether module | Windows and Android; a bitmap of the cover, which is the runtime's to make. Linux is not tried |
 | `packages/moi_icons` | `moi-icons` 0.5.0 | his 32 icons, where each is, and each drawn about a point in a colour, by the runtime's `canvas_svg` | nothing |
 | `packages/moi_playback` | `moi-playback` 0.6.0 | a file loaded, played, paused, sought and closed, how far and how long, volume, speed, the picture's size, over `moi_mpv` | the pickers, which are `moi/documents`'; `video!` and `fullscreen!`, which are a window's; Android's documents |
@@ -61,9 +61,10 @@ RGB, with a saturation and a value for each shade that were fitted to those
 beside it, so `port.sh` links `moi_ui.ae` and `moi_theme.ae` there
 ([GAPS.md](../GAPS.md)).
 
-`std.encoding` has a `csv_split`, which knows no quotes, so it is not used;
-Aether's library has nothing for a calendar but the Gregorian, for a PDF,
-for a form or for a catalog of messages. See [GAPS.md](../GAPS.md).
+Aether's library has `std.csv`, `std.time.jalali` and `std.recoverable`
+now, the first two made from these packages, and `moi_csv`, `moi_datetime`
+and `moi_settings` sit on them. It has nothing for a PDF, for a form or for
+a catalog of messages. See [GAPS.md](../GAPS.md).
 
 Daybreak's own files are not copied. Its landscape, balloon and icons were
 drawn for it, and its sound is what `tests/tone.ss` of moi-sound writes, byte

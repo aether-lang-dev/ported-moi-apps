@@ -77,7 +77,7 @@ The package's colours are the textbook's HSV to RGB, with a saturation and a val
 
 A swatch is drawn as a picture of the first frame of Moi's Palette shows it: the colour to the edges with rounded corners, and round the one picked a white edge and a dark one inside it. The corners' radius and those two colours are read off that picture, and are near, not exact.
 
-Not covered here: how a swatch is drawn, since theirs draws by Moi's canvas itself, where the check can not see, nor what it does under the pointer or with the keyboard on it, which has not been seen and the port's does not do; and **Clipboard unavailable**, which Moi's headless host never says, and the port never does, aether-ui's clipboard having no word for a failure ([GAPS.md](../GAPS.md)).
+Not covered here: how a swatch is drawn, since theirs draws by Moi's canvas itself, where the check can not see, nor what it does under the pointer or with the keyboard on it, which has not been seen and the port's does not do; and **Clipboard unavailable**, which Moi's headless host never says; in a window the port says it when aether-ui's `clipboard_write` answers that the text was not taken, which no step makes happen.
 
 ## The picture
 

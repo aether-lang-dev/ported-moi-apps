@@ -89,12 +89,13 @@ How [`tools/aether.ss`](tools/aether.ss) turns one of
   field with something after what is typed, the wheel where nothing scrolls,
   a slider that says where it is while it is dragged; of moi/canvas
   gradients of any number of stops, down, across or round a point, a
-  backdrop, glass (not blurred), an SVG of one colour drawn in another,
-  pictures made of pixels, fitted and masked ones (not cut), and a film's
-  frame; work that says how far it is; files in the app's own store; the
-  clipboard read; dotted pairs read and written; and, where the check
-  stands in for them, the window's title bar and buttons, the system's
-  media session and the network.
+  backdrop, glass and what is behind a box blurred, an SVG of one colour
+  drawn in another, pictures made of pixels, fitted and masked ones, and a
+  film's frame; work that says how far it is; files in the app's own store;
+  the clipboard read; dotted pairs read and written; a window's least size,
+  state and place above the others, and files dropped on it; and, where the
+  check stands in for them, the window's title bar, the system's media
+  session and the network.
   And for the last four: of moi/controls a segmented control, a card, a
   dropdown, a calendar (`date_picker`), a time's two sliders, a grid, two
   things side by side or one under the other (`split_view`), the bar of

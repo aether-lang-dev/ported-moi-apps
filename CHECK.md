@@ -191,38 +191,27 @@ What that does not hold:
   sky rests, its day and night change at once and no sparks fly from a task
   that is done, as in moi for somebody who has asked for that. `MOI_MOTION=1`
   has the values an app is animated by go by his curves: the balloon, birds
-  and stars move, the colours fade. Nothing in the check is of that. It is
-  not how the port runs because AeVG keeps some of all it paints: Daybreak
-  with its sky moving grew by 165 MB a second and took all of a processor,
-  measured on an Apple silicon Mac. Characters' line that is too long for its
-  room stays at its start for the same reason, and `MOI_MARQUEE=1` has it go
-  by, at 65 MB a second.
-- Memory. Each time Daybreak is painted again, which is when anything in it
-  looks other than it did, the pointer over another control included, AeVG
-  keeps 4 to 7 MB for good; a hundred such came to 660 MB. Left alone it does
-  not grow. See [GAPS.md](GAPS.md).
-  Those figures are of aether-ui before `7e2bac98`, which mends most of it.
-  With that, measured once in a window: Daybreak starts at some 325 MB, does
-  not grow left alone, grew 8 MB over a hundred clicks, and with
-  `MOI_MOTION=1` grew some 4 MB a second with a processor nearly all taken.
-  With `42349446` the hundred clicks were 5 MB and motion some 3 MB a
-  second, all of it what `vg.defs` keeps of each clip path.
-  With `59611574`, and the port clipping by `vg.clip_rect`, Daybreak with
-  its sky moving stayed at 330 MB for the 15 seconds it moves, with a
-  processor still nearly all taken. Motion is still not how the port runs:
-  that has not been decided, nor measured for longer.
-  With `e72effa2`, which keeps the points of a path that is drawn again
-  unchanged, the moving sky takes half a processor where it took nearly all.
-- A picture that is turned, as the balloon is, a little, when it moves: it is
-  drawn unturned. The shadow under Add task is drawn as moi's
-  software renderer draws it, not blurred as his others do.
+  and stars move, the balloon turning a little as his does, the colours
+  fade. Nothing in the check is of that. It is not how the port runs because
+  a paint is the whole view sent to AeVG again ([GAPS.md](GAPS.md)):
+  Daybreak with its sky moving takes half a processor, measured on an Apple
+  silicon Mac with aether-ui `e72effa2`. Characters' line that is too long
+  for its room stays at its start for the same reason, and `MOI_MARQUEE=1`
+  has it go by.
+- Memory, for long. AeVG kept some of all it painted, 660 MB after a hundred
+  repaints of Daybreak; aether-ui mended that between `7e2bac98` and
+  `59611574`, and with the port clipping by `vg.clip_rect` Daybreak with its
+  sky moving stayed at 330 MB for the 15 seconds it moves. It has not been
+  measured for longer.
+- The shadow under Add task is drawn as moi's software renderer draws it,
+  not blurred as his others do.
 - Work that reports on its way or has a lane: `perform` has neither yet, and
   the translator leaves them untranslated. Work that fails or is out of time
   is done, but no step of a check does either. His
   workers run four at a time, the port's as many as there are cores.
-- A count of graphemes, where a virama has no consonant before it, which
-  ordinary text has not: `std.unicode` counts one fewer. Its tables are Unicode 18's, moi's
-  17's.
+- A count of graphemes where Unicode 18 and 17 part: `std.unicode`'s tables
+  are 18's, moi's 17's. A virama with no consonant before it, which Aether
+  counted wrongly before 0.1024.0, is a step of Characters' check.
 - Emoji are drawn by the system's own text (`vg.text_sized`), in colour on
   macOS, in runs between the letters, which are paths as before. On Linux
   and Windows that has not been tried, and they may be boxes. Seen in a
@@ -240,13 +229,14 @@ What that does not hold:
   reads it; one with a whole number of ten figures or more, which moi would
   take for a next task, is refused.
 - A tap felt in the hand when a task is done, which moi asks a Mac's
-  trackpad for: `haptic` does nothing.
+  trackpad for: in a window the port asks aether-ui's `haptic` for it.
+  Nothing checks it, and nobody has felt it.
 - The battery and the accelerometer. moi's headless host says there is
   neither, and so does the port with no window, so Hello's charge and its
-  three bars of readings are never on show in the check. In a window on macOS
-  the port asks `pmset` how full the battery is, every fifteen seconds as
-  the app asks; elsewhere, and for the accelerometer everywhere, there is
-  none. Nothing checks either.
+  three bars of readings are never on show in the check. In a window the
+  port asks aether-ui's `battery_level` how full the battery is, every
+  fifteen seconds as the app asks; for the accelerometer there is none.
+  Nothing checks either.
 - A camera, at all: finding one, the system's question, frames, the picture
   turned upright and drawn, and the PNG of it are his native code, which the
   check leaves out and the port has not got. In a window the port says there
@@ -254,16 +244,18 @@ What that does not hold:
   [GAPS.md](GAPS.md).
 - What the user has asked of the system in a window: the port knows it only
   by `MOI_CONTRAST` and `MOI_TEXT_SCALE`, where his asks the system.
-- A hint by a control (`tooltip`): kept, and not shown. A panel's glass:
-  drawn solid. What a screen reader is told: nothing reads the port's
-  elements.
+- A hint by a control (`tooltip`): kept, and not shown. A panel of the
+  theme's glass finish, as Themes's card is: drawn solid, the runtime's own
+  surfaces not being blurred yet, though what an app's painter asks for
+  (`canvas/glass`, `backdrop-blur`) is, by AeVG's `backdrop_blur`. What a
+  screen reader is told: nothing reads the port's elements.
 - A size or a radius by its name in a theme an app derives, where it is
   given to `typography` or `corner_radius`: it is Night's. A gap or a padding
   by name is the derived theme's, and so are an element's own type, corners
   and height; Themes changes those, and nothing here the others.
-- The clipboard failing. aether-ui's word says nothing of whether the text
-  was put there, so Palette always says Copied; moi's headless host never
-  fails either.
+- The clipboard failing. In a window Palette says what aether-ui's
+  `clipboard_write` answers; moi's headless host never fails, and no step of
+  the check has it fail.
 - The app being put aside, taken up again and ended, in a window: moi says
   `pause`, `resume` and `stop`, and the port, having nobody to tell it,
   none of them. In the check they are steps, and Folio's answers to them
@@ -282,17 +274,19 @@ What that does not hold:
   check.
 - The host. `insets` says none is supported and the safe part of the window
   is all of it, as on a desktop. `system_bars` does nothing; his does
-  nothing but on Android. `keep_awake` runs macOS's `caffeinate`, and says no
-  anywhere else; his lets the display sleep while another app is in front,
-  this does not. The check opens no window, so it sees only that the request
-  is taken, on both sides. See [GAPS.md](GAPS.md).
+  nothing but on Android. `keep_awake` asks aether-ui's `keep_screen_on`, and
+  says what that answers; his lets the display sleep while another app is in
+  front, this does not. The check opens no window, so it sees only that the
+  request is taken, on both sides. See [GAPS.md](GAPS.md).
 - The system's dialogs themselves. aether-ui's wait where they are called, so
   one is put up just after the message that asks for it, and the answer
-  waits to be asked for, as his does. They can not be told which files to
-  offer: his Text offers `.txt` and `.md` first, this every file.
+  waits to be asked for, as his does. They are told which files to offer, in
+  his two groups, the types asked for and every file, and Sona's lets several
+  be chosen. Seen through aether-ui's driver, which answers in a dialog's
+  place and says what was asked; the system's own panels were not put up.
 - A second window's events. Its being closed by its own button is told to the
-  app, up to a quarter of a second late; its being resized, moved or exposed
-  is not, as the port paints it larger than it can get. moi ends the app
+  app as it happens, and its being resized; its being moved or exposed is
+  not. The first was seen through aether-ui's driver. moi ends the app
   when its first window closes; here, on macOS, it goes on until the second
   has been closed too.
 - A document the system lends (Android's `content://`), and one of over 16
@@ -315,7 +309,7 @@ What that does not hold:
 | [`form`](form/) | `examples/form.moi` | translated, no fixups; 8 elements as his, at first and after each of nine steps: Enter in the empty field (refused, the error shown), a name typed, the box ticked and unticked from the keyboard, Enter (saving, the form faint), the save's timer, Reset |
 | [`reading`](reading/) | `examples/reading.moi` | translated, no fixups; 14 elements as his, at first and after each of nineteen steps: the theme and the unit changed, the slider pressed and moved by keys, pages and minutes added, by the pointer and Enter, up to the goal and against it, the radios moved by arrow keys |
 | [`relay`](relay/) | `examples/relay` (`main.moi`, `relay/count.moi`) | translated, no fixups; 6 elements as his, at first and after each of seven steps: a count started, the first two partial counts arriving, Cancel with both threads at work, a second count, one of its partial counts, and all the rest up to Finished, 78,498 |
-| [`characters`](characters/) | `examples/characters` (`main.moi`, `characters/model.moi`) | translated, no fixups; 8 elements as his, at first and after each of seventeen steps: the settle timer, the worker's result bringing the panel in, typing, BackSpace over a letter and an emoji of two code points, Clear, a result dropped because of a later letter, a text longer than the preview |
+| [`characters`](characters/) | `examples/characters` (`main.moi`, `characters/model.moi`) | translated, no fixups; 8 elements as his, at first and after each of twenty steps: the settle timer, the worker's result bringing the panel in, typing, BackSpace over a letter and an emoji of two code points, Clear, a result dropped because of a later letter, a text longer than the preview, and a digit, a virama and a consonant, which are two graphemes |
 | [`tally`](tally/) | `examples/tally` (`main.moi`, `tally/words.moi`, `tally/exports.moi`) | translated, no fixups, with three packages; 18 elements as his, the dialog and the second window too, at first and after each of seventy-one steps: words counted, records and a folder's files; the report popped out, followed and closed; a report saved as text, as CSV and as PDF, each file his byte for byte; a save over the source and one to nowhere refused, one cancelled; three CSV errors; text that is not UTF-8, none at all, and a file that is not there |
 | [`palette`](palette/) | `examples/palette` (`main.moi`, `palette/model.moi`) | translated, no fixups, with one package written afresh; 18 elements as his, and the clipboard, at first and after each of 48 steps: Copy, each shade picked and some copied, the hue turned all the way round by +15 and half way back by -15, through 0 both ways, so that all 120 colours are compared |
 | [`hello`](hello/) | `examples/hello.moi`, with `examples/demo/model.moi` | translated, no fixups, its painters too; 16 elements as his, what each paints and what is logged, at first and after each of 44 steps: the three themes, taps and the timer after them, the robot dragged, held and let go, a long press, the battery's timer, Motion with no accelerometer and its timer, and Tab, Enter and Escape round all four controls |

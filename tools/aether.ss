@@ -4190,8 +4190,8 @@
         (let* ([literal (or (number? initial) (string? initial) (boolean? initial) (quoted? initial))]
                [record (and (hashtable-ref structs (string->symbol model) #f) #t)]
                [held (if record "app_model!" "app_model")])
-          ;; a module var starts as a constant, and a record has none: it is
-          ;; an optional that main fills (GAPS.md)
+          ;; a module var starts as a constant, and a record's start is
+          ;; worked out as the app starts: it is an optional that main fills
           (line 0 "var app_model: " model (if record "?" "") " = " (cond [record "none"] [(and literal initial) (value initial '() 0)] [else (zero model)]))
           (newline out)
           (for-each (lambda (lib) (set! renamed (car lib)) (for-each emit-form (cdr lib)) (set! renamed '())) libraries)

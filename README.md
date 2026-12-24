@@ -25,7 +25,7 @@ README shows.
 | [`form`](form/) | 1 | a text field, validation, a timer | 9 | [`examples/form.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/form.moi) |
 | [`reading`](reading/) | 1 | two themes, switch, radios, slider, progress, all by keyboard | 19 | [`examples/reading.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/reading.moi) |
 | [`relay`](relay/) | 1 | two worker threads feeding one inbox, with cancel | 7 | [`examples/relay/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/relay/README.md) |
-| [`characters`](characters/) | 1 | `std.unicode`'s graphemes, counted on a worker | 17 | [`examples/characters/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/characters/README.md) |
+| [`characters`](characters/) | 1 | `std.unicode`'s graphemes, counted on a worker | 20 | [`examples/characters/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/characters/README.md) |
 | [`tally`](tally/) | 1 | file dialogs, a second window, `moi_csv`, `moi_datetime`, `moi_pdf` | 71 | [`examples/tally/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/tally/README.md) |
 | [`daybreak`](daybreak/) | 1 | AeVG painters, sheets, a calendar, kept files, `moi_forms`, `moi_sound` | 117 | [`examples/daybreak/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/daybreak/README.md) |
 | [`palette`](palette/) | 1 | the clipboard, and `moi_swatches`, written afresh | 48 | [`examples/palette/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/palette/README.md) |
@@ -122,7 +122,11 @@ to Moi's app.
 
 - `ae` on the `PATH`, and aether-ui at `~/scm/aether-ui` or where
   `AETHER_UI_ROOT` says. [`pins`](pins) names the versions the ports were
-  last checked with, and `port.sh --pin` makes those here the ones.
+  last checked with, and `port.sh --pin` makes those here the ones. An `ae`
+  that is not the installed one, a release built from its source, needs
+  `AETHER_HOME` to name its tree as well: aether-ui's `build.sh` compiles
+  with `aetherc`, which reads the standard library of `AETHER_HOME` first,
+  and that of an older Aether has not what a newer one's has.
 - A checkout of Moi, for the translator and for the check. `port.sh` makes
   one the first time, as a git worktree of the `upstream` branch in `upstream/`
   at the root, or uses the one `MOI_ROOT` names. Moi's own needs (its pinned
@@ -156,7 +160,7 @@ So far the ports have been built and checked on macOS on Apple silicon only.
 | [`packages/`](packages/) | Moi's packages the apps use, as Aether modules: [what each has, and their licences](packages/README.md) |
 | [`port.sh`](port.sh) | Translate, build and check one port |
 | [`shot.sh`](shot.sh) | Make a port's picture, through aether-ui's test driver |
-| [`GAPS.md`](GAPS.md) | What the ports found missing in Aether, aether-ui and ae3d, and what has since been fixed |
+| [`GAPS.md`](GAPS.md) | What the ports find missing in Aether, aether-ui and ae3d, as of the versions in `pins`; what was found and since fixed is in its history |
 | [`tools/aether.ss`](tools/aether.ss), [`tools/aether/`](tools/aether/) | The translator, in Scheme: it runs inside Moi's own Chez and uses Moi's reader and macros. With it, what the check gives Moi's side in place of a window, dialogs, sound and a player |
 | [`TRANSLATOR.md`](TRANSLATOR.md) | How the translator makes Aether of a Moi app, and [how to run it](TRANSLATOR.md#running-the-translator), which takes both branches |
 | [`CHECK.md`](CHECK.md) | How a port is held to Moi's app, and what that does not cover |

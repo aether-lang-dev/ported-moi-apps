@@ -33,14 +33,13 @@ import vg.live (vg_px)
 import moi_theme (space, type_size, radius, color, contrast_size)
 import std.fs
 import std.fs (file_exists, dir_exists, dir_list_count, dir_list_free, dir_list_get)
-import std.list
 import std.heap
 import std.math
 import std.math (math_random_int)
 import std.mem
 import std.mem (ptr_to_long, long_to_ptr)
-import std.os (argv0, os_getenv, getpid, kill, now_monotonic_ms, now_unix_ms, platform, spawn_proc, wait, args_count, args_get)
-import std.os (exec as os_exec)
+import std.os (argv0, os_getenv, now_monotonic_ms, now_unix_ms, platform, args_count, args_get)
+import std.time (local_offset as time_local_offset)
 import std.io (stderr_write)
 import std.path (dirname)
 import std.strbuilder
@@ -53,16 +52,11 @@ import std.unicode (casefold as unicode_casefold)
 import std.worker
 
 extern box_closure(f: fn) -> ptr
-// Whether a window is open still: the backends all say, ui/module.ae has no
-// word for it (GAPS.md)
-extern aether_ui_window_is_open_impl(win_handle: int) -> int
 // A picture's bytes as pixels, which vg.image_bytes would make again of them
 // for each time it is drawn
 extern aether_ui_image_decode_rgba_impl(data: ptr, length: int, out_w: ptr, out_h: ptr) -> ptr
 extern malloc(size: int) -> ptr
 extern free(p: ptr)
-// The C library's own, for which std.time has no word (GAPS.md)
-extern localtime_r(seconds: ptr, out: ptr) -> ptr @c_import
 
 exports (
     Msg, Part, msg, msg_n, msg_s, msg_of, int_part, float_part, text_part, bool_part, texts_part,
@@ -113,7 +107,7 @@ exports (
     root_path, root_has, root_read_text, root_write_text, root_remove,
     document_at, document_name, retain_document, open_documents, clipboard_read_text,
     window_titlebar, window_minimum_size, window_watch, window_watch_drops, window_minimize, window_maximize, window_restore,
-    window_on_top, window_is_on_top, window_state, window_size,
+    window_on_top, window_is_on_top, window_state, window_fullscreen, window_size,
     session_available, session_acquire, session_publish, session_artwork, session_background, session_end,
     take_player_key, HttpAnswer, http_fetch,
     display_scale, texture_limit, transparency, animation_time, linear_gradient2, linear_gradient, radial_gradient,
@@ -1265,20 +1259,10 @@ post(m: Msg) { tell(m) }
 
 // (moi/battery): how full it is, 0 to 100, or nothing where there is none or
 // nobody says. Under moi's headless host nobody does, so with no window, in
-// the check, there is none here either. In a window macOS's pmset is asked;
-// elsewhere there is none (GAPS.md).
+// the check, there is none here either. In a window aether-ui is asked.
 battery() -> int? {
-    if !mu_windowed || platform() != "darwin" { return none }
-    text, err = os_exec("/usr/bin/pmset -g batt")
-    if err != "" { return none }
-    at = -1
-    n = string_length(text)
-    for i in 0..n { if at < 0 && string_char_at(text, i) == 37 { at = i } }
-    if at <= 0 { return none }
-    from = at
-    while from > 0 && string_char_at(text, from - 1) >= 48 && string_char_at(text, from - 1) <= 57 { from = from - 1 }
-    if from == at { return none }
-    level = string_get_int(string_substring(text, from, at))
+    if !mu_windowed { return none }
+    level = ui.battery_level()
     if level < 0 || level > 100 { return none }
     return level
 }
@@ -2112,17 +2096,13 @@ insets(category: string) -> Insets { return Insets { left: 0.0, top: 0.0, right:
 // host only keeps the two flags anywhere but on Android.
 system_bars(dark_status: bool, dark_navigation: bool) { }
 
-// Who has asked for the display to be kept on, and what keeps it
+// Who has asked for the display to be kept on
 var aw_owner: string[] = []
-var aw_token = 0
 
 // (system/keep-awake! owner enabled?): the display kept on while anybody
-// asks for it, and whether that could be done. aether-ui has no word for it
-// (GAPS.md), so on macOS the system's own caffeinate is run beside the app;
-// it ends when the app does. Anywhere else the answer is no. moi's host lets
-// the display sleep while another app is in front, which this does not. With
-// no window, as in the check, moi's host takes the request and does nothing
-// yet, and so does this.
+// asks for it, and whether that could be done: aether-ui's keep_screen_on,
+// which says what the system did. With no window, as in the check, moi's
+// host takes the request and does nothing yet, and so does this.
 keep_awake(owner: string, enabled: bool) -> bool {
     held = -1
     for i in 0..aw_owner.len { if aw_owner[i] == owner { held = i } }
@@ -2141,20 +2121,8 @@ keep_awake(owner: string, enabled: bool) -> bool {
 
 awake_policy(on: bool) -> bool {
     if !mu_windowed { return true }
-    if platform() != "darwin" { return false }
-    if on {
-        argv = list.new()
-        for a in ["-d", "-w", "${getpid()}"] { list.add(argv, a) }
-        token, err = spawn_proc("/usr/bin/caffeinate", argv, null)
-        list.free(argv)
-        if err != "" { return false }
-        aw_token = token
-        return true
-    }
-    if kill(aw_token, 15) != 0 { return false }
-    wait(aw_token)
-    aw_token = 0
-    return true
+    held = ui.keep_screen_on(if on { 1 } else { 0 })
+    return (held != 0) == on
 }
 
 // (system/supports? name): what this port is asked of so far. moi's own
@@ -2219,22 +2187,11 @@ date_at(seconds: long, offset: int) -> CivilDate {
     return CivilDate { year: year as int, month: month, day: day, week_day: (week - ldiv(week, 7) * 7) as int }
 }
 
-// (current-date): the day it is where this is. std.time knows UTC and no
-// other (GAPS.md), so the C library is asked: its tm starts with nine ints.
+// (current-date): the day it is where this is, by how far from UTC the
+// system says it is here now
 date_here() -> CivilDate {
     now = current_seconds()
-    at = malloc(8)
-    tm = malloc(128)
-    mem.set_long(at, 0, now)
-    found = localtime_r(at, tm) != null
-    year = mem.get_int(tm, 20) + 1900
-    month = mem.get_int(tm, 16) + 1
-    day = mem.get_int(tm, 12)
-    week = mem.get_int(tm, 24)
-    free(at)
-    free(tm)
-    if !found { panic("current-date: the time is not known") }
-    return CivilDate { year: year, month: month, day: day, week_day: week }
+    return date_at(now, time_local_offset(now))
 }
 
 // ---- files, and Scheme's data in them: what an app's own store uses ----
@@ -2583,9 +2540,9 @@ read_text_datum(text: string) -> Part {
     return read_datum(&src)
 }
 
-// (haptic-effect): a tap felt in the hand. aether-ui has no word for it
-// (GAPS.md), so nothing is.
-haptic() { }
+// (haptic-effect): a tap felt in the hand, where the machine has a way and a
+// window is open
+haptic() { if mu_windowed { ui.haptic("tap") } }
 
 // The bytes of a sound that comes with the app, or none of them
 sound_asset(name: string) -> byte[] {
@@ -2627,8 +2584,7 @@ locator(doc: Document) -> string { return doc.locator }
 is_folder(doc: Document) -> bool { return doc.folder }
 
 // What is in a folder, files whose names start with a dot too, in no order,
-// or none. Document[]? can not be written after an arrow (GAPS.md), so what
-// this gives is told by what it returns.
+// or none
 children(doc: Document) -> Document[]? {
     let found: Document[]? = none
     if !doc.folder { panic("children: expected a folder") }
@@ -2679,8 +2635,7 @@ var dg_done: Selection? = none
 // (documents/open! types): the system's dialog for a file to read. It is put
 // up once the app has done with the message it is at, and the app hears of it
 // by selection. False when one is up, or its answer has not been asked for.
-// aether-ui's can not be told which files to offer (GAPS.md): it offers all,
-// where moi's offers those and lets the user ask for all.
+// The types are offered first, and every file after them.
 open_document(types: string[]) -> bool {
     all = ""
     for t in types { all = if all == "" { t } else { "${all};${t}" } }
@@ -2700,14 +2655,24 @@ put_dialog(kind: string, given: string, asked: string) -> bool {
         // aether-ui's dialogs wait for their answer where they are called;
         // timers, the app's among them, go on
         ui.timer_once(1) callback {
-            path = ""
-            if kind == "open" { path = ui.open_file("Open", "") }
-            else if kind == "save" { path = ui.save_file("Save", given) }
-            else { path = ui.pick_folder("Open", "") }
-            dialog_done(path, kind == "folder")
+            if kind == "open-many" { dialog_done_many(ui.open_files("Open", "", offered(given)), false) }
+            else {
+                path = ""
+                if kind == "open" { path = ui.open_file_types("Open", "", offered(given)) }
+                else if kind == "save" { path = ui.save_file("Save", given) }
+                else { path = ui.pick_folder("Open", "") }
+                dialog_done(path, kind == "folder")
+            }
         }
     }
     return true
+}
+
+// The types a dialog is asked for, "txt;md", as aether-ui is told them: those
+// first, then every file, as moi's host has them. None asked for is every file.
+offered(types: string) -> string {
+    if types == "" { return "" }
+    return "Matching files: ${string_replace_all(types, ";", " ")} | All files: *"
 }
 
 dialog_done(path: string, folder: bool) {
@@ -2734,7 +2699,6 @@ selection() -> Selection? {
 struct Pane { id: int, w: int, h: int, title: string, scene: ptr, shown: bool, painted: string }
 var panes: Pane[] = []
 var mu_title = ""
-var mu_watch = 0
 // With no window, what is being painted is written here
 var mu_note = ""
 
@@ -2766,7 +2730,8 @@ open_window(title: string, w: int, h: int) -> int? {
         ui.window_set_body(n, body)
         // window_create counts from 1, all else from the app's own window
         id = n + 1
-        if mu_watch == 0 { mu_watch = ui.timer(250) callback { look_at_panes() } }
+        ui.window_on_close(n) callback { pane_closed(n + 1) }
+        ui.window_on_resize(n) callback |pw: int, ph: int| { pane_resized(n + 1, pw, ph) }
     } else { for p in panes { if p.id >= id { id = p.id + 1 } } }
     panes.push(Pane { id: id, w: w, h: h, title: title, scene: scene, shown: false, painted: "" })
     return id
@@ -2776,10 +2741,6 @@ drop_pane(id: int) {
     rest = make([]Pane, 0)
     for p in panes { if p.id != id { rest.push(p) } }
     panes = rest
-    if panes.len == 0 && mu_watch != 0 {
-        ui.timer_cancel(mu_watch)
-        mu_watch = 0
-    }
 }
 
 close_window(id: int) -> bool {
@@ -2789,16 +2750,24 @@ close_window(id: int) -> bool {
     return true
 }
 
-// aether-ui does not say when a window has been closed by its own button, so
-// it is asked four times a second: (window id closed 0 0)
-look_at_panes() {
-    let gone: int[] = []
-    for p in panes { if aether_ui_window_is_open_impl(p.id) == 0 { gone.push(p.id) } }
-    if gone.len == 0 { return }
-    for id in gone {
-        drop_pane(id)
-        tell(msg_of("window", [int_part(id), text_part("closed"), int_part(0), int_part(0)]))
-    }
+// A window closed by its own button, as aether-ui says when it is: (window
+// id closed 0 0). One the app closed itself is no longer among them.
+pane_closed(id: int) {
+    if pane_at(id) < 0 { return }
+    drop_pane(id)
+    tell(msg_of("window", [int_part(id), text_part("closed"), int_part(0), int_part(0)]))
+    describe()
+    refresh()
+}
+
+// A window made larger or smaller: (window id resized w h)
+pane_resized(id: int, w: int, h: int) {
+    i = pane_at(id)
+    if i < 0 || w < 1 || h < 1 || (panes[i].w == w && panes[i].h == h) { return }
+    panes[i].w = w
+    panes[i].h = h
+    if !panes[i].shown { return }
+    tell(msg_of("window", [int_part(id), text_part("resized"), int_part(w), int_part(h)]))
     describe()
     refresh()
 }
@@ -3937,15 +3906,14 @@ package_painting(on: bool) {
     else if mu_dumping { mu_note = mu_kept }
 }
 
-// (clipboard/write-text! text): whether it was put there. aether-ui's word
-// says nothing of that (GAPS.md), so it is taken to be. With no window, in
-// the check, the text is kept here, as SDL's dummy driver keeps moi's, and
-// the system's clipboard is left alone.
+// (clipboard/write-text! text): whether it was put there, as aether-ui says.
+// With no window, in the check, the text is kept here, as SDL's dummy driver
+// keeps moi's, and the system's clipboard is left alone.
 var mu_clip = ""
 clipboard_write_text(text: string) -> bool {
     for c in chars(text) { if c == 0 { panic("write-text!: expected clipboard text without NUL characters") } }
-    if mu_windowed { ui.clipboard_write(text) }
-    else { mu_clip = text }
+    if mu_windowed { return ui.clipboard_write(text) != 0 }
+    mu_clip = text
     return true
 }
 
@@ -4051,8 +4019,7 @@ picture(name: string) -> int {
     return im_name.len - 1
 }
 
-// (canvas/image path box). One that is turned is drawn unturned, in the box
-// it would take: AeVG turns no picture (GAPS.md).
+// (canvas/image path box), moved, scaled and turned as the brush is
 canvas_image(name: string, box: Bounds) {
     if mu_noting || !mu_windowed {
         note_drawn("image", box, name)
@@ -4060,21 +4027,18 @@ canvas_image(name: string, box: Bounds) {
     }
     i = picture(name)
     if im_data[i] == null { return }
-    xs = [at_x(box.x, box.y), at_x(box.x + box.width, box.y), at_x(box.x, box.y + box.height), at_x(box.x + box.width, box.y + box.height)]
-    ys = [at_y(box.x, box.y), at_y(box.x + box.width, box.y), at_y(box.x, box.y + box.height), at_y(box.x + box.width, box.y + box.height)]
-    x = xs[0]
-    y = ys[0]
-    x2 = x
-    y2 = y
-    for j in 1..4 {
-        x = fmin(x, xs[j])
-        y = fmin(y, ys[j])
-        x2 = fmax(x2, xs[j])
-        y2 = fmax(y2, ys[j])
-    }
-    p = vg.image(mu_rn, x, y, x2 - x, y2 - y)
-    vg.image_set_pixels(p, im_data[i], im_w[i], im_h[i])
+    draw_pixels(box, im_data[i], im_w[i], im_h[i])
+}
+// The brush's transform, as AeVG is told one
+brush_matrix() -> string { return "matrix(${br.a} ${br.b} ${br.c} ${br.d} ${br.x} ${br.y})" }
+// Pixels in a box of the brush's, as faint as it is
+draw_pixels(box: Bounds, data: @keep ptr, w: int, h: int) -> ptr {
+    if data == null { return null }
+    p = vg.image(mu_rn, box.x, box.y, box.width, box.height)
+    vg.image_set_pixels(p, data, w, h)
+    vg.transform(p, brush_matrix())
     if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
+    return p
 }
 
 // (canvas/shadow box radius blur color), as moi draws it where his renderer
@@ -4265,9 +4229,9 @@ var mu_frame = 0
 // (view/marquee key overflow): how far a line too long for its room has
 // gone by, or nothing when it fits or motion is not wanted. One not painted
 // begins again when it next is. It goes by only where MOI_MARQUEE is set:
-// AeVG keeps some of every path it paints (GAPS.md), and painting each frame
-// for as long as the line shows would take all the memory there is. Without
-// it the line stays at its start, as moi's does where motion is reduced.
+// nothing is kept from one frame to the next (GAPS.md), so painting each
+// frame for as long as the line shows is the whole view sent again each time.
+// Without it the line stays at its start, as moi's does where motion is reduced.
 marquee(key: string, overflow: float) -> float? {
     if overflow <= 0.0 || ui.reduced_motion() == 1 || os_getenv("MOI_MARQUEE") == null { return none }
     now = now_monotonic_ms()
@@ -4309,7 +4273,8 @@ marquee_offset(width: float, seconds: float) -> float {
 // The view painted, and painted again each frame for as long as a line in
 // it is going by
 paint_all(rn: @keep ptr) {
-    mk_frame = mk_frame + 1
+    for old in px_old { free(old) }
+    if px_old.len > 0 { px_old = make([]ptr, 0) }
     for i in 0..mq_seen.len { mq_seen[i] = false }
     paint(rn, 1)
     keys = make([]string, 0)
@@ -4536,8 +4501,8 @@ look() -> string {
 // How the view looked when it was last painted
 var mu_look = ""
 
-// The view painted, if it looks other than it did: AeVG keeps some of all it
-// paints (GAPS.md), and an app's timers go on when nothing is done
+// The view painted, if it looks other than it did: a paint is the whole
+// view sent again (GAPS.md), and an app's timers go on when nothing is done
 refresh() {
     now = look()
     if now == mu_look { return }
@@ -6288,12 +6253,11 @@ document_name(doc: Document) -> string? {
 }
 // (documents/retain! doc): what Android is asked, to keep a document it lent
 retain_document(doc: Document) -> bool { return true }
-// (documents/open! types #t): a dialog for more than one file. aether-ui's
-// gives one (GAPS.md).
+// (documents/open! types #t): a dialog for more than one file
 open_documents(types: string[]) -> bool {
     all = ""
     for t in types { all = if all == "" { t } else { "${all};${t}" } }
-    return put_dialog("open", all, "open-many ${all}")
+    return put_dialog("open-many", all, "open-many ${all}")
 }
 dialog_done_many(paths: string[], folder: bool) {
     dg_asked = ""
@@ -6313,36 +6277,80 @@ clipboard_read_text() -> string? {
 }
 
 // ---- the window: moi/window's title bar and its like. Under the check each
-// is noted and taken to be done (tools/aether/window.sls); in a window none
-// of it is: aether-ui has no word for a title bar of the app's own, a least
-// size, or a window made large, small or kept on top (GAPS.md), and Sona
-// then draws its heading in the window ----
+// is noted and taken to be done (tools/aether/window.sls). In a window its
+// least size, its being made small, large, as it was, the whole screen or
+// kept on top are aether-ui's to do; a title bar of the app's own it has no
+// word for (GAPS.md), so titlebar says no and Sona draws its heading in the
+// window ----
 var mu_maximized = false
 var mu_on_top = false
+// What is asked of the main window before it is open, done when it is
+var mu_least_w = 0
+var mu_least_h = 0
+var mu_drops = false
 truth(b: bool) -> string { return if b { "true" } else { "false" } }
+// aether-ui's number for a window of moi's: 0 the app's own, else one less
+ui_window(id: int) -> int { return id - 1 }
 window_titlebar(id: int, height: float, left: float, right: float) -> bool {
     if !checking() { return false }
     check_note("window titlebar ${num(height)} ${num(left)} ${num(right)}")
     return true
 }
-window_minimum_size(id: int, w: int, h: int) { if checking() { check_note("window minimum-size ${w} ${h}") } }
+window_minimum_size(id: int, w: int, h: int) {
+    if checking() { check_note("window minimum-size ${w} ${h}") }
+    if !mu_windowed { return }
+    if id == 1 && !mu_opened {
+        mu_least_w = w
+        mu_least_h = h
+    } else { ui.window_min_size(ui_window(id), w, h) }
+}
 window_watch(on: bool) { if checking() { check_note("window watch ${truth(on)}") } }
-window_watch_drops(on: bool) { if checking() { check_note("window watch-drops ${truth(on)}") } }
-window_minimize(id: int) { if checking() { check_note("window minimize") } }
+// (window/watch-drops! on): files let go of over the window are told to the
+// app, (drop id begin), (drop id file path) for each and (drop id complete)
+window_watch_drops(on: bool) {
+    if checking() { check_note("window watch-drops ${truth(on)}") }
+    mu_drops = on
+}
+files_dropped(paths: ptr, n: int) {
+    if !mu_drops || n < 1 { return }
+    tell(msg_of("drop", [int_part(primary_window()), text_part("begin"), no_part()]))
+    for i in 0..n { tell(msg_of("drop", [int_part(primary_window()), text_part("file"), text_part(string.copy(string_array_get(paths, i)))])) }
+    tell(msg_of("drop", [int_part(primary_window()), text_part("complete"), no_part()]))
+    describe()
+    refresh()
+}
+window_minimize(id: int) {
+    if checking() { check_note("window minimize") }
+    if mu_windowed { ui.window_minimize(ui_window(id)) }
+}
 window_maximize(id: int) {
     if checking() { check_note("window maximize") }
     mu_maximized = true
+    if mu_windowed { ui.window_maximize(ui_window(id)) }
 }
 window_restore(id: int) {
     if checking() { check_note("window restore") }
     mu_maximized = false
+    if mu_windowed { ui.window_restore(ui_window(id)) }
 }
 window_on_top(id: int, on: bool) {
     if checking() { check_note("window on-top ${truth(on)}") }
     mu_on_top = on
+    if mu_windowed { ui.window_keep_on_top(ui_window(id), if on { 1 } else { 0 }) }
 }
-window_is_on_top(id: int) -> bool { return mu_on_top }
-window_state(id: int) -> string { return if mu_maximized { "maximized" } else { "normal" } }
+window_is_on_top(id: int) -> bool {
+    if mu_windowed { return ui.window_is_on_top(ui_window(id)) != 0 }
+    return mu_on_top
+}
+window_state(id: int) -> string {
+    if mu_windowed { return ui.window_state(ui_window(id)) }
+    return if mu_maximized { "maximized" } else { "normal" }
+}
+// (window/fullscreen! id on): the window given the whole screen, or put back
+window_fullscreen(id: int, on: bool) -> bool {
+    if mu_windowed { ui.window_fullscreen(ui_window(id), if on { 1 } else { 0 }) }
+    return true
+}
 // (canvas/window-size! w h): how large the window is to be, said as the app starts
 window_size(w: int, h: int) {
     if checking() {
@@ -6489,23 +6497,40 @@ canvas_backdrop_layer(mode: string) -> bool {
     if mu_noting || !mu_windowed { mu_note = "${mu_note}backdrop-layer ${mode}\n" }
     return mode == "draw"
 }
-// (canvas/backdrop-blur box radius blur): what is behind the box, blurred.
-// AeVG has no such thing (GAPS.md): it says so, as moi's own renderers that
-// can not do, and the app draws its plain panel.
+// (canvas/backdrop-blur box radius blur): what is behind the box, blurred,
+// by AeVG's backdrop_blur: "gpu" when it was, as moi's renderer that can
+// says. In the check it says it was not, as the stand-in for moi's does, and
+// the app draws its plain panel.
 canvas_backdrop_blur(box: Bounds, radius: float, blur: float) -> string {
-    if mu_noting || !mu_windowed { note_drawn("backdrop-blur", box, "${num(radius)} ${num(blur)}") }
-    return ""
+    if mu_noting || !mu_windowed {
+        note_drawn("backdrop-blur", box, "${num(radius)} ${num(blur)}")
+        return ""
+    }
+    p = frosted(box, radius, blur)
+    vg.fill(p, "none")
+    if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
+    return "gpu"
 }
-// (canvas/glass box radius blur colour darkness): frosted glass. Here the
-// colour, as dark as that, with nothing blurred behind it (GAPS.md).
+// A box with round corners, what is behind it blurred
+frosted(box: Bounds, radius: float, blur: float) -> ptr {
+    r = fmin(radius, fmin(box.width, box.height) / 2.0)
+    p = vg.rrect(mu_rn, box.x, box.y, box.width, box.height, r)
+    vg.transform(p, brush_matrix())
+    vg.backdrop_blur(p, blur * glass_blur)
+    return p
+}
+// moi's blur is how far its shader reaches; AeVG's is a Gaussian's deviation
+const glass_blur = 0.5
+// (canvas/glass box radius blur colour darkness): frosted glass, what is
+// behind it blurred and the colour over that, as dark as it is said to be
 canvas_glass(box: Bounds, radius: float, blur: float, c: long, darkness: float) {
     if mu_noting || !mu_windowed {
         note_drawn("glass-rect", box, "${num(radius)} ${num(blur)} ${c} ${num(darkness)}")
         return
     }
-    canvas_opacity(fclamp(darkness, 0.0, 1.0))
-    canvas_rounded_rect(box, radius, c)
-    canvas_restore()
+    p = frosted(box, radius, blur)
+    vg.fill(p, "rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${fclamp(darkness, 0.0, 1.0)})")
+    if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
 }
 
 // A picture the app makes of pixels: (canvas/make-bitmap w h rgba). It is
@@ -6543,25 +6568,20 @@ image_said(image: Part) -> string {
     if image.kind == p_number { return "bitmap" }
     return image.s
 }
-draw_pixels(box: Bounds, data: @keep ptr, w: int, h: int) {
-    if data == null { return }
-    p = vg.image(mu_rn, at_x(box.x, box.y), at_y(box.x, box.y), box.width * br.a, box.height * br.d)
-    vg.image_set_pixels(p, data, w, h)
-    if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
-}
-// (canvas/fitted-image image box mode): the picture filling the box. It is
-// drawn to the box, not cut to it as 'cover asks (GAPS.md).
+// (canvas/fitted-image image box mode): the picture as large as fills the
+// box, what is over cut away ('cover), or as large as goes in it ('contain)
 canvas_fitted_image(image: Part, box: Bounds, mode: string) {
     if mu_noting || !mu_windowed {
         note_drawn("fitted-image", box, "${image_said(image)} ${mode}")
         return
     }
     i = image_of(image)
-    if i >= 0 { draw_pixels(box, im_data[i], im_w[i], im_h[i]) }
+    if i < 0 { return }
+    p = draw_pixels(box, im_data[i], im_w[i], im_h[i])
+    if p != null { vg.image_fit(p, mode) }
 }
 // (canvas/masked-image image mask box mode): the picture where the mask
-// lets it show. AeVG has no mask of a picture, so a copy of the picture is
-// made whose pixels are as clear as the mask's are there, and that is drawn.
+// lets it show, by AeVG's image_mask: as clear as the mask is there
 canvas_masked_image(image: Part, mask: string, box: Bounds, mode: string) {
     if mu_noting || !mu_windowed {
         note_drawn("masked-image", box, "${image_said(image)} ${mask} ${mode}")
@@ -6569,85 +6589,51 @@ canvas_masked_image(image: Part, mask: string, box: Bounds, mode: string) {
     }
     i = image_of(image)
     if i < 0 { return }
+    p = draw_pixels(box, im_data[i], im_w[i], im_h[i])
     m = picture(mask)
-    cut = masked(i, m)
-    if cut == null { draw_pixels(box, im_data[i], im_w[i], im_h[i]) }
-    else { draw_pixels(box, cut, im_w[i], im_h[i]) }
+    if p != null && im_data[m] != null { vg.image_mask(p, im_data[m], im_w[m], im_h[m]) }
 }
-
-// The masked copies made, each with the pictures it is of and the frame it
-// was last drawn in. A cover is a new picture for each track, so those not
-// drawn in this frame or the last are let go once there are many.
-var mk_image: int[] = []
-var mk_mask: int[] = []
-var mk_data: ptr[] = []
-var mk_seen: int[] = []
-var mk_frame = 0
-
-masked(i: int, m: int) -> ptr {
-    if im_data[i] == null || im_data[m] == null || im_w[i] < 1 || im_h[i] < 1 { return null }
-    for k in 0..mk_data.len {
-        if mk_image[k] == i && mk_mask[k] == m {
-            mk_seen[k] = mk_frame
-            return mk_data[k]
-        }
-    }
-    if mk_data.len >= 96 {
-        images = make([]int, 0)
-        masks = make([]int, 0)
-        datas = make([]ptr, 0)
-        seens = make([]int, 0)
-        for k in 0..mk_data.len {
-            if mk_seen[k] + 1 >= mk_frame {
-                images.push(mk_image[k])
-                masks.push(mk_mask[k])
-                datas.push(mk_data[k])
-                seens.push(mk_seen[k])
-            } else { free(mk_data[k]) }
-        }
-        mk_image = images
-        mk_mask = masks
-        mk_data = datas
-        mk_seen = seens
-    }
-    w = im_w[i]
-    h = im_h[i]
-    mw = im_w[m]
-    mh = im_h[m]
-    from = im_data[i]
-    by = im_data[m]
-    out = malloc(w * h * 4)
-    for y in 0..h {
-        my = y * mh / h
-        for x in 0..w {
-            at = (y * w + x) * 4
-            let_through = mem.get_byte(by, (my * mw + x * mw / w) * 4 + 3)
-            mem.set_byte(out, at, mem.get_byte(from, at))
-            mem.set_byte(out, at + 1, mem.get_byte(from, at + 1))
-            mem.set_byte(out, at + 2, mem.get_byte(from, at + 2))
-            mem.set_byte(out, at + 3, mem.get_byte(from, at + 3) * let_through / 255)
-        }
-    }
-    mk_image.push(i)
-    mk_mask.push(m)
-    mk_data.push(out)
-    mk_seen.push(mk_frame)
-    return out
-}
-// Pixels a player has made, drawn in a box: a video's frame
+// Pixels a player has made, drawn in a box with round corners: a video's
+// frame, shown through a mask that is clear outside the corners
+var px_mask: ptr = null
+// Masks no longer drawn with, let go of when the next view is painted: one
+// is lent to AeVG for as long as its picture is in the scene
+var px_old: ptr[] = []
+var px_w = 0
+var px_h = 0
+var px_r = 0
 canvas_pixels(box: Bounds, radius: float, pixels: @keep ptr, w: int, h: int) {
     if mu_noting || !mu_windowed { return }
-    draw_pixels(box, pixels, w, h)
+    p = draw_pixels(box, pixels, w, h)
+    if p == null || radius <= 0.0 || box.width <= 0.0 || w < 2 || h < 2 { return }
+    r = iround(fmin(radius * (w as float) / box.width, (if w < h { w } else { h }) as float / 2.0))
+    if px_mask == null || px_w != w || px_h != h || px_r != r {
+        if px_mask != null { px_old.push(px_mask) }
+        px_mask = malloc(w * h * 4)
+        px_w = w
+        px_h = h
+        px_r = r
+        for y in 0..h {
+            for x in 0..w {
+                // how far into a corner's square this is, and so from its centre
+                dx = if x < r { (r - x) as float - 0.5 } else { if x >= w - r { (x - (w - r)) as float + 0.5 } else { 0.0 } }
+                dy = if y < r { (r - y) as float - 0.5 } else { if y >= h - r { (y - (h - r)) as float + 0.5 } else { 0.0 } }
+                far = math.sqrt(dx * dx + dy * dy)
+                mem.set_int(px_mask, (y * w + x) * 4, -1)
+                mem.set_byte(px_mask, (y * w + x) * 4 + 3, iround(255.0 * fclamp((r as float) + 0.5 - far, 0.0, 1.0)))
+            }
+        }
+    }
+    vg.image_mask(p, px_mask, w, h)
 }
 
-// (canvas/svg path box colour): an SVG of one colour, drawn in a box in
-// another. What moi's icons are made of is read: paths, rectangles, an
-// ellipse and a group that is turned, each filled or stroked.
+// (canvas/svg path box colour): an SVG drawn in a box, all of it in one
+// colour, by AeVG's icon. Each is read once.
 var sv_name: string[] = []
-var sv_text: string[] = []
-svg_text(name: string) -> string {
-    for i in 0..sv_name.len { if sv_name[i] == name { return sv_text[i] } }
-    text = ""
+var sv_icon: ptr[] = []
+svg_icon(name: string) -> ptr {
+    for i in 0..sv_name.len { if sv_name[i] == name { return sv_icon[i] } }
+    let icon: ptr = null
     path = ""
     // moi names a package's by its package: packages/moi-icons/heart.svg is icons/heart.svg of packages/moi_icons
     if string.starts_with(name, "packages/moi-icons/") != 0 {
@@ -6655,104 +6641,23 @@ svg_text(name: string) -> string {
     } else { path = asset_path(name) }
     if path != "" {
         data, err = fs.read_bytes(path)
-        if err == "" { text = decoded(data) }
+        if err == "" { icon = vg.icon_open(decoded(data)) }
     }
     sv_name.push(name)
-    sv_text.push(text)
-    return text
-}
-// attribute name of the tag that starts at from and ends at to, or ""
-svg_attr(text: string, from: int, to: int, name: string) -> string {
-    want = " ${name}=\""
-    n = string_length(want)
-    i = from
-    while i + n <= to {
-        if string_substring(text, i, i + n) == want {
-            j = i + n
-            while j < to && string_char_at(text, j) != 34 { j = j + 1 }
-            return string_substring(text, i + n, j)
-        }
-        i = i + 1
-    }
-    return ""
-}
-svg_or(text: string, from: int, to: int, g_from: int, g_to: int, name: string) -> string {
-    own = svg_attr(text, from, to, name)
-    if own != "" || g_to == 0 { return own }
-    return svg_attr(text, g_from, g_to, name)
+    sv_icon.push(icon)
+    return icon
 }
 canvas_svg(name: string, box: Bounds, tint: long) {
     if mu_noting || !mu_windowed {
         note_drawn("svg", box, "${name} ${tint}")
         return
     }
-    text = svg_text(name)
-    if text == "" { return }
-    n = string_length(text)
-    side = 28.0
-    turn = ""
-    // the group a shape is in, whose fill and stroke are the shape's where it says none
-    g_from = 0
-    g_to = 0
-    i = 0
-    while i < n {
-        if string_char_at(text, i) == 60 {
-            to = i
-            while to < n && string_char_at(text, to) != 62 { to = to + 1 }
-            tag = ""
-            j = i + 1
-            while j < to && string_char_at(text, j) != 32 && string_char_at(text, j) != 47 { j = j + 1 }
-            tag = string_substring(text, i + 1, j)
-            if tag == "svg" {
-                w = svg_attr(text, i, to, "width")
-                if w != "" { side = string_get_float(w) }
-            }
-            if tag == "g" {
-                turn = svg_attr(text, i, to, "transform")
-                g_from = i
-                g_to = to
-            }
-            if tag == "/g" {
-                turn = ""
-                g_from = 0
-                g_to = 0
-            }
-            let p: ptr = null
-            if tag == "path" { p = vg.path(mu_rn, svg_attr(text, i, to, "d")) }
-            if tag == "rect" {
-                rx = svg_attr(text, i, to, "rx")
-                p = vg.rrect(mu_rn, string_get_float(svg_attr(text, i, to, "x")), string_get_float(svg_attr(text, i, to, "y")),
-                             string_get_float(svg_attr(text, i, to, "width")), string_get_float(svg_attr(text, i, to, "height")),
-                             if rx == "" { 0.0 } else { string_get_float(rx) })
-            }
-            if tag == "ellipse" {
-                cx = string_get_float(svg_attr(text, i, to, "cx"))
-                cy = string_get_float(svg_attr(text, i, to, "cy"))
-                ex = string_get_float(svg_attr(text, i, to, "rx"))
-                ey = string_get_float(svg_attr(text, i, to, "ry"))
-                p = vg.path(mu_rn, "M${cx - ex} ${cy} A${ex} ${ey} 0 1 0 ${cx + ex} ${cy} A${ex} ${ey} 0 1 0 ${cx - ex} ${cy} Z")
-            }
-            if p != null {
-                fill = svg_or(text, i, to, g_from, g_to, "fill")
-                stroke = svg_or(text, i, to, g_from, g_to, "stroke")
-                if fill == "none" { vg.fill(p, "none") } else { vg.fill(p, colour(tint)) }
-                if stroke != "" && stroke != "none" {
-                    width = svg_or(text, i, to, g_from, g_to, "stroke-width")
-                    vg.stroke(p, colour(tint), if width == "" { 1.0 } else { string_get_float(width) })
-                    cap = svg_or(text, i, to, g_from, g_to, "stroke-linecap")
-                    join = svg_or(text, i, to, g_from, g_to, "stroke-linejoin")
-                    if cap != "" { vg.linecap(p, cap) }
-                    if join != "" { vg.linejoin(p, join) }
-                }
-                sx = box.width / side
-                sy = box.height / side
-                vg.transform(p, "matrix(${br.a} ${br.b} ${br.c} ${br.d} ${br.x} ${br.y}) translate(${box.x} ${box.y}) scale(${sx} ${sy}) ${turn}")
-                if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
-            }
-            i = to
-        }
-        i = i + 1
-    }
+    icon = svg_icon(name)
+    if icon == null { return }
+    p = vg.icon(mu_rn, icon, box.x, box.y, box.width, box.height)
+    vg.fill(p, colour(tint))
+    vg.transform(p, brush_matrix())
+    if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
 }
 
 // ---- more of the view ----
@@ -6835,7 +6740,11 @@ run(title: string) {
         }
         // the window made larger or smaller: the canvas is given its room,
         // and the view is described again in it, as moi's is
+        // by the canvas's own room, which is the window's less whatever else
+        // is in it: the driver's banner, in a picture taken for a README
         ui.on_layout(ui.canvas_widget(mu_canvas)) callback |w: int, h: int| { resized(w, h) }
+        if mu_least_w > 0 { ui.window_min_size(0, mu_least_w, mu_least_h) }
+        ui.on_file_drop() callback |paths: ptr, n: int| { files_dropped(paths, n) }
         // the AetherUIDriver, on the port the environment names
         port = os_getenv("AETHER_UI_TEST_PORT")
         if port != null { ui_enable_test_server(string_get_int(port)) }

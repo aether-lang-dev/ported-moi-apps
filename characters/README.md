@@ -14,7 +14,7 @@ The port, as it opens.
 | Moi's own notes | [`examples/characters/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/characters/README.md) |
 | The port | [`characters.ae`](characters.ae), written by [the translator](../tools/aether.ss) and not by hand |
 | What the translator is told | [`port.inc`](port.inc): the source, the window's title, and the steps of the check |
-| Checked | 17 steps, the same from both: see below |
+| Checked | 20 steps, the same from both: see below |
 
 ## The view, as blocks
 
@@ -69,7 +69,7 @@ Type in the field, and press **Clear**, which cancels the timer and the count.
 
 ## How it is checked
 
-`port.sh` runs Moi's own app, with no window, and the port through the same 17 steps, and compares what each has on screen after every one: each element's place, size, state and name. They must be the same to the letter. The steps are the `taps` of [`port.inc`](port.inc). What this does not cover is in [the ports' README](../CHECK.md).
+`port.sh` runs Moi's own app, with no window, and the port through the same 20 steps, and compares what each has on screen after every one: each element's place, size, state and name. They must be the same to the letter. The steps are the `taps` of [`port.inc`](port.inc). What this does not cover is in [the ports' README](../CHECK.md).
 
 ## The picture
 
