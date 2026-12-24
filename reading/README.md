@@ -15,6 +15,53 @@ The port, as it opens.
 | What the translator is told | [`port.inc`](port.inc): the source, the window's title, and the steps of the check |
 | Checked | 19 steps, the same from both: see below |
 
+## The view, as blocks
+
+A view here is nested blocks that read as a description of the screen and are code that runs: the style aether-ui calls a [DSL with Scope](https://github.com/aether-lang-dev/aether-ui/blob/main/docs/guide/dsl-with-scope.md) ([more in the ports' README](../README.md#views-as-blocks)). This is the page, without the sizes worked out above it, in [Moi](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/reading.moi) and in [`reading.ae`](reading.ae):
+
+```scheme
+(view/themed (if night? theme/night theme/day)
+  (view/stack 'page 'start 'start
+    (view/at (layout/x safe) top (layout/width safe) height
+      (view/content-padding 18 18 18 (+ 18 bottom)
+        (view/scroll-view 'scroll 'vertical
+          (view/column 'main 12 'center
+            (view/type-style 'display (view/label 'title "Reading log"))
+            (view/switch 'theme "Dark theme" night? '(theme))
+            (view/switch 'awake "Keep screen awake" @awake? '(awake))
+            (view/row 'units 6 'center
+              (view/radio 'pages "Pages" p? '(unit pages) 'units)
+              (view/radio 'minutes "Minutes" (not p?) '(unit minutes) 'units))
+            (reader mode)))))))
+```
+
+```aether
+themed(if night { "night" } else { "day" }) {
+    stack("page", "start", "start") {
+        at(safe.x, top, fixed(safe.width), fixed(height)) {
+            content_padding(18.0, 18.0, 18.0, 18.0 + fmax(0.0, height - safe.height)) {
+                scroll_view("scroll") {
+                    column("main", 12.0, "center") {
+                        type_style("display") {
+                            label("title", "Reading log")
+                        }
+                        switch_button("theme", "Dark theme", night, msg("theme"))
+                        switch_button("awake", "Keep screen awake", app_awake, msg("awake"))
+                        row("units", 6.0, "center") {
+                            radio("pages", "Pages", p, msg_s("unit", "pages"), "units")
+                            radio("minutes", "Minutes", !p, msg_s("unit", "minutes"), "units")
+                        }
+                        reader(mode)
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
+A block can set something for everything inside it, however deep: `themed("night") { ... }` is the whole of the dark theme, and every control in it reads its colours from there. `reader(mode)`, the slider, the progress bar and the button, is a function in another part of the file that adds to the column it is called in. (`switch` is a word of Aether's, so Moi's is `switch_button` here.)
+
 ## Running it
 
 From the root of this repository:

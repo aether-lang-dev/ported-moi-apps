@@ -15,6 +15,38 @@ The port, after four presses.
 | What the translator is told | [`port.inc`](port.inc): the source, the window's title, and the steps of the check |
 | Checked | 3 steps, the same from both: see below |
 
+## The view, as blocks
+
+A view here is nested blocks that read as a description of the screen and are code that runs: the style aether-ui calls a [DSL with Scope](https://github.com/aether-lang-dev/aether-ui/blob/main/docs/guide/dsl-with-scope.md) ([more in the ports' README](../README.md#views-as-blocks)). This is the whole view, in [Moi](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/signals.moi) and in [`signals.ae`](signals.ae):
+
+```scheme
+(defmemo counter []
+  (ui/button @caption (on-click '(increment))))
+
+(defview page [heading]
+  (view/column :page 12 :center
+    (view/spacer :top)
+    (view/label :heading heading)
+    (counter)
+    (view/spacer :bottom)))
+```
+
+```aether
+counter() {
+    button("counter", caption(), msg("increment"))
+}
+page(heading: string) {
+    column("page", 12.0, "center") {
+        spacer("top")
+        label("heading", heading)
+        counter()
+        spacer("bottom")
+    }
+}
+```
+
+A part of a view is an ordinary function. `counter()` takes no parent and returns nothing: called inside the column's block, the button it makes lands in that column, between the heading and the spacer. Moi's computed `@caption` is a call, `caption()`.
+
 ## Running it
 
 From the root of this repository:

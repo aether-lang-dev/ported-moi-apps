@@ -16,6 +16,41 @@ The port, as it opens.
 | What the translator is told | [`port.inc`](port.inc): the source, the window's title, and the steps of the check |
 | Checked | 17 steps, the same from both: see below |
 
+## The view, as blocks
+
+A view here is nested blocks that read as a description of the screen and are code that runs: the style aether-ui calls a [DSL with Scope](https://github.com/aether-lang-dev/aether-ui/blob/main/docs/guide/dsl-with-scope.md) ([more in the ports' README](../README.md#views-as-blocks)). This is the line of code points, which the app draws itself, in [Moi](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/characters/main.moi) and in [`characters.ae`](characters.ae):
+
+```scheme
+(defview code-line [page]
+  (def codes page.codes)
+  (defn paint [tree node]
+    (let* [box (view/node-bounds node) w (layout/width box)
+        text (canvas/measure-text 15 codes) overflow (- (layout/width text) w)
+        dx (and page.ready? (view/marquee codes overflow))]
+      (canvas/with ([clip box])
+        (canvas/label (- (layout/x box) (or dx 0)) (layout/y box) 15 #x9bf1c9 codes))))
+  (view/paint paint (view/label 'codes codes)))
+```
+
+```aether
+code_line(page: Page) {
+    codes = page.codes
+    painted() callback |node: int| {
+        box = node_bounds(node)
+        canvas_clip(box)
+        let r1: float? = none
+        if page.ready {
+            r1 = marquee(codes, measure_text(15.0, codes).width - box.width)
+        }
+        canvas_label(box.x - (r1 ?? 0.0), box.y, 15.0, 0x9bf1c9, codes)
+        canvas_unclip()
+    }
+    label("codes", codes)
+}
+```
+
+`painted()` takes a closure and gives it to the element made next, the label: when that element is drawn, the closure is run with it and draws on the canvas with AeVG, here the text clipped to the label's box and slid along by a marquee. The label is still there for layout and for a screen reader; only its drawing is the app's own. The view places it with `code_line(page)` inside a `size` block.
+
 ## Running it
 
 From the root of this repository:

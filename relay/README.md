@@ -17,6 +17,46 @@ The port, after a whole run.
 | Packages | Moi's `moi-channels`, which `port.sh` has Moi's own tools fetch for Moi's side of the check. |
 | Checked | 7 steps, the same from both: see below |
 
+## The view, as blocks
+
+A view here is nested blocks that read as a description of the screen and are code that runs: the style aether-ui calls a [DSL with Scope](https://github.com/aether-lang-dev/aether-ui/blob/main/docs/guide/dsl-with-scope.md) ([more in the ports' README](../README.md#views-as-blocks)). This is the report, in [Moi](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/relay/main.moi) and in [`relay.ae`](relay.ae):
+
+```scheme
+(view/column 'report 14 'center
+  (view/type-style 'title (view/label 'title "Primes up to 1,000,000"))
+  (view/type-style 'display (view/label 'total (number->string p.primes)))
+  (view/label 'status
+    (case p.state
+      [(ready) "Two threads · one inbox"]
+      [(done) "Finished"]
+      [(cancelled) "Stopped"]
+      [else (format "~a of ~a batches" p.received count/batches)]))
+  (if (eq? p.state 'working)
+    (view/button 'cancel "Cancel" '(cancel))
+    (view/selected #t (view/button 'count "Count primes" '(count)))))
+```
+
+```aether
+column("report", 14.0, "center") {
+    type_style("title") {
+        label("title", "Primes up to 1,000,000")
+    }
+    type_style("display") {
+        label("total", "${p.primes}")
+    }
+    label("status", if p.state == "ready" { "Two threads · one inbox" } else { if p.state == "done" { "Finished" } else { if p.state == "cancelled" { "Stopped" } else { "${p.received} of ${app_batches} batches" } } })
+    if p.state == "working" {
+        button("cancel", "Cancel", msg("cancel"))
+    } else {
+        selected(true) {
+            button("count", "Count primes", msg("count"))
+        }
+    }
+}
+```
+
+The view is run again after every message, one for each batch the two threads send. Nothing is kept between runs but the model, `p`: the blocks describe the screen from it each time, and the `if` decides whether the button that is built is Cancel or Count primes.
+
 ## Running it
 
 From the root of this repository:

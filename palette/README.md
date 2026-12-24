@@ -17,6 +17,42 @@ The port, as it opens.
 | Packages | Moi's `moi-swatches`, and the `moi-spectrum` it brings, are "All rights reserved" and not MIT. Nothing of them is copied or translated, and their source was not read. What Palette uses of them is written afresh in [`moi_swatches/`](moi_swatches/), from what Moi's own Palette shows when it runs: see below. |
 | Checked | 48 steps, the same from both: see below |
 
+## The view, as blocks
+
+A view here is nested blocks that read as a description of the screen and are code that runs: the style aether-ui calls a [DSL with Scope](https://github.com/aether-lang-dev/aether-ui/blob/main/docs/guide/dsl-with-scope.md) ([more in the ports' README](../README.md#views-as-blocks)). This is the ramp and the hue buttons, in [Moi](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/palette/main.moi) and in [`palette.ae`](palette.ae):
+
+```scheme
+(apply view/row 'ramp 6 'center
+  (map (fn [rgb i]
+      (swatch-button (format "shade-~a" i) rgb (= m.shade i) (list 'pick i)))
+    (ramp hue) '(0 1 2 3 4)))
+(view/row 'hue 10 'center
+  (view/button 'prev "−15°" '(rotate -15))
+  (view/size 84 #f (view/label 'degrees (format "Hue ~a°" hue)))
+  (view/button 'next "+15°" '(rotate 15)))
+```
+
+```aether
+row("ramp", 6.0, "center") {
+    r1 = moi_swatches.ramp(hue)
+    r2 = [0, 1, 2, 3, 4]
+    for r3 in 0..r1.len {
+        rgb = r1[r3]
+        i = r2[r3]
+        moi_swatches.swatch_button("shade-${i}", rgb, m.shade == i, msg_n("pick", i))
+    }
+}
+row("hue", 10.0, "center") {
+    button("prev", "−15°", msg_n("rotate", -15))
+    size(fixed(84.0), fill()) {
+        label("degrees", "Hue ${hue}°")
+    }
+    button("next", "+15°", msg_n("rotate", 15))
+}
+```
+
+Moi builds a list of buttons with `map` and hands it to the row with `apply`. Here the row's block has a `for` in it, and each turn of the loop adds a button to the row. `swatch_button` is not a word of the runtime's: it comes from another module, [`moi_swatches`](../packages/moi_swatches/module.ae), and adds to the block it is called in all the same, so a package can bring elements of its own.
+
 ## Running it
 
 From the root of this repository:

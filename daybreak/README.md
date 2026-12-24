@@ -17,6 +17,44 @@ The port, with the tasks of [`fixtures-shot/`](fixtures-shot/).
 | Packages | Moi's `moi-forms` and `moi-sound`, ported to Aether in [`moi_forms/`](moi_forms/) and [`moi_sound/`](moi_sound/). |
 | Checked | 117 steps, the same from both: see below |
 
+## The view, as blocks
+
+A view here is nested blocks that read as a description of the screen and are code that runs: the style aether-ui calls a [DSL with Scope](https://github.com/aether-lang-dev/aether-ui/blob/main/docs/guide/dsl-with-scope.md) ([more in the ports' README](../README.md#views-as-blocks)). This is a task's star, in [Moi](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/daybreak/day/agenda.moi) and in [`daybreak.ae`](daybreak.ae):
+
+```scheme
+(defview favorite [t]
+  (view/animate 'star (if t.starred? 1 0) pop
+    (view/selected t.starred?
+      (tap 'star (string-append (if t.starred? "Unstar " "Star ") t.title)
+        (list 'star t.id)
+        (fn [tree node w h n]
+          (dot (- w 32) (half h) 16 (feedback tree node (paper n) (sun n)))
+          (star (- w 32) (half h) 9.65 (view/animated node 'star) n))))))
+```
+
+```aether
+favorite(t: Task) {
+    animate("star", if t.starred { 1.0 } else { 0.0 }, app_pop!) {
+        selected(t.starred) {
+            event = msg_n("star", t.id)
+            painted() callback |node: int| {
+                box = node_bounds(node)
+                canvas_translate(box.x, box.y)
+                w = box.width
+                h = box.height
+                n = root_animation("night")
+                dot(w - 32.0, half(h), 16.0, feedback(node, paper(n), sun(n)))
+                star(w - 32.0, half(h), 9.65, animated(node, "star"), n)
+                canvas_restore()
+            }
+            button("star", "${if t.starred { "Unstar " } else { "Star " }}${t.title}", event)
+        }
+    }
+}
+```
+
+Three things are layered on one button by nesting. `animate` gives what is inside it a value named `star` that moves towards 1 or 0 as the star is set or cleared; `selected` marks it as chosen; `painted()` hands the button a closure that draws it, and the closure reads that moving value back with `animated(node, "star")` to size the star. Nearly everything in Daybreak is drawn this way, by the app, on AeVG.
+
 ## Running it
 
 From the root of this repository:

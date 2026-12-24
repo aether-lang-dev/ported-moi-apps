@@ -17,6 +17,46 @@ The port, as it opens on a notebook it has just made.
 | Packages | Moi's `moi-i18n`, ported to Aether in [`moi_i18n/`](moi_i18n/). What Folio uses of Moi's own `moi/database` is in [`moi_database/`](moi_database/), on Aether's `contrib.sqlite`; its `moi/navigation` is in [the runtime](../moi_ui.ae). |
 | Checked | 190 steps, the same from both: see below |
 
+## The view, as blocks
+
+A view here is nested blocks that read as a description of the screen and are code that runs: the style aether-ui calls a [DSL with Scope](https://github.com/aether-lang-dev/aether-ui/blob/main/docs/guide/dsl-with-scope.md) ([more in the ports' README](../README.md#views-as-blocks)). This is the row under the heading: a search field, or the folders as chips, in [Moi](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/folio/folio/view.moi) and in [`folio.ae`](folio.ae):
+
+```scheme
+(defview choices [locale key options selected action]
+  (apply view/row key 1 'center
+    (map (fn [item]
+        (ui/chip (folder-label locale item) (key item) (type-style :caption)
+          (selected (equal? item selected)) (on-click (action item))))
+      (ordered locale options))))
+
+(view/size #f 52
+  (if search? (ui/search-field (message m.locale 'query)
+      (key :query) (value q) (on-change (state/event-fn :search)))
+    (choices m.locale 'folders (cons "All" folders) q (state/event-fn :filter))))
+```
+
+```aether
+size(fill(), fixed(52.0)) {
+    if search {
+        search_field("query", message_(m.locale, "query"), q.s, msg("search"))
+    } else {
+        locale = m.locale
+        options = make([]string, 0)
+        options.push("All")
+        for r1 in app_folders { options.push(r1) }
+        row("folders", 1.0, "center") {
+            for item in moi_i18n.orient(locale, options) {
+                type_style("caption") {
+                    chip(item, folder_label(locale, item), same_part(text_part(item), q), msg_s("filter", item))
+                }
+            }
+        }
+    }
+}
+```
+
+The order of a row's children is the order its block makes them in, so right-to-left is not a setting here but a loop over a list that [`moi_i18n`](../packages/moi_i18n/module.ae) has turned round: in Persian the same `for` adds the chips from the other end. Moi's `choices` is handed a function, the action, so the translator wrote it out where it is called, inside the `else`.
+
 ## Running it
 
 From the root of this repository:

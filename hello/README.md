@@ -16,6 +16,49 @@ The port, after two taps.
 | What the translator is told | [`port.inc`](port.inc): the source, the window's title, and the steps of the check |
 | Checked | 44 steps, the same from both: see below |
 
+## The view, as blocks
+
+A view here is nested blocks that read as a description of the screen and are code that runs: the style aether-ui calls a [DSL with Scope](https://github.com/aether-lang-dev/aether-ui/blob/main/docs/guide/dsl-with-scope.md) ([more in the ports' README](../README.md#views-as-blocks)). This is one of the two tabs, in [Moi](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/hello.moi) and in [`hello.ae`](hello.ae):
+
+```scheme
+(defview tab [key title active?]
+  (view/paint
+    (fn [tree node]
+      (let* [b (view/node-bounds node) theme (view/node-theme node)
+          frost (theme/color theme 'text)]
+        (when (or (eq? node (view/pressed tree)) (eq? node (view/hovered tree)))
+          (canvas/opacity (if (eq? node (view/pressed tree)) .16 .07)
+            (fn [] (canvas/rounded-rect (layout/inset b 5) 19 frost))))
+        (when (eq? node (view/focused tree))
+          (canvas/rounded-rect (layout/bounds (- (cx b) 16) (+ (cy b) 17) 32 3) 1.5
+            (theme/color theme (if active? 'on-accent 'focus))))))
+    (view/size #f #f (view/selected active? (view/button key title (list key))))))
+```
+
+```aether
+tab(key: string, title: string, active: bool) {
+    painted() callback |node: int| {
+        b = node_bounds(node)
+        theme = node_theme(node)
+        if node == pressed_element() || node == hovered_element() {
+            canvas_opacity(if node == pressed_element() { 0.16 } else { 0.07 })
+            canvas_rounded_rect(inset_box(b, 5.0), 19.0, theme_tone(theme, "text"))
+            canvas_restore()
+        }
+        if node == focused_element() {
+            canvas_rounded_rect(bounds(cx(b) - 16.0, cy(b) + 17.0, 32.0, 3.0), 1.5, theme_tone(theme, if active { "on-accent" } else { "focus" }))
+        }
+    }
+    size(fill(), fill()) {
+        selected(active) {
+            button(key, title, msg(key))
+        }
+    }
+}
+```
+
+A painter and the element it paints are written together. The closure given to `painted()` is run each time the tab is drawn, and asks then whether this is the element being pressed, hovered or focused, and what the theme around it is, so one function serves both tabs in all three themes. The navigation bar is two calls of it in a row: `tab("hello", "Hello", !is_motion)` and `tab("motion", "Motion", is_motion)`.
+
 ## Running it
 
 From the root of this repository:
