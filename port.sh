@@ -99,6 +99,8 @@ trap 'rm -f "$ROOT/tools/aether.ss" "$ROOT/tools/aether" "$ROOT/ports/aether"; r
 
 AE_NOW="$(ae --version 2>/dev/null | sed -n '1s/^ae \([^ ]*\).*/\1/p')"
 UI_NOW="$(git -C "$UI_ROOT" rev-parse --short=8 HEAD 2>/dev/null || true)"
+# a copy of one commit, with no git of its own, says which in .commit
+[ ! -f "$UI_ROOT/.commit" ] || UI_NOW="$(cat "$UI_ROOT/.commit")"
 MOI_NOW="$(git -C "$ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)"
 if [ "$APP" = "--pin" ]; then
     printf 'aether %s\naether-ui %s\nmoi %s\n' "$AE_NOW" "$UI_NOW" "$MOI_NOW" > "$HERE/pins"
