@@ -4504,6 +4504,7 @@ var mu_look = ""
 // The view painted, if it looks other than it did: a paint is the whole
 // view sent again (GAPS.md), and an app's timers go on when nothing is done
 refresh() {
+    hinted(mu_hover, mu_px, mu_py)
     now = look()
     if now == mu_look { return }
     mu_look = now
@@ -5025,10 +5026,34 @@ moved(x: float, y: float) {
     mu_pointing = true
     new = drag(x, y)
     h = hit(x, y)
+    hinted(h, x, y)
     if h != mu_hover || new {
         mu_hover = h
         refresh()
     }
+}
+
+// (controls/tooltip hint el): the hint of what the pointer is on, or of what
+// the keyboard is in when the pointer is on nothing with one, shown by it
+// with aether-ui's drawn tooltip and taken away when neither is there.
+var mu_hinted = 0
+hinted(h: int, x: float, y: float) {
+    if !mu_windowed { return }
+    now = if h > 0 && h <= els.len && els[h - 1].hint != "" { h } else { 0 }
+    tx = x
+    ty = y
+    if now == 0 && focus_visible() {
+        f = focused()
+        if f > 0 && els[f - 1].hint != "" {
+            now = f
+            tx = els[f - 1].x + 8.0
+            ty = els[f - 1].y + els[f - 1].h
+        }
+    }
+    if now == mu_hinted { return }
+    mu_hinted = now
+    if now == 0 { ui.vg_tooltip_hide() }
+    else { ui.vg_tooltip_show(mu_canvas, els[now - 1].hint, tx, ty) }
 }
 
 let_go(x: float, y: float) {
@@ -5499,7 +5524,7 @@ segments_stack(kids: int[], gap: float, width: float) -> bool {
 // (tree/semantic-group name el), (tree/accessible-description text el) and
 // (tree/decorative flag el): what a reader is told of it, or that it is told
 // nothing. Nothing reads here. (tree/tooltip hint el): the hint is kept, and
-// not shown yet.
+// shown by the pointer: hinted.
 semantic_group(_ctx: ptr, name: string) -> int { return h_of(_ctx) }
 accessible_description(_ctx: ptr, text: string) -> int { return h_of(_ctx) }
 decorative(_ctx: ptr, flag: bool) -> int { return h_of(_ctx) }

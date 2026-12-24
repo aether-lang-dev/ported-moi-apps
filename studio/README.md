@@ -94,7 +94,7 @@ Pick a day, set the time, open **Room** and choose one, and **Undo** it. **Rooms
 
 What this does not cover is in [the ports' README](../CHECK.md). Not covered here:
 
-- The hint, **Check your room and time**: Moi shows it by the button while the pointer is on it or the keyboard in it. The port keeps the words and shows nothing yet.
+- The hint, **Check your room and time**: Moi shows it by the button while the pointer is on it or the keyboard in it. The port shows it too, with aether-ui's drawn tooltip; the check does not look at it, since nothing is drawn there.
 - Motion: the drawer and the sheet slide, the dialog and the word at the foot of the page fade in, in Moi. The port has each where it ends up, and the check compares that.
 - The arrow keys anywhere but on a slider: Moi scrolls the page by them, the port does not scroll by the keyboard at all ([the ports' README](../CHECK.md)).
 - The window made wider or narrower while it is open. The port lays the view out again, as Moi does, and nobody has looked; the check has each size as a run of its own.

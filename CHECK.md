@@ -244,7 +244,7 @@ What that does not hold:
   [GAPS.md](GAPS.md).
 - What the user has asked of the system in a window: the port knows it only
   by `MOI_CONTRAST` and `MOI_TEXT_SCALE`, where his asks the system.
-- A hint by a control (`tooltip`): kept, and not shown. A panel of the
+- A hint by a control (`tooltip`): shown in a window, and not held to moi's. A panel of the
   theme's glass finish, as Themes's card is: drawn solid, the runtime's own
   surfaces not being blurred yet, though what an app's painter asks for
   (`canvas/glass`, `backdrop-blur`) is, by AeVG's `backdrop_blur`. What a
