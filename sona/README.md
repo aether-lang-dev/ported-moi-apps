@@ -30,7 +30,7 @@ sona/build/sona
 sona/build/sona ~/Music/some-song.m4a
 ```
 
-The first translates Moi's source, builds it and checks it; the second opens the window, and the third opens it on a file. What `port.sh` needs is in [the ports' README](../README.md#running-it), and the `sqlite3` command besides; Moi's `./moi deps` fetches the five packages Sona pins, for Moi's side of the check. To play anything the port needs libmpv where the program runs (`brew install mpv`, or `MOI_MPV_LIB` naming the library): without it Sona opens, lists and searches, and says it can not play a file.
+The first translates Moi's source, builds it and checks it; the second opens the window, and the third opens it on a file. To build it without the check, which is the slow part, `./port.sh --skipTests sona`: the port is then built and not held to Moi's. What `port.sh` needs is in [the ports' README](../README.md#running-it), and the `sqlite3` command besides; Moi's `./moi deps` fetches the five packages Sona pins, for Moi's side of the check. To play anything the port needs libmpv where the program runs (`brew install mpv`, or `MOI_MPV_LIB` naming the library): without it Sona opens, lists and searches, and says it can not play a file.
 
 **Choose folder** scans a folder and those in it; **Open files** plays one. A row plays its track, **+** puts it in the queue, the dots after it are its menu. The sun is day and night, the pin keeps the Library beside the player.
 

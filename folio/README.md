@@ -69,7 +69,7 @@ From the root of this repository:
 folio/build/folio
 ```
 
-The first translates Moi's source, builds it and checks it; the second opens the window. What `port.sh` needs is in [the ports' README](../README.md#running-it), and the `sqlite3` command besides. Moi's `./moi deps` finds `moi-i18n` for Moi's side of the check, as it does for any Moi project that pins it.
+The first translates Moi's source, builds it and checks it; the second opens the window. To build it without the check, which is the slow part, `./port.sh --skipTests folio`: the port is then built and not held to Moi's. What `port.sh` needs is in [the ports' README](../README.md#running-it), and the `sqlite3` command besides. Moi's `./moi deps` finds `moi-i18n` for Moi's side of the check, as it does for any Moi project that pins it.
 
 Choose a folder, or **Search**; open a note, change it, move it with the button that names its folder, and **Save**. **فا** and **EN** change the language. `ports/aether/folio/build/folio --open moi-folio://note/2` opens at the note from Yazd.
 

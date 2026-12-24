@@ -67,7 +67,7 @@ From the root of this repository:
 daybreak/build/daybreak
 ```
 
-The first translates Moi's source, builds it and checks it; the second opens the window. What `port.sh` needs is in [the ports' README](../README.md#running-it).
+The first translates Moi's source, builds it and checks it; the second opens the window. To build it without the check, which is the slow part, `./port.sh --skipTests daybreak`: the port is then built and not held to Moi's. What `port.sh` needs is in [the ports' README](../README.md#running-it).
 
 Tap the date for the calendar, the sun for night, the sliders to sort and filter, and **Add task**.
 

@@ -74,7 +74,7 @@ From the root of this repository:
 reading/build/reading
 ```
 
-The first translates Moi's source, builds it and checks it; the second opens the window. What `port.sh` needs is in [the ports' README](../README.md#running-it).
+The first translates Moi's source, builds it and checks it; the second opens the window. To build it without the check, which is the slow part, `./port.sh --skipTests reading`: the port is then built and not held to Moi's. What `port.sh` needs is in [the ports' README](../README.md#running-it).
 
 Turn on **Dark theme**, drag the slider, and move about with Tab and the arrow keys.
 

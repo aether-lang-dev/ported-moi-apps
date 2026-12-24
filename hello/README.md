@@ -71,7 +71,7 @@ From the root of this repository:
 hello/build/hello
 ```
 
-The first translates Moi's source, builds it and checks it; the second opens the window. What `port.sh` needs is in [the ports' README](../README.md#running-it). The robot is Moi's own picture, `assets/moi.png` of its checkout, so the port is run with that checkout there.
+The first translates Moi's source, builds it and checks it; the second opens the window. To build it without the check, which is the slow part, `./port.sh --skipTests hello`: the port is then built and not held to Moi's. What `port.sh` needs is in [the ports' README](../README.md#running-it). The robot is Moi's own picture, `assets/moi.png` of its checkout, so the port is run with that checkout there.
 
 Tap the robot, or drag it. Press the button above it to change the theme, and **Motion** for the other tab.
 

@@ -74,7 +74,7 @@ From the root of this repository:
 tasks/build/tasks
 ```
 
-The first translates Moi's source, builds it and checks it; the second opens the window. What `port.sh` needs is in [the ports' README](../README.md#running-it).
+The first translates Moi's source, builds it and checks it; the second opens the window. To build it without the check, which is the slow part, `./port.sh --skipTests tasks`: the port is then built and not held to Moi's. What `port.sh` needs is in [the ports' README](../README.md#running-it).
 
 Check **Sketch** and the count changes. Star **Read**, then press **Reverse order**.
 

@@ -71,7 +71,7 @@ From the root of this repository:
 tally/build/tally
 ```
 
-The first translates Moi's source, builds it and checks it; the second opens the window. What `port.sh` needs is in [the ports' README](../README.md#running-it).
+The first translates Moi's source, builds it and checks it; the second opens the window. To build it without the check, which is the slow part, `./port.sh --skipTests tally`: the port is then built and not held to Moi's. What `port.sh` needs is in [the ports' README](../README.md#running-it).
 
 Choose **Text**, **CSV** or **Folder**; there are files to count in [`fixtures/`](fixtures/). Then save a report.
 

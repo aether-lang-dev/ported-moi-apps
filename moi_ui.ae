@@ -4096,6 +4096,7 @@ marquee_offset(width: float, seconds: float) -> float {
 // The view painted, and painted again each frame for as long as a line in
 // it is going by
 paint_all(rn: @keep ptr) {
+    mk_frame = mk_frame + 1
     for i in 0..mq_seen.len { mq_seen[i] = false }
     paint(rn, 1)
     keys = make([]string, 0)
@@ -5798,15 +5799,79 @@ canvas_fitted_image(image: Part, box: Bounds, mode: string) {
     if i >= 0 { draw_pixels(box, im_data[i], im_w[i], im_h[i]) }
 }
 // (canvas/masked-image image mask box mode): the picture where the mask
-// lets it show. AeVG has no mask of a picture: it is drawn whole, its
-// corners square (GAPS.md).
+// lets it show. AeVG has no mask of a picture, so a copy of the picture is
+// made whose pixels are as clear as the mask's are there, and that is drawn.
 canvas_masked_image(image: Part, mask: string, box: Bounds, mode: string) {
     if mu_noting || !mu_windowed {
         note_drawn("masked-image", box, "${image_said(image)} ${mask} ${mode}")
         return
     }
     i = image_of(image)
-    if i >= 0 { draw_pixels(box, im_data[i], im_w[i], im_h[i]) }
+    if i < 0 { return }
+    m = picture(mask)
+    cut = masked(i, m)
+    if cut == null { draw_pixels(box, im_data[i], im_w[i], im_h[i]) }
+    else { draw_pixels(box, cut, im_w[i], im_h[i]) }
+}
+
+// The masked copies made, each with the pictures it is of and the frame it
+// was last drawn in. A cover is a new picture for each track, so those not
+// drawn in this frame or the last are let go once there are many.
+var mk_image: int[] = []
+var mk_mask: int[] = []
+var mk_data: ptr[] = []
+var mk_seen: int[] = []
+var mk_frame = 0
+
+masked(i: int, m: int) -> ptr {
+    if im_data[i] == null || im_data[m] == null || im_w[i] < 1 || im_h[i] < 1 { return null }
+    for k in 0..mk_data.len {
+        if mk_image[k] == i && mk_mask[k] == m {
+            mk_seen[k] = mk_frame
+            return mk_data[k]
+        }
+    }
+    if mk_data.len >= 96 {
+        images = make([]int, 0)
+        masks = make([]int, 0)
+        datas = make([]ptr, 0)
+        seens = make([]int, 0)
+        for k in 0..mk_data.len {
+            if mk_seen[k] + 1 >= mk_frame {
+                images.push(mk_image[k])
+                masks.push(mk_mask[k])
+                datas.push(mk_data[k])
+                seens.push(mk_seen[k])
+            } else { free(mk_data[k]) }
+        }
+        mk_image = images
+        mk_mask = masks
+        mk_data = datas
+        mk_seen = seens
+    }
+    w = im_w[i]
+    h = im_h[i]
+    mw = im_w[m]
+    mh = im_h[m]
+    from = im_data[i]
+    by = im_data[m]
+    out = malloc(w * h * 4)
+    for y in 0..h {
+        my = y * mh / h
+        for x in 0..w {
+            at = (y * w + x) * 4
+            let_through = mem.get_byte(by, (my * mw + x * mw / w) * 4 + 3)
+            mem.set_byte(out, at, mem.get_byte(from, at))
+            mem.set_byte(out, at + 1, mem.get_byte(from, at + 1))
+            mem.set_byte(out, at + 2, mem.get_byte(from, at + 2))
+            mem.set_byte(out, at + 3, mem.get_byte(from, at + 3) * let_through / 255)
+        }
+    }
+    mk_image.push(i)
+    mk_mask.push(m)
+    mk_data.push(out)
+    mk_seen.push(mk_frame)
+    return out
 }
 // Pixels a player has made, drawn in a box: a video's frame
 canvas_pixels(box: Bounds, radius: float, pixels: @keep ptr, w: int, h: int) {

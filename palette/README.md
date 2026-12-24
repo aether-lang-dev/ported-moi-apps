@@ -65,7 +65,7 @@ From the root of this repository:
 palette/build/palette
 ```
 
-The first translates Moi's source, builds it and checks it; the second opens the window. What `port.sh` needs is in [the ports' README](../README.md#running-it). Moi's `./moi deps` fetches the two packages for Moi's side of the check, as it does for any Moi project that pins them.
+The first translates Moi's source, builds it and checks it; the second opens the window. To build it without the check, which is the slow part, `./port.sh --skipTests palette`: the port is then built and not held to Moi's. What `port.sh` needs is in [the ports' README](../README.md#running-it). Moi's `./moi deps` fetches the two packages for Moi's side of the check, as it does for any Moi project that pins them.
 
 Press **+15°** or **−15°** to turn the hue, pick a swatch, then **Copy hex**.
 
