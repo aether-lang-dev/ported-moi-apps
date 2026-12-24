@@ -8,6 +8,7 @@
     (prefix (moi private timers) t:)
     (prefix (moi private workers) w:)
     (prefix (moi clipboard) clip:)
+    (prefix (only (moi window) primary) win:)
     (aether host))
 
   ;; tools/aether/oracle.moi -- moi's own view of an app, laid out: what a
@@ -24,7 +25,11 @@
   ;; radius, text colour, name. Lengths are to a hundredth. MOI_ORACLE_SIZE
   ;; is the window, "360 640"; MOI_ORACLE_STEPS the steps taken first, with
   ;; spaces between:
-  ;;   key, or above/key   a press and a release in the middle of the control
+  ;;   key, or above/key   a press and a release in the middle of the control.
+  ;;                       A key may have a / in it: above is what is before
+  ;;                       the last. ␣ in a name is a space and ″ a ". *end is
+  ;;                       the key that ends so, as a file's does whatever
+  ;;                       directory it is in
   ;;   key@f               the same, the fraction f of the way across it, and
   ;;                       key@f:g so far across and the fraction g down
   ;;   key~v               the wheel turned v steps over it
@@ -39,21 +44,39 @@
   ;;   <key                all that the work or the source key sends, as it
   ;;                       comes, until it has given its result or his app has
   ;;                       stopped it
+  ;;   |key                the work key waited for until it has its result, which
+  ;;                       is not given to the app: what it then does about
+  ;;                       work that is done is no matter of which was first
   ;;   >name               the dialog that is up answered with the file or the
   ;;                       folder of that name in the directory MOI_FILES; >
-  ;;                       alone is the dialog cancelled
+  ;;                       alone is the dialog cancelled. >*name is the file
+  ;;                       of that name in the directory both sides read,
+  ;;                       MOI_SHARED, >* that directory, and >a,*b two files
   ;;   <key:tag:1:2        the message (tag 1 2) of those it sends: two threads
-  ;;                       send in no order of their own, so the step says which
+  ;;                       send in no order of their own, so the step says which.
+  ;;                       Work whose key is a list is known by the first of
+  ;;                       it, and what work reports on its way is given too
   ;;   &pause, &stop       what his host tells the app: put aside, taken up again
   ;;                       (&resume) and ended; &open-url=moi-folio://note/2, a
-  ;;                       link it is opened by
+  ;;                       link it is opened by; &open-file=*0.m4a, a file,
+  ;;                       named as a dialog's answer is; &drop=*0.m4a,*1.m4a,
+  ;;                       files dropped on its window; &window=maximized,
+  ;;                       what became of its window; &media=next and
+  ;;                       &media=seek:30, the system's player controls; and
+  ;;                       &background, it is gone behind
+  ;;   &player=fullscreen  a key pressed in the player's own window, which the
+  ;;                       app has when next it asks (mpv.sls)
+  ;;   &clipboard=text     text put on the clipboard, by somebody else
   ;;
   ;; After the elements it writes what each of them that has a painter of its
   ;; own paints: a line for each box, picture, label or shape, with where moi's
   ;; transforms put it (canvas.sls). The painters are told that motion is
   ;; reduced, as the port's are, and everything that moves has come to rest.
   ;; Then the dialog that is up, if one is, each other window with what is
-  ;; painted in it, and what has been done with sounds (host.sls).
+  ;; painted in it, and what has been done with sounds (host.sls). Last, what
+  ;; the stand-ins for a player, the system's media session, the app's window
+  ;; and the network were asked to do, in the order they were, a line each;
+  ;; and after those what was fetched.
   ;;
   ;; Copyright (c) 2026 Paul Hammant. MIT: see LICENSE at the root of this tree.
 
@@ -98,12 +121,23 @@
     (define stopped '())     ; the keys whose work has been stopped or replaced
     (define page #f)
     (define (key n) (format "~a" (tree:node-key n)))
+    (define (last-cut spec c)
+      (let find ([i (- (string-length spec) 1)])
+        (cond [(< i 0) #f] [(char=? c (string-ref spec i)) i] [else (find (- i 1))])))
+    ;; a name as a step spells it, and whether a key is the one it names
+    (define (spelt-out name)
+      (list->string (map (lambda (c) (cond [(char=? c #\␣) #\space] [(char=? c #\″) #\"] [else c])) (string->list name))))
+    (define (is? name key)
+      (if (and (> (string-length name) 0) (char=? #\* (string-ref name 0)))
+          (let ([n (- (string-length name) 1)] [k (string-length key)])
+            (and (<= n k) (string=? (substring name 1 (+ n 1)) (substring key (- k n) k))))
+          (string=? name key)))
     ;; "key", or "above/key" where a key is not the only one
     (define (named spec)
-      (let* ([i (cut spec #\/)] [above (and i (substring spec 0 i))] [name (if i (rest spec i) spec)])
+      (let* ([i (last-cut spec #\/)] [above (and i (spelt-out (substring spec 0 i)))] [name (spelt-out (if i (rest spec i) spec))])
         (or (let walk ([n (car (tree:nodes page))] [under? (not above)])
-              (or (and under? (string=? name (key n)) n)
-                  (exists (lambda (c) (walk c (or under? (string=? above (key n))))) (tree:node-children n))))
+              (or (and under? (is? name (key n)) n)
+                  (exists (lambda (c) (walk c (or under? (is? above (key n))))) (tree:node-children n))))
             (begin (display (string-append "no element " spec "\n")) (exit 1)))))
     ;; his loop's send!: the message, and the key of what sent it
     (define (send! message)
@@ -144,20 +178,36 @@
       (fold-left (lambda (a b) (string-append a ":" (format "~a" b))) (format "~a" (car message)) (cdr message)))
     (define (await! spec)
       (let* ([i (cut spec #\:)] [key (string->symbol (if i (substring spec 0 i) spec))] [words (and i (rest spec i))]
-             [limit (+ (real-time) 60000)])
+             [limit (+ (real-time) 60000)]
+             ;; the key itself, or a list that begins with it
+             [its? (lambda (k) (or (equal? key k) (and (pair? k) (equal? key (car k)))))])
         (set! stopped '())
         (let wait ()
-          (let ([entry (find (lambda (e) (and (equal? key (car e)) (or (not words) (string=? words (spelt (cdr e)))))) waiting)])
+          (let ([entry (find (lambda (e) (and (its? (car e)) (or (not words) (string=? words (spelt (cdr e)))))) waiting)])
             (cond
               [entry
                (take! entry)
-               (unless (or words (eq? 'worker (cadr entry)) (member key stopped)) (wait))]
+               ;; work has given its result when it says anything but how far it is
+               (unless (or words (and (eq? 'worker (cadr entry)) (not (eq? 'progress (cadddr entry)))) (exists its? stopped)) (wait))]
               [(> (real-time) limit) (display (string-append "nothing came from " spec "\n")) (exit 1)]
               [else (sleep (make-time 'time-duration 1000000 0)) (w:poll-workers!) (wait)])))))
+    ;; work let finish, its result left waiting
+    (define (finished! spec)
+      (let* ([key (string->symbol spec)] [limit (+ (real-time) 60000)]
+             [its? (lambda (k) (or (equal? key k) (and (pair? k) (equal? key (car k)))))])
+        (let wait ()
+          (unless (exists (lambda (e) (and (its? (car e)) (eq? 'worker (cadr e)) (not (eq? 'progress (cadddr e))))) waiting)
+            (when (> (real-time) limit) (display (string-append "nothing came from " spec "\n")) (exit 1))
+            (sleep (make-time 'time-duration 1000000 0)) (w:poll-workers!) (wait)))))
     (define (choose! name)
       (cond [(not (asked)) (display "no dialog is up\n") (exit 1)]
             [(string=? name "") (answer! 'cancelled)]
-            [else (answer! (list (document (string-append (getenv "MOI_FILES") "/" name) (string=? (asked) "folder"))))]))
+            [else (let ([folder? (string=? (asked) "folder")])
+                    (answer! (map (lambda (name) (document (place name) folder?)) (parts name))))]))
+    ;; "a,b": the names between the commas
+    (define (parts names)
+      (let ([i (cut names #\,)])
+        (if i (cons (substring names 0 i) (parts (rest names i))) (list names))))
     (define (point name across down k)
       (let ([b (tree:node-bounds (named name))])
         (k (+ (l:x b) (* (l:width b) across)) (+ (l:y b) (* (l:height b) down)))))
@@ -193,7 +243,12 @@
     (define (steps!)
      ;; his loop's first message, before the first view
      (step! '(start))
+     (when (getenv "MOI_SETTLE") (finish-work!))
      (set! page (screen:mount (show model) w h))
+     ;; what is open as the app starts has slid into its place
+     (let settle ([n 0])
+       (when (and (screen:advance! page 0.05) (< n 2000)) (settle (+ n 1))))
+     (screen:render! page (show model) w h)
      (for-each
       (lambda (spec)
         (cond
@@ -201,17 +256,34 @@
           [(char=? #\! (string-ref spec 0)) (due! (string->symbol (rest spec 0)))]
           [(char=? #\< (string-ref spec 0)) (await! (rest spec 0))]
           [(char=? #\> (string-ref spec 0)) (choose! (rest spec 0))]
+          [(char=? #\| (string-ref spec 0)) (finished! (rest spec 0))]
           ;; what his host tells the app itself: &pause, &resume, &open-url=..., and
           ;; &stop, whose effects are run as his loop runs them while it closes
           [(char=? #\& (string-ref spec 0))
-           (let* ([i (cut spec #\=)] [name (string->symbol (substring spec 1 (or i (string-length spec))))])
-             (if (eq? name 'stop)
-                 (parameterize ([w:closing? #t]) (step! '(stop)))
-                 (step! (if i (list name (rest spec i)) (list name)))))]
+           (let* ([i (cut spec #\=)] [name (string->symbol (substring spec 1 (or i (string-length spec))))]
+                  [told (and i (rest spec i))])
+             (cond
+               [(eq? name 'stop) (parameterize ([w:closing? #t]) (step! '(stop)))]
+               ;; files dropped on the window: that some are coming, each, and that is all
+               [(and told (eq? name 'drop))
+                (let ([id (win:primary)])
+                  (step! (list 'drop id 'begin #f))
+                  (for-each (lambda (name) (step! (list 'drop id 'file (place name)))) (parts told))
+                  (step! (list 'drop id 'complete #f)))]
+               [(and told (eq? name 'open-file)) (step! (list 'open-file (place told)))]
+               [(and told (eq? name 'window)) (step! (list 'window (win:primary) (string->symbol told) 0 0))]
+               ;; &media=next, or &media=seek:30
+               [(and told (eq? name 'media))
+                (let ([j (cut told #\:)])
+                  (step! (list 'media (string->symbol (if j (substring told 0 j) told)) (and j (string->number (rest told j))))))]
+               [(and told (eq? name 'player)) (key-asked! (string->symbol told))]
+               [(and told (eq? name 'clipboard)) (clip:write-text! (spaced told))]
+               [else (step! (if i (list name (rest spec i)) (list name)))]))]
           [(cut spec #\~)
            => (lambda (i)
                 (middle (substring spec 0 i)
-                  (lambda (x y) (screen:send! page (list 'wheel (string->number (rest spec i)) 0 x y)))))]
+                  ;; a view scrolled says nothing; an app that takes the wheel itself has a message
+                  (lambda (x y) (step! (screen:send! page (list 'wheel (string->number (rest spec i)) 0 x y))))))]
           [(cut spec #\=)
            => (lambda (i)
                 (step! (press (substring spec 0 i)))
@@ -219,6 +291,11 @@
           [(cut spec #\%) => (lambda (i) (gesture! (substring spec 0 i) (rest spec i)))]
           [(cut spec #\^) => (lambda (i) (step! (screen:send! page (list 'key (string->symbol (rest spec i))))))]
           [else (step! (press spec))])
+        ;; MOI_SETTLE: what work a step has set going is let finish before the
+        ;; next, its messages waiting to be asked for. Which of two saves in
+        ;; one lane is done, when the second is asked for before the first has
+        ;; begun, is else a matter of how fast the workers are.
+        (when (getenv "MOI_SETTLE") (finish-work!))
         (screen:render! page (show model) w h)
         ;; where his motion ends: the port has none, and is there at once
         (let settle ([n 0])
@@ -289,5 +366,7 @@
           (vector-ref pane 4)))
       (panes))
     (for-each (lambda (line) (display (format "sound ~a\n" line))) (heard))
+    (for-each (lambda (line) (display line) (newline)) (said))
+    (for-each (lambda (line) (display line) (newline)) (fetched))
     (flush-output-port (current-output-port))
     (exit 0)))

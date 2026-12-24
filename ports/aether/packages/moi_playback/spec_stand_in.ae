@@ -1,0 +1,56 @@
+// spec_stand_in -- moi_playback's words over moi_mpv's stand-in, as a check
+// has them: each is noted, whatever comes of it, and nothing is played.
+//
+//   spec_stand_in <directory of a.m4a empty.m4a clip.mp4>
+//
+// Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE at the root of this tree.
+
+import moi_playback
+import moi_mpv
+import std.os (args_count, args_get)
+
+var checks = 0
+var failed = 0
+var notes: string[] = []
+
+check(what: string, ok: bool) {
+    checks = checks + 1
+    if ok { println("ok    ${what}") } else { failed = failed + 1  println("FAIL  ${what}") }
+}
+
+last_note() -> string { if notes.len == 0 { return "" }  return notes[notes.len - 1] }
+
+main() {
+    docs = "../../sona/documents"
+    if args_count() > 1 { docs = args_get(1) }
+    moi_mpv.stand_in(|line: string| {
+        notes.push(line)
+        println("note  ${line}")
+    })
+    check("nothing loaded: empty", moi_playback.status() == "empty")
+    check("play with nothing loaded is noted, and true", moi_playback.play() && last_note() == "playback play" && moi_playback.status() == "empty")
+    check("a file that is not there", !moi_playback.load_file("${docs}/none.m4a") && last_note() == "playback load-file ${docs}/none.m4a false")
+    check("a.m4a", moi_playback.load_file("${docs}/a.m4a") && last_note() == "playback load-file ${docs}/a.m4a true")
+    check("paused, 135 seconds, no picture", moi_playback.status() == "paused" && moi_playback.duration() == 135.0 && moi_playback.video_width() == 0)
+    check("volume", moi_playback.volume(0.72) && last_note() == "playback volume 0.72" && moi_mpv.level() == 0.72)
+    check("play", moi_playback.play() && moi_playback.status() == "playing")
+    moi_mpv.stand_in_time(5.0)
+    check("five seconds on", moi_playback.position() == 5.0)
+    check("seek", moi_playback.seek(68.0) && last_note() == "playback seek 68" && moi_playback.position() == 68.0)
+    check("speed", moi_playback.speed(1.25) && last_note() == "playback speed 1.25" && moi_mpv.rate() == 1.25)
+    moi_mpv.stand_in_time(9.0)
+    check("four seconds at that rate", moi_playback.position() == 73.0)
+    check("pause", moi_playback.pause() && last_note() == "playback pause" && moi_playback.status() == "paused")
+    moi_playback.play()
+    moi_mpv.stand_in_time(209.0)
+    check("ended", moi_playback.status() == "ended" && moi_playback.position() == 135.0)
+    check("brightness", moi_playback.brightness(0.55) && last_note() == "playback brightness 0.55" && moi_playback.light() == 0.55)
+    check("a number is written to two places", moi_playback.volume(0.335) && last_note() == "playback volume 0.34" && moi_playback.volume(0.0) && last_note() == "playback volume 0")
+    check("a file of no bytes is loaded, and failed", moi_playback.load_file("${docs}/empty.m4a") && moi_playback.status() == "failed")
+    check("clip.mp4, its picture", moi_playback.load_file("${docs}/clip.mp4") && moi_playback.video_width() == 640 && moi_playback.video_height() == 360)
+    check("an asset is a path here", !moi_playback.load_asset("none.m4a") && last_note() == "playback load-asset none.m4a false" && moi_playback.status() == "paused")
+    moi_playback.close()
+    check("closed: empty", last_note() == "playback close" && moi_playback.status() == "empty" && moi_playback.duration() == 0.0)
+    if failed == 0 { println("spec_stand_in: ok, ${checks} checks") } else { println("spec_stand_in: FAILED, ${failed} of ${checks}")  exit(1) }
+}

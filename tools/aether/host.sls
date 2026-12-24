@@ -1,6 +1,8 @@
 (library (aether host)
   (export ask! asked answer! take-answer! clock later! today num
-          opened! closed! painting painted! panes noting noted! heard! heard)
+          opened! closed! painting painted! panes noting noted! heard! heard
+          elapsed seconds chance truth said! said fetched! fetched quit!
+          key-asked! key-asked place)
   (import (chezscheme))
 
   ;; tools/aether/host.sls -- what the check stands in for of moi's host. A
@@ -35,6 +37,16 @@
   ;; (current-date), of that time: where this is, as his is
   (define (today) (time-utc->date (clock)))
 
+  ;; The seconds the steps have let go by, which is all the time an app is told
+  ;; of that asks his (moi/seconds), and all a player has to play by
+  (define (elapsed) gone)
+  (define (seconds) (inexact gone))
+  ;; His (random n), for an app that shuffles: the same numbers every run
+  (define seed 1)
+  (define (chance n)
+    (set! seed (mod (+ (* seed 1103515245) 12345) 2147483648))
+    (mod seed n))
+
   ;; A length, to a hundredth
   (define (num v)
     (let* ([neg (< v 0)] [n (exact (floor (+ (* (abs (inexact v)) 100) 1/2)))]
@@ -62,4 +74,33 @@
   (define (panes) windows)
   (define painting (make-parameter #f))
   (define (painted! id lines)
-    (for-each (lambda (v) (when (eqv? id (vector-ref v 0)) (vector-set! v 4 lines))) windows)))
+    (for-each (lambda (v) (when (eqv? id (vector-ref v 0)) (vector-set! v 4 lines))) windows))
+
+  ;; What a stand-in has been asked to do that somebody outside the app would
+  ;; see or hear: a line each, oldest first (playback.sls, mpv.sls,
+  ;; media-session.sls, window.sls, canvas.sls). Those of what a worker fetches
+  ;; are kept apart, since a worker goes at its own pace (http.sls).
+  (define (truth v) (if v "true" "false"))
+  (define notes '())
+  (define (said! line) (set! notes (append notes (list line))))
+  (define (said) notes)
+  (define lock (make-mutex))
+  (define fetches '())
+  (define (fetched! line) (with-mutex lock (set! fetches (append fetches (list line)))))
+  (define (fetched) (with-mutex lock fetches))
+  ;; his (moi/request-quit!): the app is not ended, and that it asked is noted
+  (define (quit!) (said! "quit") #t)
+
+  ;; The key the step &player=name has pressed in the player's own window, which
+  ;; the app is given when next it asks (mpv.sls)
+  (define pressed #f)
+  (define (key-asked! name) (set! pressed name))
+  (define (key-asked) (let ([name pressed]) (set! pressed #f) name))
+
+  ;; A file a step names: *name in the directory both sides read, MOI_SHARED,
+  ;; * alone that directory itself, and any other in MOI_FILES
+  (define (place name)
+    (cond [(string=? name "*") (getenv "MOI_SHARED")]
+          [(and (> (string-length name) 0) (char=? #\* (string-ref name 0)))
+           (string-append (getenv "MOI_SHARED") "/" (substring name 1 (string-length name)))]
+          [else (string-append (getenv "MOI_FILES") "/" name)])))

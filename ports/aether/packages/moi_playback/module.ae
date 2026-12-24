@@ -24,19 +24,44 @@
 // do with moi_mpv.frame; brightness!, kept as a number and applied by
 // nobody; and Android's document provider, which is never there.
 //
+// For a check there is moi_mpv's stand-in: once moi_mpv.stand_in(note) is
+// said these words go to it, check nothing of what they are given, are true
+// whatever comes of them, and each gives note a line, "playback seek 68",
+// whether or not anything changed.
+//
 // Copyright (c) 2026 Mohammadreza Hajianpour, for what is translated from
 // moi-playback. MIT: see LICENSE beside this.
 
 import moi_mpv
 import std.string (string_length, string_index_of)
 
-exports ( quiet, why, load_file, load_asset, play, pause, close, seek, volume, speed,
+exports ( quiet, why, assets, load_file, load_asset, play, pause, close, seek, volume, speed,
           position, duration, status, video_width, video_height, brightness, light,
           document_provider )
 
 var opened = false
 var silent = false
 var brightness_level = 0.5
+var asset_dir = "."
+
+// A number as the check writes one: two decimals at most, and no noughts
+// after them
+num(f: float) -> string {
+    sign = ""
+    v = f
+    if v < 0.0 {
+        sign = "-"
+        v = 0.0 - v
+    }
+    n = (v * 100.0 + 0.5) as int
+    if n == 0 { sign = "" }
+    whole = n / 100
+    frac = n % 100
+    if frac == 0 { return "${sign}${whole}" }
+    if frac % 10 == 0 { return "${sign}${whole}.${frac / 10}" }
+    if frac < 10 { return "${sign}${whole}.0${frac}" }
+    return "${sign}${whole}.${frac}"
+}
 
 // Nothing is to be heard: said before the first file is loaded
 quiet() { silent = true }
@@ -54,6 +79,11 @@ ready() -> bool {
 // A path, or a selected document: true when it is taken to be loaded, which
 // is finished later, when status() is no longer "loading"
 load_file(path: string) -> bool {
+    if moi_mpv.standing_in() {
+        loaded = moi_mpv.load(path)
+        moi_mpv.noted("playback load-file ${path} ${loaded}")
+        return loaded
+    }
     if string_length(path) == 0 { panic("playback: invalid source") }
     if !ready() { return false }
     // one that was playing leaves the player going: the next starts paused
@@ -61,30 +91,70 @@ load_file(path: string) -> bool {
     return moi_mpv.load(path)
 }
 
-// One of the app's own files, by its name under the directory given: no
-// leading dot or slash in any part of it, no backslash and no colon
-load_asset(dir: string, name: string) -> bool {
+// Where the app's own files are: the directory load_asset's names are under
+assets(dir: string) { asset_dir = dir }
+
+// One of the app's own files, by its name under the directory assets() was
+// given, or the one the program was started in: no leading dot or slash in
+// any part of it, no backslash and no colon
+load_asset(name: string) -> bool {
+    if moi_mpv.standing_in() {
+        loaded = moi_mpv.load(name)
+        moi_mpv.noted("playback load-asset ${name} ${loaded}")
+        return loaded
+    }
     n = string_length(name)
     if n == 0 || string_index_of(name, "\\") >= 0 || string_index_of(name, ":") >= 0 ||
        string_index_of(name, "/") == 0 || string_index_of(name, ".") == 0 ||
        string_index_of(name, "/.") >= 0 || string_index_of(name, "//") >= 0 {
         panic("load-asset!: expected relative asset name ${name}")
     }
-    return load_file("${dir}/${name}")
+    return load_file("${asset_dir}/${name}")
 }
 
-play() -> bool { return opened && moi_mpv.play() }
-pause() -> bool { return opened && moi_mpv.pause() }
+play() -> bool {
+    if moi_mpv.standing_in() {
+        moi_mpv.noted("playback play")
+        moi_mpv.play()
+        return true
+    }
+    return opened && moi_mpv.play()
+}
+pause() -> bool {
+    if moi_mpv.standing_in() {
+        moi_mpv.noted("playback pause")
+        moi_mpv.pause()
+        return true
+    }
+    return opened && moi_mpv.pause()
+}
 
 // The file let go of: status() is "empty" again
-close() { if opened { moi_mpv.stop() } }
+close() {
+    if moi_mpv.standing_in() {
+        moi_mpv.noted("playback close")
+        moi_mpv.stop()
+        return
+    }
+    if opened { moi_mpv.stop() }
+}
 
 seek(seconds: float) -> bool {
+    if moi_mpv.standing_in() {
+        moi_mpv.noted("playback seek ${num(seconds)}")
+        moi_mpv.seek(seconds)
+        return true
+    }
     if seconds < 0.0 || seconds > 2147483.0 { panic("playback: invalid value ${seconds}") }
     return opened && moi_mpv.seek(seconds)
 }
 
 volume(level: float) -> bool {
+    if moi_mpv.standing_in() {
+        moi_mpv.noted("playback volume ${num(level)}")
+        moi_mpv.set_volume(level)
+        return true
+    }
     if level < 0.0 || level > 1.0 { panic("playback: invalid value ${level}") }
     if !opened { return false }
     moi_mpv.set_volume(level)
@@ -92,11 +162,17 @@ volume(level: float) -> bool {
 }
 
 speed(rate: float) -> bool {
+    if moi_mpv.standing_in() {
+        moi_mpv.noted("playback speed ${num(rate)}")
+        moi_mpv.set_speed(rate)
+        return true
+    }
     if rate < 0.5 || rate > 2.0 { panic("playback: invalid value ${rate}") }
     return opened && moi_mpv.set_speed(rate)
 }
 
 position() -> float {
+    if moi_mpv.standing_in() { return moi_mpv.position() }
     if !opened { return 0.0 }
     p = moi_mpv.position()
     if p < 0.0 { return 0.0 }
@@ -104,6 +180,7 @@ position() -> float {
 }
 
 duration() -> float {
+    if moi_mpv.standing_in() { return moi_mpv.duration() }
     if !opened { return 0.0 }
     d = moi_mpv.duration()
     if d < 0.0 { return 0.0 }
@@ -111,7 +188,7 @@ duration() -> float {
 }
 
 status() -> string {
-    if !opened { return "empty" }
+    if !opened && !moi_mpv.standing_in() { return "empty" }
     s = moi_mpv.status()
     if s == 1 { return "loading" }
     if s == 2 { return "paused" }
@@ -122,12 +199,19 @@ status() -> string {
 }
 
 // The picture's own size, 0 by 0 for music
-video_width() -> int { if !opened { return 0 }  return moi_mpv.video_width() }
-video_height() -> int { if !opened { return 0 }  return moi_mpv.video_height() }
+video_width() -> int { if !opened && !moi_mpv.standing_in() { return 0 }  return moi_mpv.video_width() }
+video_height() -> int { if !opened && !moi_mpv.standing_in() { return 0 }  return moi_mpv.video_height() }
 
-brightness(level: float) {
+// Kept, and true: nobody here makes a screen brighter
+brightness(level: float) -> bool {
+    if moi_mpv.standing_in() {
+        moi_mpv.noted("playback brightness ${num(level)}")
+        brightness_level = level
+        return true
+    }
     if level < 0.0 || level > 1.0 { panic("brightness!: expected a level from zero to one") }
     brightness_level = level
+    return true
 }
 light() -> float { return brightness_level }
 

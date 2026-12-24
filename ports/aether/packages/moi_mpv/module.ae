@@ -24,17 +24,26 @@
 // compiles it in. A build that runs aetherc and the C compiler itself adds
 // that file to the compile (and -ldl on Linux), and nothing of mpv's.
 //
+// For a check that must come out the same every time there is a stand-in, as
+// moi_sound has silent(): after stand_in(note) every word here answers from
+// a player that plays nothing, whose time is what stand_in_time says, and
+// libmpv is never looked for. What it is, word by word, is at the end.
+//
 // Copyright (c) 2026 Paul Hammant.
 // MIT: see LICENSE at the root of this tree.
 
 @source("mpv_shim.c")
+
+import std.fs
+import std.string (string_length, string_char_at, string_substring, string_to_lower)
 
 exports ( available, why, open, close, load, play, pause, seek, stop, status, pump,
           position, duration, video_width, video_height,
           set_volume, level, set_muted, muted, set_speed, rate, meta,
           track_count, track_kind, track_id, track_title, audio_track, subtitle_track,
           select_audio, select_subtitle, attach_subtitle, key, set_bindings,
-          frames, frame, frame_fresh, frame_sum, frame_lit, movie_hash )
+          frames, frame, frame_fresh, frame_sum, frame_lit, movie_hash,
+          stand_in, stand_in_time, standing_in, noted )
 
 // A string from C is C's own buffer, and is copied where it is taken
 extern moimpv_c_available() -> int
@@ -81,76 +90,306 @@ flag(on: bool) -> int { if on { return 1 } return 0 }
 
 // libmpv is there to be used; and where it is not, or a player could not be
 // made or a file not played, why
-available() -> bool { return moimpv_c_available() != 0 }
-why() -> string { return moimpv_c_why() }
+available() -> bool { return fk_on || moimpv_c_available() != 0 }
+why() -> string { if fk_on { return "" }  return moimpv_c_why() }
 
 // The player, made once. Quiet, it plays to no speaker, and shows nothing
 // unless frames are asked for.
-open(quiet: bool) -> bool { return moimpv_c_open(flag(quiet)) != 0 }
-close() { moimpv_c_close() }
+open(quiet: bool) -> bool { if fk_on { return true }  return moimpv_c_open(flag(quiet)) != 0 }
+close() { if fk_on { fk_close()  return }  moimpv_c_close() }
 
-load(path: string) -> bool { return moimpv_c_load(path) != 0 }
-play() -> bool { return moimpv_c_play() != 0 }
-pause() -> bool { return moimpv_c_pause() != 0 }
+load(path: string) -> bool { if fk_on { return fk_load(path) }  return moimpv_c_load(path) != 0 }
+play() -> bool { if fk_on { return fk_play() }  return moimpv_c_play() != 0 }
+pause() -> bool { if fk_on { return fk_pause() }  return moimpv_c_pause() != 0 }
 // To that many seconds from the start, exactly
-seek(seconds: float) -> bool { return moimpv_c_seek(seconds) != 0 }
-stop() { moimpv_c_stop() }
+seek(seconds: float) -> bool { if fk_on { return fk_seek(seconds) }  return moimpv_c_seek(seconds) != 0 }
+stop() { if fk_on { fk_close()  return }  moimpv_c_stop() }
 
 // 0 empty, 1 loading, 2 paused, 3 playing, 4 ended, 5 failed: what libmpv has
 // said since last asked is taken first, as pump() does alone
-status() -> int { return moimpv_c_state() }
-pump() { moimpv_c_pump() }
+status() -> int { if fk_on { fk_settle()  return fk_status }  return moimpv_c_state() }
+pump() { if fk_on { return }  moimpv_c_pump() }
 
 // Seconds; and the video as it is to be shown, 0 by 0 where there is none
-position() -> float { return moimpv_c_position() }
-duration() -> float { return moimpv_c_duration() }
-video_width() -> int { return moimpv_c_video_width() }
-video_height() -> int { return moimpv_c_video_height() }
+position() -> float { if fk_on { fk_settle()  return fk_position() }  return moimpv_c_position() }
+duration() -> float { if fk_on { return fk_duration }  return moimpv_c_duration() }
+video_width() -> int { if fk_on { return fk_wide }  return moimpv_c_video_width() }
+video_height() -> int { if fk_on { return fk_high }  return moimpv_c_video_height() }
 
 // Volume from 0 to 1, and speed as a multiple of the file's own
-set_volume(level: float) { moimpv_c_set_volume(level) }
-level() -> float { return moimpv_c_level() }
-set_muted(on: bool) { moimpv_c_set_muted(flag(on)) }
-muted() -> bool { return moimpv_c_muted() != 0 }
-set_speed(rate: float) -> bool { return moimpv_c_set_speed(rate) != 0 }
-rate() -> float { return moimpv_c_rate() }
+set_volume(level: float) {
+    if fk_on {
+        fk_level = level
+        fk_muted = false
+        return
+    }
+    moimpv_c_set_volume(level)
+}
+level() -> float { if fk_on { return fk_level }  return moimpv_c_level() }
+set_muted(on: bool) {
+    if fk_on {
+        noted("mpv set-player-muted ${on}")
+        fk_muted = on
+        return
+    }
+    moimpv_c_set_muted(flag(on))
+}
+muted() -> bool { if fk_on { return fk_muted }  return moimpv_c_muted() != 0 }
+set_speed(rate: float) -> bool { if fk_on { return fk_speed(rate) }  return moimpv_c_set_speed(rate) != 0 }
+rate() -> float { if fk_on { return fk_rate }  return moimpv_c_rate() }
 
 // A tag of the file's: title, artist, album. "" where it has none.
-meta(key: string) -> string { return moimpv_c_meta(key) }
+meta(key: string) -> string { if fk_on { return "" }  return moimpv_c_meta(key) }
 
 // The file's tracks, in mpv's order. A kind is "audio", "video" or "sub"; an
 // id is what select_audio and select_subtitle take, each kind counting from 1;
 // a title is the track's, else its language, else "".
-track_count() -> int { return moimpv_c_track_count() }
-track_kind(i: int) -> string { return moimpv_c_track_kind(i) }
-track_id(i: int) -> int { return moimpv_c_track_id(i) }
-track_title(i: int) -> string { return moimpv_c_track_title(i) }
+track_count() -> int { if fk_on { return fk_audio_count() + fk_subs.len }  return moimpv_c_track_count() }
+track_kind(i: int) -> string { if fk_on { return fk_track_kind(i) }  return moimpv_c_track_kind(i) }
+track_id(i: int) -> int { if fk_on { return fk_track_id(i) }  return moimpv_c_track_id(i) }
+track_title(i: int) -> string { if fk_on { return fk_track_title(i) }  return moimpv_c_track_title(i) }
 // The id of the one being played, -1 for none
-audio_track() -> int { return moimpv_c_audio_track() }
-subtitle_track() -> int { return moimpv_c_subtitle_track() }
-select_audio(id: int) -> bool { return moimpv_c_select_audio(id) != 0 }
+audio_track() -> int { if fk_on { return fk_audio }  return moimpv_c_audio_track() }
+subtitle_track() -> int { if fk_on { return fk_sub }  return moimpv_c_subtitle_track() }
+select_audio(id: int) -> bool { if fk_on { return fk_select_audio(id) }  return moimpv_c_select_audio(id) != 0 }
 // -1 for no subtitles
-select_subtitle(id: int) -> bool { return moimpv_c_select_subtitle(id) != 0 }
+select_subtitle(id: int) -> bool { if fk_on { return fk_select_subtitle(id) }  return moimpv_c_select_subtitle(id) != 0 }
 // A file of subtitles, added as a track and chosen
-attach_subtitle(path: string) -> bool { return moimpv_c_attach_subtitle(path) != 0 }
+attach_subtitle(path: string) -> bool { if fk_on { return fk_attach(path) }  return moimpv_c_attach_subtitle(path) != 0 }
 
 // A key as mpv names it ("SPACE", "RIGHT", "f"), given to mpv's own bindings,
 // which are off until set_bindings(true)
-key(name: string) -> bool { return moimpv_c_key(name) != 0 }
-set_bindings(on: bool) -> bool { return moimpv_c_set_bindings(flag(on)) != 0 }
+key(name: string) -> bool { if fk_on { return true }  return moimpv_c_key(name) != 0 }
+set_bindings(on: bool) -> bool { if fk_on { return true }  return moimpv_c_set_bindings(flag(on)) != 0 }
 
 // The video as frames, drawn by libmpv in memory with no window and no GPU:
 // asked for before load. frame gives the one there is now, scaled into w by h
 // with its shape kept, as w * h * 4 bytes of RGBA that are the module's, and
 // are written over by the next call; null where there is none. frame_fresh is
 // true when there is one not yet taken.
-frames(on: bool) -> bool { return moimpv_c_frames(flag(on)) != 0 }
-frame(w: int, h: int) -> ptr { return moimpv_c_frame(w, h) }
-frame_fresh() -> bool { return moimpv_c_frame_fresh() != 0 }
+frames(on: bool) -> bool { if fk_on { return true }  return moimpv_c_frames(flag(on)) != 0 }
+frame(w: int, h: int) -> ptr { if fk_on { return null }  return moimpv_c_frame(w, h) }
+frame_fresh() -> bool { if fk_on { return false }  return moimpv_c_frame_fresh() != 0 }
 // For a check: a sum of a frame's bytes, and whether it is other than black
 frame_sum(pixels: ptr, w: int, h: int) -> int { return moimpv_c_pixels_sum(pixels, w, h) }
 frame_lit(pixels: ptr, w: int, h: int) -> bool { return moimpv_c_pixels_lit(pixels, w, h) != 0 }
 
 // The OpenSubtitles hash of a file, 16 hex digits: "" for one under 128 KiB
 // or that cannot be read. Nothing of libmpv's.
-movie_hash(path: string) -> string { return moimpv_c_movie_hash(path) }
+movie_hash(path: string) -> string {
+    if fk_on { if fk_regular(path) { return "0123456789abcdef" }  return "" }
+    return moimpv_c_movie_hash(path)
+}
+
+// ---- the stand-in: the check's player, which plays nothing ----
+//
+// It has a file or none, a status (as status() gives it; it is never
+// loading), where it was when it last began or was put somewhere and the
+// time then, a rate, a length, a picture's size, a level, whether it is
+// muted, the audio and the subtitle track chosen, and the subtitle files
+// attached. Its time is what stand_in_time was last given, 0 at first:
+// nothing goes by of itself.
+//
+// load: a path that is no regular file is false and changes nothing; else the
+// file starts at 0, paused, or failed if it has no bytes, at rate 1, as long
+// as 60 seconds and 15 more for each character of its name, with a picture
+// 640 by 360 if its name ends in mp4, mov, webm, mkv, avi, m4v or wmv,
+// audio track 1, no subtitles, and the level and the mute it had. Music has
+// one audio track, "Stereo"; a picture two, "English" and "Commentary". A
+// subtitle file attached is a track named by its file's name, and chosen.
+// movie_hash is the same sixteen digits for any regular file.
+
+var fk_on = false
+var fk_note: fn? = none
+var fk_gone = 0.0
+var fk_file = ""
+var fk_status = 0
+var fk_from = 0.0
+var fk_since = 0.0
+var fk_rate = 1.0
+var fk_duration = 0.0
+var fk_wide = 0
+var fk_high = 0
+var fk_level = 1.0
+var fk_muted = false
+var fk_audio = -1
+var fk_sub = -1
+var fk_subs: string[] = []
+
+// From here on every word answers from the stand-in. note is given a line for
+// each thing an app asks of the player that changes it or is seen or heard:
+// "mpv select-audio 2 true".
+stand_in(note: @keep fn) {
+    fk_on = true
+    fk_note = note
+}
+
+// The seconds that have gone by, as the check has them
+stand_in_time(gone: float) { fk_gone = gone }
+
+standing_in() -> bool { return fk_on }
+
+// A line of the stand-in's, for whoever is over this (moi_playback) too
+noted(line: string) { if fk_on && fk_note != none { call(fk_note!, line) } }
+
+fk_regular(path: string) -> bool {
+    if string_length(path) == 0 { return false }
+    st, kind, _err = fs.stat(path, 1)
+    return kind == fs.KIND_OK && st.kind == fs.STAT_KIND_FILE
+}
+
+// What follows the last / of a path
+fk_name(path: string) -> string {
+    n = string_length(path)
+    from = 0
+    for i in 0..n { if string_char_at(path, i) == 47 { from = i + 1 } }
+    return string_substring(path, from, n)
+}
+
+fk_position() -> float {
+    if fk_status != 3 { return fk_from }
+    p = fk_from + (fk_gone - fk_since) * fk_rate
+    if p > fk_duration { return fk_duration }
+    return p
+}
+
+// One that has played to its end has ended
+fk_settle() {
+    if fk_status == 3 && fk_position() >= fk_duration {
+        fk_from = fk_duration
+        fk_status = 4
+    }
+}
+
+fk_load(path: string) -> bool {
+    if !fk_regular(path) { return false }
+    name = fk_name(path)
+    n = string_length(name)
+    count = 0
+    dot = -1
+    for i in 0..n {
+        c = string_char_at(name, i)
+        if (c & 192) != 128 { count = count + 1 }
+        // a name that starts with a dot has no ending by it
+        if c == 46 && i > 0 { dot = i }
+    }
+    ext = ""
+    if dot >= 0 { ext = string_to_lower(string_substring(name, dot + 1, n)) }
+    picture = ext == "mp4" || ext == "mov" || ext == "webm" || ext == "mkv" || ext == "avi" || ext == "m4v" || ext == "wmv"
+    size, _why = fs.size(path)
+    fk_file = path
+    fk_from = 0.0
+    fk_since = fk_gone
+    fk_rate = 1.0
+    fk_duration = 60.0 + 15.0 * (count as float)
+    fk_wide = if picture { 640 } else { 0 }
+    fk_high = if picture { 360 } else { 0 }
+    fk_audio = 1
+    fk_sub = -1
+    fk_subs = make([]string, 0)
+    fk_status = if size == 0 { 5 } else { 2 }
+    return true
+}
+
+fk_close() {
+    fk_file = ""
+    fk_status = 0
+    fk_from = 0.0
+    fk_duration = 0.0
+    fk_rate = 1.0
+    fk_wide = 0
+    fk_high = 0
+    fk_audio = -1
+    fk_sub = -1
+    fk_subs = make([]string, 0)
+}
+
+fk_play() -> bool {
+    fk_settle()
+    if fk_status == 2 {
+        fk_since = fk_gone
+        fk_status = 3
+    }
+    return true
+}
+
+fk_pause() -> bool {
+    fk_settle()
+    if fk_status == 3 {
+        fk_from = fk_position()
+        fk_status = 2
+    }
+    return true
+}
+
+fk_seek(seconds: float) -> bool {
+    fk_settle()
+    if fk_status == 2 || fk_status == 3 || fk_status == 4 {
+        to = seconds
+        if to > fk_duration { to = fk_duration }
+        if to < 0.0 { to = 0.0 }
+        fk_from = to
+        fk_since = fk_gone
+        if fk_status == 4 { fk_status = 2 }
+    }
+    return true
+}
+
+fk_speed(rate: float) -> bool {
+    fk_settle()
+    fk_from = fk_position()
+    fk_since = fk_gone
+    fk_rate = rate
+    return true
+}
+
+fk_audio_count() -> int {
+    if fk_file == "" { return 0 }
+    if fk_wide > 0 { return 2 }
+    return 1
+}
+
+// The audio tracks, then the subtitles
+fk_track_kind(i: int) -> string {
+    if i < 0 || i >= fk_audio_count() + fk_subs.len { return "" }
+    if i < fk_audio_count() { return "audio" }
+    return "sub"
+}
+fk_track_id(i: int) -> int {
+    if i < 0 || i >= fk_audio_count() + fk_subs.len { return -1 }
+    if i < fk_audio_count() { return i + 1 }
+    return i - fk_audio_count() + 1
+}
+fk_track_title(i: int) -> string {
+    if i < 0 || i >= fk_audio_count() + fk_subs.len { return "" }
+    if i < fk_audio_count() {
+        if fk_wide == 0 { return "Stereo" }
+        if i == 0 { return "English" }
+        return "Commentary"
+    }
+    return fk_name(fk_subs[i - fk_audio_count()])
+}
+
+fk_select_audio(id: int) -> bool {
+    ok = id >= 1 && id <= fk_audio_count()
+    noted("mpv select-audio ${id} ${ok}")
+    if ok { fk_audio = id }
+    return ok
+}
+
+fk_select_subtitle(id: int) -> bool {
+    ok = id == -1 || (id >= 1 && id <= fk_subs.len)
+    noted("mpv select-subtitle ${id} ${ok}")
+    if ok { fk_sub = id }
+    return ok
+}
+
+fk_attach(path: string) -> bool {
+    ok = fk_file != "" && fk_regular(path)
+    noted("mpv attach-subtitle ${path} ${ok}")
+    if ok {
+        fk_subs.push(path)
+        fk_sub = fk_subs.len
+    }
+    return ok
+}

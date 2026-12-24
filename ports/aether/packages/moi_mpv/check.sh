@@ -34,3 +34,9 @@ MOI_MPV_QUIET=1 "$HERE/build/spec_mpv" "$MEDIA"
 
 echo "== with no libmpv to be found"
 MOI_MPV_QUIET=1 MOI_MPV_LIB=/nonexistent/libmpv.dylib MOI_MPV_ONLY=1 "$HERE/build/spec_mpv" "$MEDIA"
+
+# the stand-in a check is given: no libmpv, the check's own documents
+echo "== standing in"
+DOCS="$(cd "$HERE/../../sona/documents" && pwd)"
+ae build spec_stand_in.ae --lib "$HERE/.." -o build/spec_stand_in
+MOI_MPV_LIB=/nonexistent/libmpv.dylib MOI_MPV_ONLY=1 "$HERE/build/spec_stand_in" "$DOCS"

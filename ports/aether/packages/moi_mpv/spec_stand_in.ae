@@ -1,0 +1,96 @@
+// spec_stand_in -- moi_mpv's stand-in, the player a check is given: it plays
+// nothing, its time is what it is told, and what is asked of it is noted.
+// libmpv is never looked for.
+//
+//   spec_stand_in <directory of a.m4a empty.m4a clip.mp4 clip.srt sub.srt>
+//
+// The notes are printed as they are made; then a line for each check, and
+// "spec_stand_in: ok, N checks", or "spec_stand_in: FAILED" and exit 1.
+//
+// Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE at the root of this tree.
+
+import moi_mpv
+import std.os (args_count, args_get)
+
+var checks = 0
+var failures = 0
+var notes: string[] = []
+
+check(what: string, ok: bool) {
+    checks = checks + 1
+    if ok {
+        println("ok    ${what}")
+    } else {
+        failures = failures + 1
+        println("FAIL  ${what}")
+    }
+}
+
+last_note() -> string { if notes.len == 0 { return "" }  return notes[notes.len - 1] }
+
+main() {
+    docs = "../../sona/documents"
+    if args_count() > 1 { docs = args_get(1) }
+    moi_mpv.stand_in(|line: string| {
+        notes.push(line)
+        println("note  ${line}")
+    })
+    check("standing in, and available", moi_mpv.standing_in() && moi_mpv.available() && moi_mpv.open(true))
+    check("nothing loaded: empty", moi_mpv.status() == 0 && moi_mpv.duration() == 0.0 && moi_mpv.track_count() == 0)
+    check("a file that is not there is not loaded", !moi_mpv.load("${docs}/none.m4a") && moi_mpv.status() == 0)
+    check("a folder is not loaded", !moi_mpv.load(docs) && moi_mpv.status() == 0)
+
+    check("a.m4a: loaded, paused", moi_mpv.load("${docs}/a.m4a") && moi_mpv.status() == 2)
+    check("its length, 60 and 15 a character", moi_mpv.duration() == 135.0)
+    check("no picture", moi_mpv.video_width() == 0 && moi_mpv.video_height() == 0)
+    check("one audio track, Stereo, chosen", moi_mpv.track_count() == 1 && moi_mpv.track_kind(0) == "audio" && moi_mpv.track_id(0) == 1 && moi_mpv.track_title(0) == "Stereo" && moi_mpv.audio_track() == 1)
+    check("no subtitles", moi_mpv.subtitle_track() == -1)
+    moi_mpv.stand_in_time(5.0)
+    check("paused, time does nothing", moi_mpv.position() == 0.0)
+    check("play", moi_mpv.play() && moi_mpv.status() == 3)
+    moi_mpv.stand_in_time(15.0)
+    check("ten seconds on", moi_mpv.position() == 10.0)
+    check("speed", moi_mpv.set_speed(2.0) && moi_mpv.rate() == 2.0)
+    moi_mpv.stand_in_time(20.0)
+    check("five seconds at twice the rate", moi_mpv.position() == 20.0)
+    check("pause", moi_mpv.pause() && moi_mpv.status() == 2)
+    moi_mpv.stand_in_time(30.0)
+    check("and it stays", moi_mpv.position() == 20.0)
+    check("seek past the end is the end", moi_mpv.seek(500.0) && moi_mpv.position() == 135.0)
+    check("seek", moi_mpv.seek(100.0) && moi_mpv.position() == 100.0)
+    moi_mpv.play()
+    moi_mpv.stand_in_time(200.0)
+    check("played to its end: ended", moi_mpv.status() == 4 && moi_mpv.position() == 135.0)
+    check("play does nothing to one that has ended", moi_mpv.play() && moi_mpv.status() == 4)
+    check("seek makes it paused", moi_mpv.seek(0.0) && moi_mpv.status() == 2)
+
+    moi_mpv.set_volume(0.5)
+    moi_mpv.set_muted(true)
+    check("muted is noted", last_note() == "mpv set-player-muted true" && moi_mpv.muted())
+    check("a file of no bytes: loaded, failed", moi_mpv.load("${docs}/empty.m4a") && moi_mpv.status() == 5)
+    check("level and mute are kept across loads", moi_mpv.level() == 0.5 && moi_mpv.muted())
+    moi_mpv.set_volume(0.8)
+    check("a level set is no longer muted", moi_mpv.level() == 0.8 && !moi_mpv.muted())
+    check("seek does nothing to one that failed", moi_mpv.seek(3.0) && moi_mpv.position() == 0.0 && moi_mpv.status() == 5)
+
+    check("clip.mp4: its picture, 640 by 360", moi_mpv.load("${docs}/clip.mp4") && moi_mpv.video_width() == 640 && moi_mpv.video_height() == 360)
+    check("its length", moi_mpv.duration() == 180.0 && moi_mpv.rate() == 1.0)
+    check("two audio tracks", moi_mpv.track_count() == 2 && moi_mpv.track_title(0) == "English" && moi_mpv.track_title(1) == "Commentary")
+    check("the second chosen", moi_mpv.select_audio(2) && moi_mpv.audio_track() == 2 && last_note() == "mpv select-audio 2 true")
+    check("a third there is not", !moi_mpv.select_audio(3) && moi_mpv.audio_track() == 2 && last_note() == "mpv select-audio 3 false")
+    check("a subtitle file attached, and chosen", moi_mpv.attach_subtitle("${docs}/clip.srt") && moi_mpv.subtitle_track() == 1 && last_note() == "mpv attach-subtitle ${docs}/clip.srt true")
+    check("it is a track, by its name", moi_mpv.track_count() == 3 && moi_mpv.track_kind(2) == "sub" && moi_mpv.track_id(2) == 1 && moi_mpv.track_title(2) == "clip.srt")
+    check("attached again, it is there twice", moi_mpv.attach_subtitle("${docs}/clip.srt") && moi_mpv.subtitle_track() == 2 && moi_mpv.track_count() == 4)
+    check("one that is not there is not attached", !moi_mpv.attach_subtitle("${docs}/none.srt") && last_note() == "mpv attach-subtitle ${docs}/none.srt false")
+    check("no subtitles", moi_mpv.select_subtitle(-1) && moi_mpv.subtitle_track() == -1 && last_note() == "mpv select-subtitle -1 true")
+    check("the first", moi_mpv.select_subtitle(1) && moi_mpv.subtitle_track() == 1)
+    check("a third there is not", !moi_mpv.select_subtitle(3) && moi_mpv.subtitle_track() == 1 && last_note() == "mpv select-subtitle 3 false")
+    check("the hash of a file", moi_mpv.movie_hash("${docs}/clip.mp4") == "0123456789abcdef")
+    check("and of none", moi_mpv.movie_hash("${docs}/none.mp4") == "")
+    check("no frame", moi_mpv.frame(64, 36) == null && !moi_mpv.frame_fresh())
+    moi_mpv.stop()
+    check("stopped: empty", moi_mpv.status() == 0 && moi_mpv.track_count() == 0 && moi_mpv.video_width() == 0 && moi_mpv.audio_track() == -1)
+    check("nothing attached to no file", !moi_mpv.attach_subtitle("${docs}/clip.srt"))
+    if failures == 0 { println("spec_stand_in: ok, ${checks} checks") } else { println("spec_stand_in: FAILED, ${failures} of ${checks}")  exit(1) }
+}

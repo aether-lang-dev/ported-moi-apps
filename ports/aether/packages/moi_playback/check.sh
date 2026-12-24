@@ -14,3 +14,8 @@ mkdir -p "$HERE/build"
 cd "$HERE"
 ae build spec_playback.ae --lib "$HERE/.." -o build/spec_playback
 MOI_MPV_QUIET=1 "$HERE/build/spec_playback" "$MEDIA"
+
+# over moi_mpv's stand-in, as a check has it: the check's own documents
+DOCS="$(cd "$HERE/../../sona/documents" && pwd)"
+ae build spec_stand_in.ae --lib "$HERE/.." -o build/spec_stand_in
+MOI_MPV_LIB=/nonexistent/libmpv.dylib MOI_MPV_ONLY=1 "$HERE/build/spec_stand_in" "$DOCS"

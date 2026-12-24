@@ -45,6 +45,21 @@
 #      with the version of its schema.
 #      What the app writes in the host's log (moi/log-line) is compared too,
 #      and what it puts on the clipboard.
+#      The window is 360 by 640, or what port.inc says, (size 1040 762), and
+#      both sides are told: MOI_ORACLE_SIZE. (shared "examples/sona/tests/media")
+#      is a directory of moi's that both sides read where it is, MOI_SHARED,
+#      and a step names a file of it *name. (documents "documents") is a
+#      directory of the port's whose files are put where a dialog's answers
+#      are looked for, MOI_FILES; and since an app may keep the path of one,
+#      each side is then run in the same place, one after the other, its
+#      files moved there for the run and back after it. http/ in the port is
+#      what the network answers, MOI_HTTP (tools/aether/http.sls). A file
+#      named env in a fixtures directory is lines NAME=value that both sides
+#      are run with, for that run: another size, another platform.
+#      (settled) has the work each step sets going finish before the next
+#      step, on both sides (MOI_SETTLE): which of two saves in one lane is
+#      done, when the second is asked for before the first has begun, is
+#      otherwise a matter of how fast the workers were.
 #
 # ports/aether/pins names the Aether and aether-ui the ports were last
 # built and checked with. Another is used, and said: the check is what
@@ -116,13 +131,33 @@ fi
 translator "ports/aether/$APP"
 MODULE="$(sed -n 's/^(module "\([^"]*\)")$/\1/p' "$PORT/port.inc")"
 ln -sf ../moi_ui.ae ../moi_theme.ae "$PORT/"
+NATIVE=""
 # the packages here that the port imports
-for PACKAGE in $(sed -n 's/^import \(moi_[a-z0-9]*\)$/\1/p' "$PORT/$MODULE.ae"); do
+for PACKAGE in $(sed -n 's/^import \(moi_[a-z0-9]*\)$/\1/p' "$PORT/$MODULE.ae" | sort -u); do
     ln -sfn "../packages/$PACKAGE" "$PORT/$PACKAGE"
     # one that makes elements imports moi_ui.ae, which Aether looks for beside it
     if grep -q '^import moi_ui' "$HERE/packages/$PACKAGE/module.ae"; then
         ln -sf ../../moi_ui.ae ../../moi_theme.ae "$HERE/packages/$PACKAGE/"
     fi
+    # and a package another is over is looked for beside that one too
+    for OTHER in $(sed -n 's/^import \(moi_[a-z0-9]*\)$/\1/p' "$HERE/packages/$PACKAGE/module.ae"); do
+        [ "$OTHER" = moi_ui ] || [ ! -d "$HERE/packages/$OTHER" ] || ln -sfn "../$OTHER" "$HERE/packages/$PACKAGE/$OTHER"
+    done
+    # the C a package says is its own (@source, @cflags, @link in its
+    # module.ae, those of this platform): aether-ui's build.sh compiles the
+    # program's C and its own, so a package's is compiled here and handed to
+    # it with what it links
+    case "$(uname -s)" in Darwin) OTHERS=linux ;; *) OTHERS=macos ;; esac
+    FLAGS="$(awk -v skip="$OTHERS" '/target.platform == "/ { on = index($0, "\"" skip "\"") == 0; next } /^}/ { on = 1; next } on && /@cflags\("/ { sub(/.*@cflags\("/, ""); sub(/"\).*/, ""); print } BEGIN { on = 1 }' "$HERE/packages/$PACKAGE/module.ae" | tr '\n' ' ')"
+    for SOURCE in $(awk -v skip="$OTHERS" '/target.platform == "/ { on = index($0, "\"" skip "\"") == 0; next } /^}/ { on = 1; next } on && /@source\("/ { sub(/.*@source\("/, ""); sub(/"\).*/, ""); print } BEGIN { on = 1 }' "$HERE/packages/$PACKAGE/module.ae"); do
+        mkdir -p "$PORT/build/obj"
+        OBJECT="$PORT/build/obj/$PACKAGE-$(basename "${SOURCE%.*}").o"
+        # shellcheck disable=SC2046,SC2086
+        cc -c -O1 $FLAGS $(ae cflags 2>/dev/null | tr ' ' '\n' | awk 'p{print;p=0;next} /^-idirafter$/{print;p=1;next} /^-I/{print}' | tr '\n' ' ') "$HERE/packages/$PACKAGE/$SOURCE" -o "$OBJECT" || {
+            echo "port.sh: $PACKAGE's $SOURCE did not compile" >&2; exit 1; }
+        NATIVE="$NATIVE $OBJECT"
+    done
+    NATIVE="$NATIVE $(awk -v skip="$OTHERS" '/target.platform == "/ { on = index($0, "\"" skip "\"") == 0; next } /^}/ { on = 1; next } on && /@link\("/ { sub(/.*@link\("/, ""); sub(/"\).*/, ""); print } BEGIN { on = 1 }' "$HERE/packages/$PACKAGE/module.ae" | tr '\n' ' ')"
 done
 
 # 4. fixups
@@ -138,8 +173,8 @@ fi
 
 # 6. build, with the AetherUIDriver: the drive scripts play the app through it
 mkdir -p "$PORT/build"
-(cd "$UI_ROOT" && AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" >/dev/null 2>&1) || {
-    (cd "$UI_ROOT" && AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" 2>&1 | grep -v '^hint:' | grep -B2 -A6 'error' >&2) || true
+(cd "$UI_ROOT" && AETHER_UI_OPT="${AETHER_UI_OPT:-}${NATIVE:+ -O0$NATIVE}" AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" >/dev/null 2>&1) || {
+    (cd "$UI_ROOT" && AETHER_UI_OPT="${AETHER_UI_OPT:-}${NATIVE:+ -O0$NATIVE}" AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" 2>&1 | grep -v '^hint:' | grep -B2 -A6 'error' >&2) || true
     echo "port.sh: the build failed" >&2; exit 1; }
 # a new file, not the old one written over: macOS kills a binary rewritten in place
 rm -f "$PORT/build/$APP"
@@ -165,21 +200,37 @@ DATA="$(sed -n 's/^(data "\([A-Z_]*\)")$/\1/p' "$PORT/port.inc")"
 STORE="$(sed -n 's/^(store "\([A-Z_]*\)")$/\1/p' "$PORT/port.inc")"
 case "$(uname -s)" in Darwin) KEPT="Library/Application Support/moi/check" ;; *) KEPT="share/moi/check" ;; esac
 [ -z "$STORE" ] || command -v sqlite3 >/dev/null || { echo "port.sh: what is in an SQLite file is compared by the sqlite3 command: install it" >&2; exit 1; }
+SIZE="$(sed -n 's/^(size \([0-9]*\) \([0-9]*\))$/\1 \2/p' "$PORT/port.inc")"
+SHARED="$(sed -n 's/^(shared "\([^"]*\)")$/\1/p' "$PORT/port.inc")"
+DOCUMENTS="$(sed -n 's/^(documents "\([^"]*\)")$/\1/p' "$PORT/port.inc")"
+[ -z "$DOCUMENTS" ] || [ -d "$PORT/$DOCUMENTS" ] || { echo "port.sh: no $PORT/$DOCUMENTS" >&2; exit 1; }
+[ ! -d "$PORT/http" ] || export MOI_HTTP="$PORT/http"
+[ -z "$SHARED" ] || export MOI_SHARED="$ROOT/$SHARED"
+export MOI_ORACLE_SIZE="${SIZE:-360 640}"
+# (settled): the work a step sets going is let finish before the next step, on both sides
+! grep -q '^(settled)$' "$PORT/port.inc" || export MOI_SETTLE=1
 FIXTURES="fixtures"
+# where a side's files are while it runs: its own directory, or with
+# documents the one place both are run in, turn about
+at() { if [ -n "$DOCUMENTS" ]; then printf '%s' "$FILES/run"; else printf '%s' "$FILES/$1"; fi; }
+enter() { [ -z "$DOCUMENTS" ] || mv "$FILES/$1" "$FILES/run"; }
+leave() { [ -z "$DOCUMENTS" ] || mv "$FILES/run" "$FILES/$1"; }
 check() {
     rm -rf "$FILES"
     for SIDE in moi port; do
         mkdir -p "$FILES/$SIDE"
+        [ -z "$DOCUMENTS" ] || cp -R "$PORT/$DOCUMENTS/." "$FILES/$SIDE/"
         if [ -n "$STORE" ]; then
             if [ -d "$PORT/$FIXTURES" ]; then
                 mkdir -p "$FILES/$SIDE/$KEPT"
                 cp -R "$PORT/$FIXTURES/." "$FILES/$SIDE/$KEPT/"
+                rm -f "$FILES/$SIDE/$KEPT/env"
                 find "$FILES/$SIDE/$KEPT" -name '*.db.sql' | while IFS= read -r SQL; do
                     sqlite3 "${SQL%.sql}" < "$SQL" || { echo "port.sh: sqlite3 did not make ${SQL%.sql}" >&2; exit 1; }
                     rm -f "$SQL"
                 done
             fi
-        elif [ -d "$PORT/$FIXTURES" ]; then cp -R "$PORT/$FIXTURES/." "$FILES/$SIDE/"; fi
+        elif [ -d "$PORT/$FIXTURES" ]; then cp -R "$PORT/$FIXTURES/." "$FILES/$SIDE/"; rm -f "$FILES/$SIDE/env"; fi
     done
     compare "$@"
 }
@@ -187,9 +238,22 @@ check() {
 compare() {
     # his host opens no window for --smoke, and SDL's dummy driver shows none
     # that the app opens; nor is any sound heard from its dummy one
-    (cd "$ROOT/build/$HOST/native" && env ${DATA:+"$DATA=$FILES/moi"} ${STORE:+"$STORE=check"} ${STORE:+"CFFIXED_USER_HOME=$FILES/moi"} ${STORE:+"XDG_DATA_HOME=$FILES/moi/share"} SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy MOI_FILES="$FILES/moi" MOI_ORACLE_SIZE="360 640" MOI_ORACLE_STEPS="$*" ./moi --smoke 2>"$PORT/build/moi.err") > "$PORT/build/moi.layout" || {
+    # what the fixtures' env says, for this run, to both
+    local SET=() LINE AT OK
+    if [ -f "$PORT/$FIXTURES/env" ]; then
+        while IFS= read -r LINE || [ -n "$LINE" ]; do
+            case "$LINE" in [A-Z]*=*) SET+=("$LINE") ;; esac
+        done < "$PORT/$FIXTURES/env"
+    fi
+    enter moi; AT="$(at moi)"; OK=1
+    (cd "$ROOT/build/$HOST/native" && env ${DATA:+"$DATA=$AT"} ${STORE:+"$STORE=check"} ${STORE:+"CFFIXED_USER_HOME=$AT"} ${STORE:+"XDG_DATA_HOME=$AT/share"} SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy MOI_FILES="$AT" ${SET[@]+"${SET[@]}"} MOI_ORACLE_STEPS="$*" ./moi --smoke 2>"$PORT/build/moi.err") > "$PORT/build/moi.layout" || OK=0
+    leave moi
+    [ "$OK" = 1 ] || {
         cat "$PORT/build/moi.layout" >&2; echo "port.sh: moi's own run of the app failed, after: $*" >&2; exit 1; }
-    env ${DATA:+"$DATA=$FILES/port"} ${STORE:+"$STORE=check"} ${STORE:+"CFFIXED_USER_HOME=$FILES/port"} ${STORE:+"XDG_DATA_HOME=$FILES/port/share"} MOI_FILES="$FILES/port" MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout" 2>"$PORT/build/port.err" || {
+    enter port; AT="$(at port)"
+    env ${DATA:+"$DATA=$AT"} ${STORE:+"$STORE=check"} ${STORE:+"CFFIXED_USER_HOME=$AT"} ${STORE:+"XDG_DATA_HOME=$AT/share"} MOI_FILES="$AT" ${SET[@]+"${SET[@]}"} MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout" 2>"$PORT/build/port.err" || OK=0
+    leave port
+    [ "$OK" = 1 ] || {
         cat "$PORT/build/port.err" >&2; echo "port.sh: the port's run failed, after: $*" >&2; exit 1; }
     diff "$PORT/build/moi.layout" "$PORT/build/port.layout" || {
         echo "port.sh: the port's layout (>) is not moi's (<), after: $*" >&2; exit 1; }
@@ -232,7 +296,7 @@ run() {
         # shellcheck disable=SC2086
         check $SOFAR
     done
-    ELEMENTS="$(grep -c -v -E '^(paint|rect|label|path|image|shadow|sound|dialog|window) ' "$PORT/build/moi.layout" || true)"
+    ELEMENTS="$(grep -c -v -E '^((paint|rect|label|path|image|shadow|sound|dialog|window|playback|mpv|media-session|http|window-size|backdrop|backdrop-layer|backdrop-blur|glass-rect|svg|masked-image|fitted-image) |quit$)' "$PORT/build/moi.layout" || true)"
     # an app that keeps files, started again on the ones it has
     if [ -n "$DATA$STORE" ]; then compare; fi
 }

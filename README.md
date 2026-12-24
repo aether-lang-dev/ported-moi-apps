@@ -1,6 +1,6 @@
 # Moi's apps, ported to Aether
 
-Thirteen of the example apps from [Moi](https://github.com/moi-meta/moi), ported
+Fourteen of the example apps from [Moi](https://github.com/moi-meta/moi), ported
 to [Aether](https://github.com/aether-lang-dev/aether) and drawn in an
 [aether-ui](https://github.com/aether-lang-dev/aether-ui) window.
 
@@ -47,18 +47,15 @@ That is all of it. The translator and the check need Moi itself, which
 | [`palette`](ports/aether/palette/) | [`examples/palette`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/palette) | Shades of a hue from a package, and the clipboard |
 | [`hello`](ports/aether/hello/) | [`examples/hello.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/hello.moi), with [`examples/demo/model.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/demo/model.moi) | Moi's demo: a mascot to tap and drag, three themes, battery and motion, all painted by the app |
 | [`folio`](ports/aether/folio/) | [`examples/folio`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/folio) | A notebook: folders and search, pages with a way back, a sheet and a dialog, English and Persian, notes kept in SQLite |
+| [`sona`](ports/aether/sona/) | [`examples/sona`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/sona) | A music and video player, the largest of the apps: a library scanned from a folder, a queue and playlists, subtitles, day and night, wide and narrow layouts, played by libmpv |
 
-None of them has a hand-written part or a patch over the translator's
-output.
-
-Not ported yet: [`sona`](ports/aether/sona/), Moi's
-[`examples/sona`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/sona),
-a music and video player and the largest of the apps. The translator stops
-on it. Its packages are ported, each with a check of its own, and its player
-is written afresh on libmpv, since Moi's `moi-mpv` is not MIT and was not
-read: [where it stands](ports/aether/sona/README.md). Those checks want
-`mpv` installed for its libmpv, and say so where it is not; `port.sh` does
-not need it.
+None of the first thirteen has a hand-written part or a patch over the
+translator's output. Of Sona some 500 of its 3,300 lines are written again
+by hand ([what, and why](ports/aether/sona/README.md#what-is-written-by-hand));
+the rest is the translator's. Its player is written afresh on libmpv, since
+Moi's `moi-mpv` is not MIT and was not read; to play anything it wants `mpv`
+installed for its libmpv, and says so where it is not. `port.sh` does not
+need it: in the check a player is stood in for on both sides.
 
 ## Running a port
 

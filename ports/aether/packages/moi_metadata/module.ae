@@ -36,6 +36,12 @@
 //   native/metadata-linux.c native/metadata_glue.c
 //   $(pkg-config --cflags --libs libmediainfo gdk-pixbuf-2.0)
 //
+// For a check that must come out the same on every machine there is a
+// stand-in: after stand_in() nothing is read of a file but whether it is
+// there. A folder's entries are every name in it, in the order of their
+// characters' numbers, each file's version "v1"; a file's tags are by its
+// name (see media_tags_stood_in); and no file has a cover.
+//
 // Translated from moi-metadata (src/moi-metadata.sls), Copyright (c) 2026
 // Mohammadreza Hajianpour. Copyright (c) 2026 Paul Hammant.
 // MIT: see LICENSE beside this file.
@@ -50,9 +56,11 @@ when target.platform == "macos" {
 }
 @source("native/metadata_glue.c")
 
+import std.fs
+import std.fs (dir_list_count, dir_list_free, dir_list_get)
 import std.string (string_length, string_char_at, string_substring)
 
-exports ( Entry, Tags, display_name, directory_entries, media_tags, cover_rgba )
+exports ( Entry, Tags, display_name, directory_entries, media_tags, cover_rgba, stand_in, standing_in )
 
 // One child of a folder: a folder or a regular file, nothing else. A file's
 // version changes when the file does (its device, inode, modification time
@@ -94,6 +102,7 @@ display_name(path: string) -> string {
 // its version.
 directory_entries(path: string, versioned: bool) -> Entry[]? {
     if !sound(path) { panic("metadata: invalid source") }
+    if stood_in { return directory_stood_in(path) }
     q = moimeta_c_directory(path, if versioned { 1 } else { 0 })
     if q == null { return none }
     each = if versioned { 4 } else { 3 }
@@ -138,6 +147,7 @@ whole(text: string) -> long {
 // "" for a tag it does not have
 media_tags(path: string) -> Tags? {
     if !sound(path) { panic("metadata: invalid source") }
+    if stood_in { return media_tags_stood_in(path) }
     q = moimeta_c_tags(path)
     if q == null { return none }
     if moimeta_c_count(q) != 4 {
@@ -159,7 +169,94 @@ cover_rgba(path: string, side: int) -> byte[]? {
     if !sound(path) || side < 1 || side > 1024 {
         panic("cover-art: expected a file selection and a square size from 1 to 1024")
     }
+    if stood_in { return none }
     pixels = make([]byte, side * side * 4)
     if moimeta_c_cover(path, side, pixels) == 0 { return none }
     return pixels
+}
+
+// ---- the stand-in ----
+
+var stood_in = false
+
+// From here on directory_entries, media_tags and cover_rgba answer as the
+// check has them, and his native code is not asked
+stand_in() { stood_in = true }
+standing_in() -> bool { return stood_in }
+
+// 1 a regular file, 2 a folder, 0 neither or not there
+kind_of(path: string) -> int {
+    st, kind, _err = fs.stat(path, 1)
+    if kind != fs.KIND_OK { return 0 }
+    if st.kind == fs.STAT_KIND_FILE { return 1 }
+    if st.kind == fs.STAT_KIND_DIR { return 2 }
+    return 0
+}
+
+// string<?: by the numbers of the characters, which in UTF-8 is by the bytes
+before(a: string, b: string) -> bool {
+    n = string_length(a)
+    m = string_length(b)
+    i = 0
+    while i < n && i < m {
+        x = string_char_at(a, i) & 255
+        y = string_char_at(b, i) & 255
+        if x != y { return x < y }
+        i = i + 1
+    }
+    return n < m
+}
+
+directory_stood_in(path: string) -> Entry[]? {
+    if kind_of(path) != 2 { return none }
+    list, err = fs.list_dir(path)
+    if err != "" { return none }
+    names = make([]string, 0)
+    for i in 0..dir_list_count(list) {
+        name = "${dir_list_get(list, i)}"
+        if name == "." || name == ".." { continue }
+        // put where it belongs among those before it
+        at = names.len
+        names.push(name)
+        while at > 0 && before(name, names[at - 1]) {
+            names[at] = names[at - 1]
+            at = at - 1
+        }
+        names[at] = name
+    }
+    dir_list_free(list)
+    out = make([]Entry, 0)
+    for name in names {
+        full = "${path}/${name}"
+        dir = kind_of(full) == 2
+        out.push(Entry { dir: dir, path: full, name: name, version: if dir { "" } else { "v1" } })
+    }
+    return out
+}
+
+// By the name up to its last dot: "0" is First Light by Ada on Dawn, "1"
+// Second Wind by Ada on Dawn, "2" Third Rail by Brook on Dusk, each 135
+// seconds; anything else has no tags, and is 60 seconds and 15 more for each
+// character of its whole name. none for what is no regular file.
+media_tags_stood_in(path: string) -> Tags? {
+    if kind_of(path) != 1 { return none }
+    n = string_length(path)
+    from = 0
+    for i in 0..n { if string_char_at(path, i) == 47 { from = i + 1 } }
+    name = string_substring(path, from, n)
+    n = string_length(name)
+    dot = n
+    count = 0
+    for i in 0..n {
+        c = string_char_at(name, i)
+        // a dot that starts the name is no such dot
+        if c == 46 && i > 0 { dot = i }
+        if (c & 192) != 128 { count = count + 1 }
+    }
+    stem = string_substring(name, 0, dot)
+    if stem == "0" { return Tags { title: "First Light", artist: "Ada", album: "Dawn", seconds: 135.0, millis: 135000 } }
+    if stem == "1" { return Tags { title: "Second Wind", artist: "Ada", album: "Dawn", seconds: 135.0, millis: 135000 } }
+    if stem == "2" { return Tags { title: "Third Rail", artist: "Brook", album: "Dusk", seconds: 135.0, millis: 135000 } }
+    secs = 60 + 15 * count
+    return Tags { title: "", artist: "", album: "", seconds: secs as float, millis: (secs * 1000) as long }
 }

@@ -14,9 +14,8 @@
 //
 // All of moi-icons is here. An error it raises is a panic here.
 //
-// Two things wait on moi_ui.ae, and each is one function below, marked
-// WAITING: a word that draws an SVG tinted in a box, without which draw and
-// pulse draw nothing; and the display's scale, taken as 1.
+// The drawing is moi_ui.ae's canvas_svg, and the display's scale its
+// display_scale.
 //
 // Unlike most packages this one knows moi_ui.ae, since it paints.
 //
@@ -44,16 +43,6 @@ path(kind: string) -> string {
     return ""
 }
 
-// WAITING on moi_ui.ae for (canvas/svg path box tint): when it has
-// canvas_svg(name: string, box: Bounds, c: long), this body is
-//     canvas_svg(name, box, tint)
-svg_word(name: string, box: Bounds, tint: long) {
-}
-
-// WAITING on moi_ui.ae for (canvas/display-scale): the pixels of the display
-// to one of the window's, 1 with no window
-display_scale() -> float { return 1.0 }
-
 // An icon about x, y, as wide and as high as size, in one colour: the size is
 // first made a whole number of the display's pixels, and at least one. It is
 // a package's painting, which the check does not write down.
@@ -66,7 +55,7 @@ draw(kind: string, x: float, y: float, size: float, tint: long) {
     s = (pixels as float) / dpi
     name = path(kind)
     package_painting(true)
-    svg_word(name, bounds(x - 0.5 * s, y - 0.5 * s, s, s), tint)
+    canvas_svg(name, bounds(x - 0.5 * s, y - 0.5 * s, s, s), tint as int)
     package_painting(false)
 }
 

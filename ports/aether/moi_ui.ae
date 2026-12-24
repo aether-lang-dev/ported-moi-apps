@@ -36,6 +36,7 @@ import std.fs (file_exists, dir_exists, dir_list_count, dir_list_free, dir_list_
 import std.list
 import std.heap
 import std.math
+import std.math (math_random_int)
 import std.mem
 import std.mem (ptr_to_long, long_to_ptr)
 import std.os (argv0, os_getenv, getpid, kill, now_monotonic_ms, now_unix_ms, platform, spawn_proc, wait, args_count, args_get)
@@ -104,7 +105,21 @@ exports (
     nav_screen, nav_id, nav_name, nav_argument, nav_state, nav_start, nav_current, nav_push, nav_back, nav_set_state,
     nav_handle, nav_gesture, nav_snapshot, nav_restore, nav_link_parts, nav_transition, same_nav, nav_tabs, nav_host,
     modal_layer, modal_page, modal_panel, safe_content, loading_status, loaded_content, sheet_panel, chip, search_field, text_area,
-    accessible_name, measured_column, revised, open_root, perform_in, flush_work
+    accessible_name, measured_column, revised, open_root, perform_in, flush_work,
+    checking, check_note, paint_note, num, seconds_now, on_clock, chance, version, app_version, platform_name, request_quit,
+    pair_part, rest_part, is_filled, is_number, is_word, ints_part, ints_of, maybe_ints_part, ints_or_none, maybe_texts_part, texts_or_none,
+    maybe_float_part, float_or_none, maybe_list_part, parts_or_none, part_or_none, first_text, key_head, shown, message_text,
+    text_index, text_before, lower_case, fround, is_file, inset_sides, perform_work,
+    root_path, root_has, root_read_text, root_write_text, root_remove,
+    document_at, document_name, retain_document, open_documents, clipboard_read_text,
+    window_titlebar, window_minimum_size, window_watch, window_watch_drops, window_minimize, window_maximize, window_restore,
+    window_on_top, window_is_on_top, window_state, window_size,
+    session_available, session_acquire, session_publish, session_artwork, session_background, session_end,
+    take_player_key, HttpAnswer, http_fetch,
+    display_scale, texture_limit, transparency, animation_time, linear_gradient2, linear_gradient, radial_gradient,
+    canvas_backdrop, canvas_backdrop_layer, canvas_backdrop_blur, canvas_glass, make_bitmap, is_bitmap, bitmap_rgba, image_size,
+    canvas_fitted_image, canvas_masked_image, canvas_pixels, canvas_svg,
+    clip_children, slider_preview, on_wheel, field_content, field_leading, field_trailing
 )
 
 // A message, as moi's is a list: its tag, and what it carries. A part is a
@@ -123,6 +138,7 @@ const p_symbol = 4
 const p_end = 5
 const p_other = 6
 const p_vector = 7
+const p_pair = 8
 
 int_part(n: int) -> Part { return Part { kind: p_number, n: n, f: n as float, s: "", parts: [] } }
 float_part(f: float) -> Part { return Part { kind: p_number, n: f as int, f: f, s: "", parts: [] } }
@@ -221,7 +237,23 @@ msg_and(m: Msg, last: Part) -> Msg {
 no_msg() -> Msg { return msg("") }
 
 // equal?, of two messages
-same_message(a: Msg, b: Msg) -> bool { return a.tag == b.tag && same_parts(a.parts, b.parts) }
+same_message(a: Msg, b: Msg) -> bool {
+    if a.tag != b.tag || a.parts.len != b.parts.len { return false }
+    // a word a message carries is a symbol where the app wrote it and text where the host did: the same word
+    for i in 0..a.parts.len {
+        x = a.parts[i]
+        y = b.parts[i]
+        words = (x.kind == p_text || x.kind == p_symbol) && (y.kind == p_text || y.kind == p_symbol)
+        if !(words && x.s == y.s) && !same_part(x, y) { return false }
+    }
+    return true
+}
+// (format "~s" message): a message as Scheme writes the list it is
+message_text(m: Msg) -> string {
+    out = "(${m.tag}"
+    for p in m.parts { out = "${out} ${datum_text(p)}" }
+    return "${out})"
+}
 same_parts(a: Part[], b: Part[]) -> bool {
     if a.len != b.len { return false }
     for i in 0..a.len {
@@ -388,6 +420,8 @@ var tm_secs: float[] = []
 
 // The control the keyboard is in, by path
 var mu_focus = ""
+var mu_over = false
+var mu_under = ""
 // Whether the last input was a key, when what has the keyboard shows it
 var mu_keyed = false
 // Whether the pointer is down, on what, by path, where and when, and whether
@@ -402,6 +436,7 @@ var mu_dragged = false
 var mu_drag = ""
 var mu_drag_from = 0.0
 var mu_windowed = false
+var mu_opened = false
 
 // How far each scroll view is scrolled, by path, and the request to go
 // somewhere it had last, if it had one: the elements are made again for every
@@ -538,6 +573,7 @@ form(_ctx: ptr, key: string, errors: FieldError[], attempt: int, pending: bool, 
 field(_ctx: ptr, key: string, name: string, text: string, change: Msg) -> int {
     h = make_el(h_of(_ctx), k_field, key, name, 0.0, "", "", false, change)
     els[h - 1].text = text
+    p_field = h
     f = form_of(h)
     for i in 0..fe_form.len { if fe_form[i] == f && fe_key[i] == key { els[h - 1].err = fe_msg[i] } }
     return h
@@ -565,6 +601,11 @@ slider(_ctx: ptr, key: string, name: string, value: float, low: float, high: flo
     els[h - 1].low = low
     els[h - 1].high = high
     els[h - 1].step = step
+    if p_preview.tag != "" {
+        sp_h.push(h)
+        sp_msg.push(p_preview)
+        p_preview = Msg { tag: "", parts: [] }
+    }
     return h
 }
 
@@ -1330,6 +1371,7 @@ flush_work(key: string, secs: float) {
         if jb_key[i] == key {
             while sync.atomic_load(jb_over[i]) == 0 {
                 if now_monotonic_ms() >= limit { panic("flush: shutdown deadline elapsed ${key}") }
+                if !mu_windowed { worker.drain(0) }
                 sleep(1)
             }
             if sync.atomic_load(jb_over[i]) == 2 { panic("flush: ${key} failed") }
@@ -1341,6 +1383,26 @@ flush_work(key: string, secs: float) {
 // When the time is up the message is (worker key timeout #f), and what the
 // work gives after that is dropped.
 perform_for(key: string, secs: float, work: @keep fn(@keep fn) -> Part) { start_work(key, secs, work) }
+
+// Work of a lane that has not begun, in the order it was asked for; and the
+// lanes in which some has begun and not been taken up
+var jb_lane: int[] = []
+var pd_lane: int[] = []
+var pd_flag: ptr[] = []
+var pd_id: int[] = []
+var pd_fn: ptr[] = []
+var ln_busy: int[] = []
+launch_pending(at: int) {
+    while ln_busy.len <= at { ln_busy.push(0) }
+    for i in 0..pd_lane.len {
+        if pd_lane[i] == at && ln_busy[at] == 0 {
+            pd_lane[i] = -1
+            // one that was asked for again, or stopped, before it began only gives up its turn
+            if sync.atomic_load(pd_flag[i]) == 0 { ln_busy[at] = pd_id[i] }
+            call0(pd_fn[i])
+        }
+    }
+}
 
 start_work(key: string, secs: float, work: @keep fn(@keep fn) -> Part, gate: @keep ptr = null, turn: long = 0) {
     cancel_work(key)
@@ -1357,6 +1419,14 @@ start_work(key: string, secs: float, work: @keep fn(@keep fn) -> Part, gate: @ke
     jb_due.push(due)
     jb_over.push(over)
     stop = || { return sync.atomic_load(flag) != 0 || past(due) }
+    // With no window, work in a lane begins as moi's does there: not while
+    // one of the lane that began before it has not been taken up by this
+    // thread, which is when work is asked after (await), and as the run ends.
+    // So one asked for again before it began is never done, as his is not.
+    at = -1
+    if !mu_windowed && gate != null { for i in 0..ln_done.len { if ln_done[i] == gate { at = i } } }
+    jb_lane.push(at)
+    launch = || {
     started = worker.run(|| {
         // its turn in its lane, if it has one
         if gate != null { while sync.atomic_load(gate) < turn { sleep(1) } }
@@ -1380,6 +1450,15 @@ start_work(key: string, secs: float, work: @keep fn(@keep fn) -> Part, gate: @ke
         return boxed(list_part([text_part(outcome), value]))
     }, |r: ptr| { worked(key, id, flag, r) })
     if !started { panic("perform: no thread for ${key}") }
+    }
+    if at < 0 { launch() }
+    else {
+        pd_lane.push(at)
+        pd_flag.push(flag)
+        pd_id.push(id)
+        pd_fn.push(box_closure(launch))
+        launch_pending(at)
+    }
     if due > 0 && mu_windowed {
         ui.timer_once((secs * 1000.0) as int + 1) callback {
             if overdue_work() {
@@ -1409,13 +1488,21 @@ overdue_work() -> bool {
 
 worked(key: string, id: int, flag: ptr, r: ptr) {
     overdue_work()
+    progress()
     wanted = false
+    lane_of = -1
     for i in 0..jb_id.len {
         if jb_id[i] == id {
             wanted = jb_key[i] != ""
             jb_key[i] = ""
             jb_id[i] = 0
+            lane_of = jb_lane[i]
         }
+    }
+    if lane_of >= 0 {
+        // it began if it was not stopped first: the lane is free for the next
+        if ln_busy[lane_of] == id { ln_busy[lane_of] = 0 }
+        launch_pending(lane_of)
     }
     sync.atomic_free(flag)
     if r == null { return }
@@ -1739,6 +1826,9 @@ hex(n: int, wide: int) -> string {
 
 describe() {
     els = make([]El, 0)
+    mu_wheel = null
+    sp_h = make([]int, 0)
+    sp_msg = make([]Msg, 0)
     fe_form = make([]int, 0)
     fe_key = make([]string, 0)
     fe_msg = make([]string, 0)
@@ -1841,6 +1931,16 @@ describe() {
         }
     }
     mu_offered = offered
+    // a panel over the page (tree/modal-layer): what had the keyboard when it
+    // came has it again when it goes
+    over = false
+    for e in els { if e.part == "panel" { over = true } }
+    if over && !mu_over { mu_under = mu_focus }
+    if !over && mu_over {
+        mu_focus = mu_under
+        mu_under = ""
+    }
+    mu_over = over
     // a control that is gone, or takes no input now, gives the keyboard up
     if focused() == 0 { mu_focus = "" }
     // what is under the pointer may be another now
@@ -2157,7 +2257,8 @@ read_list(p: *Source, close: int) -> Part {
         if c < 0 { panic("read: unexpected end-of-file") }
         if c == close {
             p.at = p.at + 1
-            return datum(if dotted { p_other } else { p_list }, 0.0, "", parts)
+            // (a . b) is a pair; any other dotted list is not known here
+            return datum(if dotted { if parts.len == 2 { p_pair } else { p_other } } else { p_list }, 0.0, "", parts)
         }
         if c == 46 && ends_token(if p.at + 1 < p.codes.len { p.codes[p.at + 1] } else { -1 }) {
             if parts.len == 0 || dotted { panic("read: unexpected dot") }
@@ -2307,6 +2408,12 @@ write_datum(out: ptr, x: Part) {
             if i > 0 { strbuilder.append(out, " ") }
             write_datum(out, x.parts[i])
         }
+        strbuilder.append(out, ")")
+    } else if x.kind == p_pair {
+        strbuilder.append(out, "(")
+        write_datum(out, x.parts[0])
+        strbuilder.append(out, " . ")
+        write_datum(out, x.parts[1])
         strbuilder.append(out, ")")
     } else { panic("write: not known here") }
 }
@@ -3642,12 +3749,13 @@ filled(p: ptr, c: long) {
 canvas_rounded_rect(box: Bounds, radius: float, c: long) {
     if radius < 0.0 { panic("rounded-rect: negative radius") }
     if mu_noting || !mu_windowed {
-        note_drawn("rect", box, "${num(radius)} ${c}")
+        note_drawn("rect", box, "${num(radius)} ${paint_said(c)}")
         return
     }
     r = fmin(radius, fmin(box.width, box.height) / 2.0)
     if br.b == 0.0 && br.c == 0.0 && br.a == br.d {
-        filled(vg.rrect(mu_rn, at_x(box.x, box.y), at_y(box.x, box.y), box.width * br.a, box.height * br.a, r * br.a), c)
+        if c >= gradient_base { fill_with(vg.rrect(mu_rn, at_x(box.x, box.y), at_y(box.x, box.y), box.width * br.a, box.height * br.a, r * br.a), c) }
+        else { filled(vg.rrect(mu_rn, at_x(box.x, box.y), at_y(box.x, box.y), box.width * br.a, box.height * br.a, r * br.a), c) }
         return
     }
     // turned, or scaled one way more than the other: four sides and, for the
@@ -3815,10 +3923,11 @@ fit_text(text: string, size: float, font: string, width: float) -> string {
 // only in the box
 canvas_clip(box: Bounds) {
     brs.push(br)
-    left = fmax(br.left, at_x(box.x, box.y))
-    top = fmax(br.top, at_y(box.x, box.y))
-    right = fmax(0.0, at_x(box.x + box.width, box.y + box.height))
-    bottom = fmax(0.0, at_y(box.x + box.width, box.y + box.height))
+    // the box is the window's own, wherever what is drawn has been moved to: moi's is
+    left = fmax(br.left, box.x)
+    top = fmax(br.top, box.y)
+    right = fmax(0.0, box.x + box.width)
+    bottom = fmax(0.0, box.y + box.height)
     if br.right >= 0.0 {
         right = fmin(right, br.right)
         bottom = fmin(bottom, br.bottom)
@@ -4271,9 +4380,15 @@ in_view(h: int, x: float, y: float) -> bool {
 // toward the top. moi eases there; this is there at once.
 wheel(x: float, y: float, v: float) -> bool {
     h = target(x, y)
-    if h == 0 || v == 0.0 { return false }
-    found = scroller(h, -v)
-    if found == 0 { return false }
+    if v == 0.0 { return false }
+    found = if h == 0 { 0 } else { scroller(h, -v) }
+    if found == 0 {
+        // the view's own (view/on-wheel ...), if it has one
+        if mu_wheel == null { return false }
+        if !said(asked_wheel(mu_wheel, v, x, y)) { return false }
+        describe()
+        return true
+    }
     e = els[found - 1]
     step = 44.0
     if e.kind == k_lazy { step = fmin(144.0, fmin(2.0 * e.pad, 0.875 * e.h)) }
@@ -4317,7 +4432,11 @@ drag(x: float, y: float) -> bool {
     }
     h = element_at(mu_press)
     if h == 0 { return began }
-    if els[h - 1].kind == k_slider { return available(h) && slider_pointer(h, x) }
+    if els[h - 1].kind == k_slider {
+        // one that says where it is while it is dragged (view/slider-preview) says that, and what it is set to when it is let go
+        if available(h) && previewed(h) >= 0 { return slider_said(h, x, sp_msg[previewed(h)], false) }
+        return available(h) && slider_pointer(h, x)
+    }
     if began && fmagnitude(dy) >= fmagnitude(dx) {
         p = scroller(h, -dy)
         if p != 0 {
@@ -4348,7 +4467,8 @@ release(x: float, y: float, second: float) -> bool {
     dy = y - mu_gy
     if dx * dx + dy * dy > 64.0 { mu_dragged = true }
     if els[h - 1].kind == k_slider {
-        if available(h) { slider_pointer(h, x) }
+        if available(h) && mu_dragged && previewed(h) >= 0 { slider_said(h, x, els[h - 1].msg, true) }
+        else if available(h) { slider_pointer(h, x) }
         return true
     }
     if mu_dragged {
@@ -4413,6 +4533,25 @@ slider_step(h: int, key: string) -> bool {
         if count > 0.0 { k = floor(units) as float }
     }
     return slider_set(h, e.low + e.step * (k + count))
+}
+
+previewed(h: int) -> int {
+    for i in 0..sp_h.len { if sp_h[i] == h { return i } }
+    return -1
+}
+// The value under the pointer, said by a message: always when it is let go, and while it is dragged when it is another
+slider_said(h: int, x: float, m: Msg, always: bool) -> bool {
+    t = track_of(h)
+    if t.width <= 0.0 { return false }
+    e = els[h - 1]
+    v = e.low + (e.high - e.low) * (x - t.x) / t.width
+    to = e.low + e.step * (floor(0.5 + (v - e.low) / e.step) as float)
+    if v <= e.low { to = e.low }
+    else if v >= e.high || to > e.high { to = e.high }
+    if !always && to == e.num { return false }
+    tell(msg_and(m, float_part(to)))
+    describe()
+    return true
 }
 
 // Where along its track the pointer is
@@ -5110,6 +5249,725 @@ open_root(app: string) -> string {
     return path
 }
 
+// ---- what Sona asks beside all that: a player's glue, the host's windows,
+// files in the app's own store, the network, and more of the canvas. Where
+// the check stands in for a device (tools/aether/host.sls and those beside
+// it), so does this, and notes what it was asked as moi's side does ----
+
+// Whether the check is running: the stand-ins are then in place of what
+// needs a device or the network
+checking() -> bool { return os_getenv("MOI_DUMP") != null }
+
+// What a stand-in was asked to do that somebody outside the app would see or
+// hear, a line each, oldest first; and what an element's painter was
+var mu_notes: string[] = []
+check_note(line: string) { mu_notes.push(line) }
+paint_note(line: string) { mu_note = "${mu_note}${line}\n" }
+
+// (moi/seconds): seconds that only go forward. Under the check they are
+// those the steps +seconds have let go by.
+seconds_now() -> float {
+    if checking() { return mu_gone as float }
+    return (now_monotonic_ms() as float) / 1000.0
+}
+// Told what time it is whenever the check's time moves, and at once
+var mu_clock: ptr = null
+call_f(f: fn, v: float) { f(v) }
+on_clock(f: @keep fn) {
+    mu_clock = box_closure(f)
+    call_f(mu_clock, mu_gone as float)
+}
+
+// (random n): under the check the same numbers every run, and moi's side's
+var mu_seed: long = 1
+chance(n: int) -> int {
+    if n <= 0 { return 0 }
+    if checking() {
+        mu_seed = (mu_seed * 1103515245 + 12345) % 2147483648
+        return (mu_seed % (n as long)) as int
+    }
+    return math_random_int(0, n - 1)
+}
+
+// (build/app-version): what moi.json says, which the program is told as it starts
+var mu_version = ""
+version(text: string) { mu_version = text }
+app_version() -> string? {
+    if mu_version == "" { return none }
+    return mu_version
+}
+
+// (system/platform)
+platform_name() -> string {
+    told = os_getenv("MOI_PLATFORM")
+    if told != null && told != "" { return told }
+    name = platform()
+    if name == "darwin" || name == "macos" || name == "osx" { return "macos" }
+    return name
+}
+
+// (moi/request-quit!)
+request_quit() {
+    if checking() { check_note("quit") }
+    else { ui.app_quit() }
+}
+
+// ---- parts ----
+
+// (cons a b), of two things that differ
+pair_part(a: Part, b: Part) -> Part {
+    own = make([]Part, 0)
+    own.push(a)
+    own.push(b)
+    return Part { kind: p_pair, n: 0, f: 0.0, s: "", parts: own }
+}
+// (cdr x), of Scheme's data
+rest_part(p: Part) -> Part {
+    if p.kind == p_pair { return p.parts[1] }
+    own = make([]Part, 0)
+    for i in 1..p.parts.len { own.push(p.parts[i]) }
+    return Part { kind: p_list, n: 0, f: 0.0, s: "", parts: own }
+}
+// (pair? x)
+is_filled(p: Part) -> bool { return p.kind == p_pair || (p.kind == p_list && p.parts.len > 0) }
+is_number(p: Part) -> bool { return p.kind == p_number }
+// Whether it is that word: a symbol in moi, which here may have come as text
+is_word(p: Part, word: string) -> bool { return (p.kind == p_symbol || p.kind == p_text) && p.s == word }
+ints_part(xs: int[]) -> Part {
+    parts = make([]Part, 0)
+    for x in xs { parts.push(int_part(x)) }
+    return Part { kind: p_list, n: 0, f: 0.0, s: "", parts: parts }
+}
+ints_of(p: Part) -> int[] {
+    out = make([]int, 0)
+    for x in p.parts { out.push(x.n) }
+    return out
+}
+maybe_ints_part(xs: int[]?) -> Part {
+    if xs == none { return no_part() }
+    return ints_part(xs!)
+}
+ints_or_none(p: Part) -> int[]? {
+    if p.kind != p_list { return none }
+    return ints_of(p)
+}
+maybe_texts_part(xs: string[]?) -> Part {
+    if xs == none { return no_part() }
+    return texts_part(xs!)
+}
+texts_or_none(p: Part) -> string[]? {
+    if p.kind != p_list { return none }
+    return texts_of(p)
+}
+maybe_float_part(v: float?) -> Part {
+    if v == none { return no_part() }
+    return float_part(v!)
+}
+float_or_none(p: Part) -> float? {
+    if p.kind != p_number { return none }
+    return p.f
+}
+maybe_list_part(xs: Part[]?) -> Part {
+    if xs == none { return no_part() }
+    return list_part(xs!)
+}
+parts_or_none(p: Part) -> Part[]? {
+    if p.kind != p_list { return none }
+    return p.parts
+}
+part_or_none(p: Part) -> Part? {
+    if p.kind == p_bool && p.n == 0 { return none }
+    return p
+}
+// What a message carries first, as text: (cadr event)
+first_text(m: Msg) -> string {
+    if m.parts.len == 0 { return "" }
+    return m.parts[0].s
+}
+// A key that is a list, (covers "a" "b"), is its first word and the rest:
+// the first word
+key_head(key: string) -> string {
+    for i in 0..string_length(key) { if string_char_at(key, i) == 32 { return string_substring(key, 0, i) } }
+    return key
+}
+// What (format "~a" x) says of Scheme's data
+shown(p: Part) -> string {
+    if p.kind == p_text || p.kind == p_symbol { return p.s }
+    if p.kind == p_number && (p.n as float) == p.f { return "${p.n}" }
+    return datum_text(p)
+}
+
+text_index(xs: string[], x: string) -> int {
+    for i in 0..xs.len { if xs[i] == x { return i } }
+    return -1
+}
+// (string<? a b), by code points, which for UTF-8 is by bytes
+text_before(a: string, b: string) -> bool {
+    n = string_length(a)
+    m = string_length(b)
+    for i in 0..n {
+        if i >= m { return false }
+        x = string_char_at(a, i) & 255
+        y = string_char_at(b, i) & 255
+        if x != y { return x < y }
+    }
+    return n < m
+}
+lower_case(s: string) -> string { return fold_case(s) }
+fround(v: float) -> float { return round_even(v) }
+is_file(path: string) -> bool { return file_exists(path) == 1 && dir_exists(path) != 1 }
+// (layout/inset box left top right bottom)
+inset_sides(b: Bounds, left: float, top: float, right: float, bottom: float) -> Bounds {
+    return bounds(b.x + left, b.y + top, fmax(0.0, b.width - left - right), fmax(0.0, b.height - top - bottom))
+}
+
+// ---- work that says how far it is: (async/perform key (fn [report
+// cancelled?] ...) seconds lane). What it reports is kept until this thread
+// asks, and only the latest, as moi keeps it ----
+var pg_id: int[] = []
+var pg_key: string[] = []
+var pg_cell: ptr[] = []
+
+swap_in(cell: ptr, new: long) -> long {
+    while true {
+        old = sync.atomic_load(cell)
+        if sync.atomic_cas(cell, old, new) != 0 { return old }
+    }
+    return 0
+}
+perform_work(key: string, secs: float, lane_name: string, work: @keep fn(@keep fn, @keep fn) -> Part) {
+    cell = sync.atomic_new(0)
+    report = |p: Part| {
+        old = swap_in(cell, ptr_to_long(boxed(p)))
+        if old != 0 { unboxed(long_to_ptr(old)) }
+    }
+    inner = |stop: @keep fn| {
+        let p: Part = call(work, report, stop)
+        return p
+    }
+    if lane_name == "" { start_work(key, secs, inner) }
+    else {
+        at = -1
+        for i in 0..ln_name.len { if ln_name[i] == lane_name { at = i } }
+        if at < 0 {
+            at = ln_name.len
+            ln_name.push(lane_name)
+            ln_done.push(sync.atomic_new(0))
+            ln_next.push(0)
+        }
+        turn = ln_next[at]
+        ln_next[at] = turn + 1
+        start_work(key, secs, inner, ln_done[at], turn)
+    }
+    pg_id.push(mu_serial)
+    pg_key.push(key)
+    pg_cell.push(cell)
+    if mu_windowed { poll_progress() }
+}
+// What has been reported and not yet told: told now. Whether anything was.
+progress() -> bool {
+    any = false
+    for i in 0..pg_id.len {
+        if pg_id[i] != 0 {
+            v = swap_in(pg_cell[i], 0)
+            going = false
+            for j in 0..jb_id.len { if jb_id[j] == pg_id[i] && jb_key[j] != "" { going = true } }
+            if v != 0 {
+                p = unboxed(long_to_ptr(v))
+                if going {
+                    any = true
+                    key = pg_key[i]
+                    arrived(key, msg_of("worker", [text_part(key), text_part("progress"), p]))
+                }
+            }
+            if !going {
+                found = false
+                for j in 0..jb_id.len { if jb_id[j] == pg_id[i] { found = true } }
+                if !found { pg_id[i] = 0 }
+            }
+        }
+    }
+    return any
+}
+poll_progress() {
+    ui.timer_once(100) callback {
+        if progress() {
+            describe()
+            refresh()
+        }
+        active = false
+        for id in pg_id { if id != 0 { active = true } }
+        if active { poll_progress() }
+    }
+}
+
+// ---- files in the app's own store: moi/files ----
+root_path(root: string, name: string) -> string { return "${root}/${name}" }
+root_has(root: string, name: string) -> bool { return file_exists(root_path(root, name)) == 1 }
+root_read_text(root: string, name: string) -> string {
+    data, err = fs.read_bytes(root_path(root, name))
+    if err != "" { panic("read-text: ${name}") }
+    return decoded(data)
+}
+root_write_text(root: string, name: string, text: string) { save_file(root_path(root, name), text) }
+root_remove(root: string, name: string) {
+    if file_exists(root_path(root, name)) != 1 { panic("remove-file!: ${name}") }
+    fs.delete(root_path(root, name))
+}
+
+// ---- documents, as Sona asks them ----
+document_at(path: string) -> Document { return Document { locator: path, folder: dir_exists(path) == 1 } }
+document_name(doc: Document) -> string? {
+    if !is_there(doc.locator) { return none }
+    n = string_length(doc.locator)
+    from = 0
+    for i in 0..n { if string_char_at(doc.locator, i) == 47 { from = i + 1 } }
+    return string_substring(doc.locator, from, n)
+}
+// (documents/retain! doc): what Android is asked, to keep a document it lent
+retain_document(doc: Document) -> bool { return true }
+// (documents/open! types #t): a dialog for more than one file. aether-ui's
+// gives one (GAPS.md).
+open_documents(types: string[]) -> bool {
+    all = ""
+    for t in types { all = if all == "" { t } else { "${all};${t}" } }
+    return put_dialog("open", all, "open-many ${all}")
+}
+dialog_done_many(paths: string[], folder: bool) {
+    dg_asked = ""
+    docs = make([]Document, 0)
+    for path in paths { docs.push(Document { locator: path, folder: folder }) }
+    dg_done = Selection { what: if paths.len == 0 { "cancelled" } else { "chosen" }, docs: docs }
+}
+// (clipboard/read-text)
+clipboard_read_text() -> string? {
+    if mu_windowed {
+        text = ui.clipboard_read()
+        if text == "" { return none }
+        return text
+    }
+    if mu_clip == "" { return none }
+    return mu_clip
+}
+
+// ---- the window: moi/window's title bar and its like. Under the check each
+// is noted and taken to be done (tools/aether/window.sls); in a window none
+// of it is: aether-ui has no word for a title bar of the app's own, a least
+// size, or a window made large, small or kept on top (GAPS.md), and Sona
+// then draws its heading in the window ----
+var mu_maximized = false
+var mu_on_top = false
+truth(b: bool) -> string { return if b { "true" } else { "false" } }
+window_titlebar(id: int, height: float, left: float, right: float) -> bool {
+    if !checking() { return false }
+    check_note("window titlebar ${num(height)} ${num(left)} ${num(right)}")
+    return true
+}
+window_minimum_size(id: int, w: int, h: int) { if checking() { check_note("window minimum-size ${w} ${h}") } }
+window_watch(on: bool) { if checking() { check_note("window watch ${truth(on)}") } }
+window_watch_drops(on: bool) { if checking() { check_note("window watch-drops ${truth(on)}") } }
+window_minimize(id: int) { if checking() { check_note("window minimize") } }
+window_maximize(id: int) {
+    if checking() { check_note("window maximize") }
+    mu_maximized = true
+}
+window_restore(id: int) {
+    if checking() { check_note("window restore") }
+    mu_maximized = false
+}
+window_on_top(id: int, on: bool) {
+    if checking() { check_note("window on-top ${truth(on)}") }
+    mu_on_top = on
+}
+window_is_on_top(id: int) -> bool { return mu_on_top }
+window_state(id: int) -> string { return if mu_maximized { "maximized" } else { "normal" } }
+// (canvas/window-size! w h): how large the window is to be, said as the app starts
+window_size(w: int, h: int) {
+    if checking() {
+        check_note("window-size ${w} ${h}")
+        return
+    }
+    if !mu_opened {
+        mu_w = w
+        mu_h = h
+    }
+}
+
+// ---- moi/media-session: the system's own controls for what is playing.
+// A desktop has none here; under the check they are there, and noted ----
+session_available() -> bool { return checking() }
+session_acquire() -> bool {
+    if checking() { check_note("media-session acquire") }
+    return checking()
+}
+session_publish(id: string, title: string, artist: string, album: string, duration: float, position: float, rate: float) -> bool {
+    if checking() { check_note("media-session publish ${num(duration)} ${num(position)} ${num(rate)} ${id}|${title}|${artist}|${album}") }
+    return checking()
+}
+session_artwork(side: float, pixels: byte[]) { if checking() { check_note("media-session artwork ${num(side)}") } }
+session_background() { if checking() { check_note("media-session background") } }
+session_end() { if checking() { check_note("media-session end") } }
+
+// The key the check's step &player=name pressed in the player's own window, once
+var mu_player_key = ""
+take_player_key() -> string? {
+    if mu_player_key == "" { return none }
+    key = mu_player_key
+    mu_player_key = ""
+    return key
+}
+
+// ---- moi/http: one request. Under the check nothing goes out: the answer
+// is the file of $MOI_HTTP named as the address ends, or 404, and the
+// request is noted (tools/aether/http.sls). Outside it there is no network
+// here yet, and it fails as an address that can not be reached does ----
+struct HttpAnswer { status: int, text: string }
+var mu_fetch_lock: ptr = null
+var mu_fetches: string[] = []
+http_fetch(method: string, url: string, names: string[], values: string[], body: string, seconds: float, limit: int) -> HttpAnswer {
+    if !checking() { panic("http: no network in this port") }
+    n = string_length(url)
+    to = n
+    for i in 0..n { if to == n && string_char_at(url, i) == 63 { to = i } }
+    from = 0
+    for i in 0..to { if string_char_at(url, i) == 47 { from = i + 1 } }
+    name = string_substring(url, from, to)
+    status = 404
+    text = ""
+    dir = os_getenv("MOI_HTTP")
+    if dir != null && name != "" && is_file("${dir}/${name}") {
+        data, err = fs.read_bytes("${dir}/${name}")
+        if err == "" {
+            status = 200
+            text = decoded(data)
+        }
+    }
+    if mu_fetch_lock == null { mu_fetch_lock = sync.atomic_new(0) }
+    while sync.atomic_cas(mu_fetch_lock, 0, 1) == 0 { sleep(1) }
+    mu_fetches.push("http ${method} ${url} ${status}")
+    sync.atomic_store(mu_fetch_lock, 0)
+    return HttpAnswer { status: status, text: text }
+}
+
+// ---- more of the canvas ----
+
+// (canvas/display-scale), (canvas/texture-limit), (view/transparency?),
+// (view/animation-time key)
+display_scale() -> float { return 1.0 }
+texture_limit() -> int { return 4096 }
+transparency() -> bool { return true }
+animation_time(key: string) -> float { return 0.0 }
+
+// A gradient is a colour of its own: a number past the colours, that says
+// which. What each is, as the check writes it, and as SVG has it.
+const gradient_base = 16777216
+var gr_note: string[] = []
+var gr_svg: string[] = []
+gradient(note: string, svg: string) -> int {
+    for i in 0..gr_note.len { if gr_note[i] == note { return gradient_base + i } }
+    gr_note.push(note)
+    gr_svg.push(svg)
+    return gradient_base + gr_note.len - 1
+}
+stops_of(offsets: float[], colours: int[], alphas: float[]) -> string {
+    out = ""
+    for i in 0..offsets.len { out = "${out}<stop offset=\"${offsets[i]}\" stop-color=\"${colour(colours[i])}\" stop-opacity=\"${alphas[i]}\"/>" }
+    return out
+}
+stops_said(offsets: float[], colours: int[], alphas: float[]) -> string {
+    out = ""
+    for i in 0..offsets.len { out = "${out} ${num(offsets[i])}:${colours[i]}:${num(alphas[i])}" }
+    return out
+}
+// (canvas/linear-gradient 'vertical from to)
+linear_gradient2(direction: string, from: int, to: int) -> int {
+    across = direction == "horizontal"
+    ends = if across { "x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"" } else { "x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"" }
+    return gradient("gradient ${if across { 1 } else { 0 }} ${from} ${to}",
+                    "<linearGradient id=\"ID\" ${ends}><stop offset=\"0\" stop-color=\"${colour(from)}\"/><stop offset=\"1\" stop-color=\"${colour(to)}\"/></linearGradient>")
+}
+// (canvas/linear-gradient 'vertical '((0 #xffffff .64) ...))
+linear_gradient(direction: string, offsets: float[], colours: int[], alphas: float[]) -> int {
+    ends = if direction == "horizontal" { "x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"" } else { "x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"" }
+    return gradient("linear ${direction}${stops_said(offsets, colours, alphas)}",
+                    "<linearGradient id=\"ID\" ${ends}>${stops_of(offsets, colours, alphas)}</linearGradient>")
+}
+// (canvas/radial-gradient x y radius stops): about a point of the box, each a part of it
+radial_gradient(x: float, y: float, radius: float, offsets: float[], colours: int[], alphas: float[]) -> int {
+    return gradient("radial ${num(x)} ${num(y)} ${num(radius)}${stops_said(offsets, colours, alphas)}",
+                    "<radialGradient id=\"ID\" cx=\"${x}\" cy=\"${y}\" r=\"${radius}\">${stops_of(offsets, colours, alphas)}</radialGradient>")
+}
+// How a colour, or a gradient, is written for the check; and filled with
+paint_said(c: long) -> string {
+    if c >= gradient_base && c - gradient_base < gr_note.len { return gr_note[(c - gradient_base) as int] }
+    return "${c}"
+}
+fill_with(p: ptr, c: long) {
+    if c >= gradient_base && c - gradient_base < gr_svg.len {
+        i = (c - gradient_base) as int
+        id = "moi-paint-${i}"
+        vg.defs(mu_rn, string_replace_all(gr_svg[i], "ID", id))
+        vg.fill(p, "url(#${id})")
+    } else { vg.fill(p, colour(c)) }
+    if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
+}
+
+// (canvas/backdrop colour key (fn [] ...)): what is behind all else, which
+// moi draws once and keeps. Here it is drawn each time: the colour, then
+// what the function draws.
+canvas_backdrop(c: long) {
+    if mu_noting || !mu_windowed {
+        mu_note = "${mu_note}backdrop ${c}\n"
+        return
+    }
+    canvas_rounded_rect(bounds(0.0, 0.0, mu_w as float, mu_h as float), 0.0, c)
+}
+// (canvas/backdrop-layer key mode (fn [] ...)): whether it is to be drawn now
+canvas_backdrop_layer(mode: string) -> bool {
+    if mu_noting || !mu_windowed { mu_note = "${mu_note}backdrop-layer ${mode}\n" }
+    return mode == "draw"
+}
+// (canvas/backdrop-blur box radius blur): what is behind the box, blurred.
+// AeVG has no such thing (GAPS.md): it says so, as moi's own renderers that
+// can not do, and the app draws its plain panel.
+canvas_backdrop_blur(box: Bounds, radius: float, blur: float) -> string {
+    if mu_noting || !mu_windowed { note_drawn("backdrop-blur", box, "${num(radius)} ${num(blur)}") }
+    return ""
+}
+// (canvas/glass box radius blur colour darkness): frosted glass. Here the
+// colour, as dark as that, with nothing blurred behind it (GAPS.md).
+canvas_glass(box: Bounds, radius: float, blur: float, c: long, darkness: float) {
+    if mu_noting || !mu_windowed {
+        note_drawn("glass-rect", box, "${num(radius)} ${num(blur)} ${c} ${num(darkness)}")
+        return
+    }
+    canvas_opacity(fclamp(darkness, 0.0, 1.0))
+    canvas_rounded_rect(box, radius, c)
+    canvas_restore()
+}
+
+// A picture the app makes of pixels: (canvas/make-bitmap w h rgba). It is
+// one of the pictures drawn, by a name of its own.
+var bm_count = 0
+make_bitmap(w: int, h: int, pixels: byte[]) -> int {
+    bm_count = bm_count + 1
+    data = malloc(w * h * 4)
+    n = if pixels.len < w * h * 4 { pixels.len } else { w * h * 4 }
+    for i in 0..n { mem.set_byte(data, i, pixels[i] as int) }
+    im_name.push("bitmap ${bm_count}")
+    im_data.push(data)
+    im_w.push(w)
+    im_h.push(h)
+    return im_name.len - 1
+}
+is_bitmap(p: Part) -> bool { return p.kind == p_number }
+bitmap_rgba(image: int) -> byte[] {
+    out = make([]byte, 0)
+    if image < 0 || image >= im_name.len || im_data[image] == null { return out }
+    for i in 0..(im_w[image] * im_h[image] * 4) { out.push(mem.get_byte(im_data[image], i) as byte) }
+    return out
+}
+image_size(image: int) -> Bounds {
+    if image < 0 || image >= im_name.len { return bounds(0.0, 0.0, 0.0, 0.0) }
+    return bounds(0.0, 0.0, im_w[image] as float, im_h[image] as float)
+}
+// A picture by its name, or one made of pixels by its number
+image_of(image: Part) -> int {
+    if image.kind == p_number { return image.n }
+    if image.kind == p_text || image.kind == p_symbol { return picture(image.s) }
+    return -1
+}
+image_said(image: Part) -> string {
+    if image.kind == p_number { return "bitmap" }
+    return image.s
+}
+draw_pixels(box: Bounds, data: @keep ptr, w: int, h: int) {
+    if data == null { return }
+    p = vg.image(mu_rn, at_x(box.x, box.y), at_y(box.x, box.y), box.width * br.a, box.height * br.d)
+    vg.image_set_pixels(p, data, w, h)
+    if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
+}
+// (canvas/fitted-image image box mode): the picture filling the box. It is
+// drawn to the box, not cut to it as 'cover asks (GAPS.md).
+canvas_fitted_image(image: Part, box: Bounds, mode: string) {
+    if mu_noting || !mu_windowed {
+        note_drawn("fitted-image", box, "${image_said(image)} ${mode}")
+        return
+    }
+    i = image_of(image)
+    if i >= 0 { draw_pixels(box, im_data[i], im_w[i], im_h[i]) }
+}
+// (canvas/masked-image image mask box mode): the picture where the mask
+// lets it show. AeVG has no mask of a picture: it is drawn whole, its
+// corners square (GAPS.md).
+canvas_masked_image(image: Part, mask: string, box: Bounds, mode: string) {
+    if mu_noting || !mu_windowed {
+        note_drawn("masked-image", box, "${image_said(image)} ${mask} ${mode}")
+        return
+    }
+    i = image_of(image)
+    if i >= 0 { draw_pixels(box, im_data[i], im_w[i], im_h[i]) }
+}
+// Pixels a player has made, drawn in a box: a video's frame
+canvas_pixels(box: Bounds, radius: float, pixels: @keep ptr, w: int, h: int) {
+    if mu_noting || !mu_windowed { return }
+    draw_pixels(box, pixels, w, h)
+}
+
+// (canvas/svg path box colour): an SVG of one colour, drawn in a box in
+// another. What moi's icons are made of is read: paths, rectangles, an
+// ellipse and a group that is turned, each filled or stroked.
+var sv_name: string[] = []
+var sv_text: string[] = []
+svg_text(name: string) -> string {
+    for i in 0..sv_name.len { if sv_name[i] == name { return sv_text[i] } }
+    text = ""
+    path = ""
+    // moi names a package's by its package: packages/moi-icons/heart.svg is icons/heart.svg of packages/moi_icons
+    if string.starts_with(name, "packages/moi-icons/") != 0 {
+        path = find_file(["/../..", "", "/..", "/../../.."], "packages/moi_icons/icons/${string_substring(name, 19, string_length(name))}")
+    } else { path = asset_path(name) }
+    if path != "" {
+        data, err = fs.read_bytes(path)
+        if err == "" { text = decoded(data) }
+    }
+    sv_name.push(name)
+    sv_text.push(text)
+    return text
+}
+// attribute name of the tag that starts at from and ends at to, or ""
+svg_attr(text: string, from: int, to: int, name: string) -> string {
+    want = " ${name}=\""
+    n = string_length(want)
+    i = from
+    while i + n <= to {
+        if string_substring(text, i, i + n) == want {
+            j = i + n
+            while j < to && string_char_at(text, j) != 34 { j = j + 1 }
+            return string_substring(text, i + n, j)
+        }
+        i = i + 1
+    }
+    return ""
+}
+svg_or(text: string, from: int, to: int, g_from: int, g_to: int, name: string) -> string {
+    own = svg_attr(text, from, to, name)
+    if own != "" || g_to == 0 { return own }
+    return svg_attr(text, g_from, g_to, name)
+}
+canvas_svg(name: string, box: Bounds, tint: long) {
+    if mu_noting || !mu_windowed {
+        note_drawn("svg", box, "${name} ${tint}")
+        return
+    }
+    text = svg_text(name)
+    if text == "" { return }
+    n = string_length(text)
+    side = 28.0
+    turn = ""
+    // the group a shape is in, whose fill and stroke are the shape's where it says none
+    g_from = 0
+    g_to = 0
+    i = 0
+    while i < n {
+        if string_char_at(text, i) == 60 {
+            to = i
+            while to < n && string_char_at(text, to) != 62 { to = to + 1 }
+            tag = ""
+            j = i + 1
+            while j < to && string_char_at(text, j) != 32 && string_char_at(text, j) != 47 { j = j + 1 }
+            tag = string_substring(text, i + 1, j)
+            if tag == "svg" {
+                w = svg_attr(text, i, to, "width")
+                if w != "" { side = string_get_float(w) }
+            }
+            if tag == "g" {
+                turn = svg_attr(text, i, to, "transform")
+                g_from = i
+                g_to = to
+            }
+            if tag == "/g" {
+                turn = ""
+                g_from = 0
+                g_to = 0
+            }
+            let p: ptr = null
+            if tag == "path" { p = vg.path(mu_rn, svg_attr(text, i, to, "d")) }
+            if tag == "rect" {
+                rx = svg_attr(text, i, to, "rx")
+                p = vg.rrect(mu_rn, string_get_float(svg_attr(text, i, to, "x")), string_get_float(svg_attr(text, i, to, "y")),
+                             string_get_float(svg_attr(text, i, to, "width")), string_get_float(svg_attr(text, i, to, "height")),
+                             if rx == "" { 0.0 } else { string_get_float(rx) })
+            }
+            if tag == "ellipse" {
+                cx = string_get_float(svg_attr(text, i, to, "cx"))
+                cy = string_get_float(svg_attr(text, i, to, "cy"))
+                ex = string_get_float(svg_attr(text, i, to, "rx"))
+                ey = string_get_float(svg_attr(text, i, to, "ry"))
+                p = vg.path(mu_rn, "M${cx - ex} ${cy} A${ex} ${ey} 0 1 0 ${cx + ex} ${cy} A${ex} ${ey} 0 1 0 ${cx - ex} ${cy} Z")
+            }
+            if p != null {
+                fill = svg_or(text, i, to, g_from, g_to, "fill")
+                stroke = svg_or(text, i, to, g_from, g_to, "stroke")
+                if fill == "none" { vg.fill(p, "none") } else { vg.fill(p, colour(tint)) }
+                if stroke != "" && stroke != "none" {
+                    width = svg_or(text, i, to, g_from, g_to, "stroke-width")
+                    vg.stroke(p, colour(tint), if width == "" { 1.0 } else { string_get_float(width) })
+                    cap = svg_or(text, i, to, g_from, g_to, "stroke-linecap")
+                    join = svg_or(text, i, to, g_from, g_to, "stroke-linejoin")
+                    if cap != "" { vg.linecap(p, cap) }
+                    if join != "" { vg.linejoin(p, join) }
+                }
+                sx = box.width / side
+                sy = box.height / side
+                vg.transform(p, "matrix(${br.a} ${br.b} ${br.c} ${br.d} ${br.x} ${br.y}) translate(${box.x} ${box.y}) scale(${sx} ${sy}) ${turn}")
+                if br.alpha < 1.0 { vg.opacity(p, br.alpha) }
+            }
+            i = to
+        }
+        i = i + 1
+    }
+}
+
+// ---- more of the view ----
+
+// (tree/clip-children el): what is in it shows only in it. Nothing here is
+// cut to its element yet (README.md).
+clip_children(_ctx: ptr) -> int { return h_of(_ctx) }
+
+// (view/slider-preview handler slider): the slider made next says where it
+// is while it is dragged, by this message and the value after it
+var p_preview = Msg { tag: "", parts: [] }
+var sp_h: int[] = []
+var sp_msg: Msg[] = []
+slider_preview(_ctx: ptr, m: Msg) -> int {
+    p_preview = m
+    return h_of(_ctx)
+}
+
+// (view/on-wheel handler el): what the wheel says where nothing under it
+// scrolls: handler is given how far and where, and gives a message or none
+var mu_wheel: ptr = null
+on_wheel(handler: @keep fn) { mu_wheel = box_closure(handler) }
+asked_wheel(f: fn, dy: float, x: float, y: float) -> Msg {
+    let m: Msg = call(f, dy, x, y)
+    return m
+}
+
+// (view/field-content leading trailing field): a field with something after
+// what is typed in it. The block makes the field, and field_trailing what
+// comes after.
+var p_field = 0
+field_content(_ctx: ptr) -> int { return h_of(_ctx) }
+field_leading(_ctx: ptr) -> int {
+    if p_field == 0 { return h_of(_ctx) }
+    return stack(ctx_of(p_field), "leading", "center", "center")
+}
+field_trailing(_ctx: ptr) -> int {
+    if p_field == 0 { return h_of(_ctx) }
+    return stack(ctx_of(p_field), "trailing", "center", "center")
+}
+
 // ---- the app ----
 
 // (view/run initial update view), in three words: on_view's block
@@ -5128,7 +5986,12 @@ run(title: string) {
     for i in 1..args_count() {
         if args_get(i - 1) == "--open" && args_get(i) != "" { tell(msg_s("open-url", args_get(i))) }
     }
+    // a file the program is given to open, as moi's host hands an app the file it was started for
+    for i in 1..args_count() {
+        if args_get(i - 1) != "--open" && string_char_at(args_get(i), 0) != 45 && is_file(args_get(i)) { tell(msg_s("open-file", args_get(i))) }
+    }
     describe()
+    mu_opened = true
     ui.window(mu_title, mu_w, mu_h) {
         rn = vg_px(mu_w, mu_h)
         mu_scene = vg.node_scene(rn)
@@ -5193,26 +6056,69 @@ num(f: float) -> string {
 
 // The element a tap names: "key", or "ancestor/key" where a key is not
 // the only one
-find_el(spec: string) -> int {
-    parts = string_split(spec, "/")
-    n = string_array_size(parts)
-    key = string_array_get(parts, n - 1)
-    above = ""
-    if n > 1 { above = string_array_get(parts, 0) }
+// In a name ␣ is a space and ″ a ", above/key is cut at its last /, and a
+// name that starts with * is any key that ends with the rest of it: a key
+// may be a file's path, or a list as Scheme writes one.
+find_el(given: string) -> int {
+    spec = string_replace_all(string_replace_all(given, "␣", " "), "″", "\"")
+    n = string_length(spec)
+    cut = -1
+    for i in 0..n { if string_char_at(spec, i) == 47 { cut = i } }
+    key = if cut < 0 { spec } else { string_substring(spec, cut + 1, n) }
+    above = if cut < 0 { "" } else { string_substring(spec, 0, cut) }
     found = 0
     for i in mu_order {
-        if found == 0 && els[i - 1].key == key {
+        if found == 0 && key_named(els[i - 1].key, key) {
             ok = above == ""
             p = els[i - 1].parent
             while p > 0 {
-                if els[p - 1].key == above { ok = true }
+                if key_named(els[p - 1].key, above) { ok = true }
                 p = els[p - 1].parent
             }
             if ok { found = i }
         }
     }
-    string_array_free(parts)
     return found
+}
+key_named(key: string, name: string) -> bool {
+    if key == name { return true }
+    n = string_length(name)
+    k = string_length(key)
+    if n > 1 && string_char_at(name, 0) == 42 && k >= n - 1 { return string_substring(key, k - (n - 1), k) == string_substring(name, 1, n) }
+    return false
+}
+// A file a step names: *name in the directory both sides read, MOI_SHARED,
+// * alone that directory, and any other in MOI_FILES
+file_named(name: string) -> string {
+    if name == "*" { return os_getenv("MOI_SHARED") }
+    if string_char_at(name, 0) == 42 { return "${os_getenv("MOI_SHARED")}/${string_substring(name, 1, string_length(name))}" }
+    return "${os_getenv("MOI_FILES")}/${name}"
+}
+files_named(names: string) -> string[] {
+    out = make([]string, 0)
+    parts = string_split(names, ",")
+    for i in 0..string_array_size(parts) { if string_array_get(parts, i) != "" { out.push(file_named(string_array_get(parts, i))) } }
+    string_array_free(parts)
+    return out
+}
+// Whether what work has sent is of the key a step names: the key itself, or
+// a key that is a list and starts with it
+of_key(held: string, key: string) -> bool { return held != "" && (held == key || key_head(held) == key) }
+// |key: the work key is waited for until its result is here, which is not
+// given to the app: for a step after it that stops the work
+settle(key: string) {
+    limit = now_monotonic_ms() + 60000
+    while true {
+        for i in 0..hd_key.len {
+            if of_key(hd_key[i], key) && hd_msg[i].tag == "worker" && !(hd_msg[i].parts.len > 1 && hd_msg[i].parts[1].s == "progress") { return }
+        }
+        if now_monotonic_ms() > limit {
+            println("nothing came from ${key}")
+            return
+        }
+        overdue_work()
+        if !done_for(key) || worker.drain(0) == 0 { sleep(1) }
+    }
 }
 
 // An element's line, then its children's: the order moi's tree lists them in
@@ -5327,24 +6233,43 @@ await(spec: string) {
     mu_stopped = ""
     while true {
         at = -1
+        progress()
         for i in 0..hd_key.len {
-            if at < 0 && hd_key[i] == key && (words == "" || spelt(hd_msg[i], words)) { at = i }
+            if at < 0 && of_key(hd_key[i], key) && (words == "" || spelt(hd_msg[i], words)) { at = i }
         }
         if at >= 0 {
             m = hd_msg[at]
+            held = hd_key[at]
             hd_key[at] = ""
             tell(m)
             describe()
-            if words != "" || m.tag == "worker" || mu_stopped == key { return }
+            // what work says on its way is not its result: the wait goes on
+            going = m.tag == "worker" && m.parts.len > 1 && m.parts[1].s == "progress"
+            if words != "" || (m.tag == "worker" && !going) || mu_stopped == held { return }
         } else {
             if now_monotonic_ms() > limit {
                 println("nothing came from ${spec}")
                 return
             }
             overdue_work()
-            if worker.drain(0) == 0 { sleep(1) }
+            // what has been done is taken up when the work asked after is done, all at once: moi's
+            // side has let its work finish by the time it asks, and which work has been taken up
+            // says which may begin (start_work)
+            if !done_for(key) || worker.drain(0) == 0 { sleep(1) }
         }
     }
+}
+// Whether the work a step asks after has done all it will: there is none of that key at work
+done_for(key: string) -> bool {
+    for i in 0..jb_key.len {
+        if jb_id[i] != 0 && of_key(jb_key[i], key) && sync.atomic_load(jb_over[i]) == 0 {
+            // one that waits its turn in its lane begins when what is before it has been taken up
+            waits = false
+            for j in 0..pd_id.len { if pd_id[j] == jb_id[i] && pd_lane[j] >= 0 { waits = true } }
+            if !waits { return false }
+        }
+    }
+    return true
 }
 
 // Work begun is let finish, its message not given to the app, as moi's side
@@ -5382,8 +6307,19 @@ finish_work() {
 dump(w: int, h: int, taps: string) {
     mu_w = w
     mu_h = h
+    // the window the check says: MOI_ORACLE_SIZE, "1040 762"
+    told = os_getenv("MOI_ORACLE_SIZE")
+    if told != null && told != "" {
+        size = string_split(told, " ")
+        if string_array_size(size) == 2 {
+            mu_w = string_get_int(string_array_get(size, 0))
+            mu_h = string_get_int(string_array_get(size, 1))
+        }
+        string_array_free(size)
+    }
     mu_dumping = true
     tell(msg("start"))
+    if os_getenv("MOI_SETTLE") != null { finish_work() }
     describe()
     keys = string_split(taps, " ")
     for t in 0..string_array_size(keys) {
@@ -5404,28 +6340,52 @@ dump(w: int, h: int, taps: string) {
                         word = string_substring(word, 0, i)
                     }
                 }
-                if given == "" { tell(msg(word)) } else { tell(msg_s(word, given)) }
+                if word == "drop" {
+                    // files let go of over the window
+                    tell(msg_of("drop", [int_part(primary_window()), text_part("begin"), no_part()]))
+                    for path in files_named(given) { tell(msg_of("drop", [int_part(primary_window()), text_part("file"), text_part(path)])) }
+                    tell(msg_of("drop", [int_part(primary_window()), text_part("complete"), no_part()]))
+                }
+                else if word == "open-file" { tell(msg_s("open-file", file_named(given))) }
+                else if word == "window" { tell(msg_of("window", [int_part(primary_window()), text_part(given), int_part(0), int_part(0)])) }
+                else if word == "media" {
+                    // &media=next, &media=seek:30: the system's own controls
+                    at = -1
+                    for i in 0..string_length(given) { if string_char_at(given, i) == 58 { at = i } }
+                    if at < 0 { tell(msg_of("media", [text_part(given), no_part()])) }
+                    else { tell(msg_of("media", [text_part(string_substring(given, 0, at)), float_part(string_get_float(string_substring(given, at + 1, string_length(given))))])) }
+                }
+                else if word == "player" { mu_player_key = given }
+                else if word == "clipboard" { mu_clip = string_replace_all(given, "␣", " ") }
+                else if given == "" { tell(msg(word)) } else { tell(msg_s(word, given)) }
                 describe()
             }
-            else if string_char_at(key, 0) == 43 { mu_gone = mu_gone + string_get_int(string_substring(key, 1, string_length(key))) }
+            else if string_char_at(key, 0) == 124 { settle(string_substring(key, 1, string_length(key))) }
+            else if string_char_at(key, 0) == 43 {
+                mu_gone = mu_gone + string_get_int(string_substring(key, 1, string_length(key)))
+                if mu_clock != null { call_f(mu_clock, mu_gone as float) }
+            }
             else if string_char_at(key, 0) == 33 { timer_fire(string_substring(key, 1, string_length(key))) }
             else if string_char_at(key, 0) == 60 { await(string_substring(key, 1, string_length(key))) }
             else if string_char_at(key, 0) == 62 {
                 name = string_substring(key, 1, string_length(key))
                 if dg_asked == "" { println("no dialog is up") }
-                else { dialog_done(if name == "" { "" } else { "${os_getenv("MOI_FILES")}/${name}" }, dg_asked == "folder") }
+                else if os_getenv("MOI_SHARED") == null && os_getenv("MOI_ORACLE_SIZE") == null { dialog_done(if name == "" { "" } else { "${os_getenv("MOI_FILES")}/${name}" }, dg_asked == "folder") }
+                else { dialog_done_many(files_named(name), dg_asked == "folder") }
             } else if string_array_size(said) > 1 {
                 press_at(string_array_get(said, 0))
                 typed(string_replace_all(string_array_get(said, 1), "␣", " "))
             } else if string_array_size(push) > 1 { pressed(string_array_get(push, 1)) }
             else if string_array_size(made) > 1 { gesture_at(string_array_get(made, 0), string_array_get(made, 1)) }
-            else if string_array_size(turn) > 1 && f == 0 { println("no element ${key}") }
+            else if string_array_size(turn) > 1 && string_array_size(said) < 2 && f == 0 { println("no element ${key}") }
             else if string_array_size(turn) > 1 { wheel(els[f - 1].x + els[f - 1].w / 2.0, els[f - 1].y + els[f - 1].h / 2.0, string_get_float(string_array_get(turn, 1))) }
             else { press_at(key) }
             string_array_free(turn)
             string_array_free(said)
             string_array_free(push)
             string_array_free(made)
+            // MOI_SETTLE: the work a step set going is let finish before the next (oracle.sls)
+            if os_getenv("MOI_SETTLE") != null { finish_work() }
         }
     }
     string_array_free(keys)
@@ -5447,6 +6407,8 @@ dump(w: int, h: int, taps: string) {
     if dg_asked != "" { println("dialog ${dg_asked}") }
     if mu_clip != "" { println("clipboard ${mu_clip}") }
     for p in panes { print("window ${p.w} ${p.h} ${p.title}\n${p.painted}") }
+    for line in mu_notes { println(line) }
+    for line in mu_fetches { println(line) }
     // nothing is left running
     for k in so_key { if k != "" { cancel_work(k) } }
 }

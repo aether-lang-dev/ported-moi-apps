@@ -33,6 +33,7 @@ ports/aether/port.sh daybreak
 ports/aether/port.sh palette
 ports/aether/port.sh hello
 ports/aether/port.sh folio
+ports/aether/port.sh sona
 ports/aether/tasks/build/tasks
 ```
 
@@ -48,6 +49,11 @@ preferences directory of `Folio`, or of another name that `FOLIO_STORE`
 gives. `port.sh` gives each side a home of its own for the check, so the
 user's is not touched (below).
 
+Sona keeps its settings, its library's index and its subtitles the same way,
+in the preferences directory of `Sona` or of the name `SONA_STORE` gives. To
+play anything it needs libmpv where it runs (`brew install mpv`, or
+`MOI_MPV_LIB`); `port.sh` does not, since the check stands in for a player.
+
 `port.sh` needs moi's pinned Chez (his own `./moi` builds it the first
 time), `cmake` and `ninja` (his host is built with them, as for any
 `moi build`; SDL3 is fetched and built by his tools the first time), `ae`
@@ -60,7 +66,10 @@ fetch them and check them first: Relay's is `moi-channels`, Tally's
 `moi-csv`, `moi-datetime` and `moi-pdf`, Daybreak's `moi-forms` and
 `moi-sound`, Palette's `moi-swatches` and the `moi-spectrum` that brings:
 those two for moi's side of the check only, see below; Folio's is `moi-i18n`,
-and its check needs the `sqlite3` command. `pins` names the Aether, aether-ui and moi the ports were last
+and its check needs the `sqlite3` command, as Sona's does, whose packages are
+`moi-settings`, `moi-metadata`, `moi-icons`, `moi-playback` and `moi-mpv`. A
+package here that has C of its own (`@source` in its `module.ae`) is
+compiled by `port.sh` with the C compiler and handed to aether-ui's build. `pins` names the Aether, aether-ui and moi the ports were last
 checked with; `port.sh` says when those here are others, and
 `port.sh --pin` makes those here the ones.
 
@@ -89,6 +98,17 @@ checked with; `port.sh` says when those here are others, and
   is called, so an app's painters are its own code in Aether too. What
   Scheme's `read` and `write` keep in a file is a `Part` as well. A function the app's view
   and update never reach has no types, and is left out with a comment.
+  With Sona came: a function written for two counts of arguments, and one
+  whose parameter is taken apart where it is named; three values or more
+  given at once (the function is written out where they are taken); a
+  `defevent` inside a function; tables of things by name (two lists side by
+  side); a pair of two things that differ, and a list of just so many, as
+  `Part`s; what may be one record or another, by a name `hand.inc` gives it;
+  a name that starts as `#f` and is given something later; `fold-right`,
+  `remq`, `substq`, `list-head`, a map over two lists, and comparison
+  whatever the case; a function of the app's that is asked after before it
+  is defined; and words that are never true on a desktop
+  (`playback/document-provider?`), with what hangs on them left out.
 - `moi_ui.ae` — his view tree, hand-written: laid out by his rules
   (`layout.sls`, `tree.sls`) and painted as his default painter does
   (`view.sls`), through AeVG. So far: inset, surface, column, row, stack,
@@ -123,6 +143,17 @@ checked with; `port.sh` says when those here are others, and
   line; a lazy column whose rows are as high as they measure; work done in
   the order it was asked for, and waited for as an app ends; and Scheme's
   vectors, read and written.
+  And for Sona: a window of the size the app asks for; of moi/view a panel
+  over a page that gives the keyboard back when it goes (`modal-layer`), a
+  field with something after what is typed, the wheel where nothing scrolls,
+  a slider that says where it is while it is dragged; of moi/canvas
+  gradients of any number of stops, down, across or round a point, a
+  backdrop, glass (not blurred), an SVG of one colour drawn in another,
+  pictures made of pixels, fitted and masked ones (not cut), and a film's
+  frame; work that says how far it is; files in the app's own store; the
+  clipboard read; dotted pairs read and written; and, where the check
+  stands in for them, the window's title bar and buttons, the system's
+  media session and the network.
 - `packages/` — moi's packages that an app uses, in Aether: see below.
 - `moi_theme.ae` — his Night, Day and High contrast themes, their values read
   out of moi by `tools/aether.ss --theme`. Night and Day differ only in
@@ -133,7 +164,12 @@ checked with; `port.sh` says when those here are others, and
 - `<app>/port.inc` — the app's source, and the controls to tap in the
   check. It is where a type the translator can not see goes: Folio says what
   four of its words give, which take a note apart, a note being a vector of
-  four things that its Scheme does not name; the other twelve apps need none.
+  four things that its Scheme does not name; the other twelve of the first
+  thirteen need none. Sona has a `hand.inc` beside it, for what is said of
+  it at more length: which of its functions are written by hand (`hand.ae`,
+  which the translator puts in before `main`), what its records' fields
+  hold, a name for what may be one record or another, and what some
+  messages carry.
 
 A message is a tag and its parts, as moi's is a list: a part is a number,
 some text, true or not, or a list of those (`Msg` and `Part`). Which of them
@@ -161,7 +197,10 @@ elements:
   A thread finds its scope in his by a parameter of the thread; here a
   function that asks for it is handed it, `scope`, by the translator.
 
-No app has a hand-written part or a `fixups.patch`.
+None of the first thirteen has a hand-written part or a `fixups.patch`.
+Sona has a hand-written part, some 500 of its 3,300 lines written again in
+`sona/hand.ae` ([which, and why](sona/README.md#what-is-written-by-hand)),
+and no patch.
 
 ## The packages
 
@@ -188,14 +227,16 @@ being a `Part`.
 | `packages/moi_i18n` | `moi-i18n` 0.6.0 | all of it: a message in the reader's language or the nearest that has it, which way the language is written and a list turned to suit, the form a count takes, and numbers and dates in the language's digits | nothing; a catalog is one list of text, three at a time, and a fraction to be written is a float where his is exact |
 | `packages/moi_database` | moi's own `moi/database` and `moi/private/sqlite`, in part, on Aether's `contrib.sqlite` | a file opened and brought up to date by the migrations it has not had, statements with values bound to them, rows as vectors, and a transaction, one inside another a savepoint | blobs, `define-entity` and what is made of it, `last-insert-id`, and his refusal of a linked path |
 
-Sona's five are here before Sona is (`sona/README.md`); each has a
-`check.sh` of its own, since no port yet uses them.
+Sona's five each have a `check.sh` of their own beside the port's check,
+which plays nothing: three of them have a stand-in for it (`stand_in`), as
+`moi_sound` has `silent`, and their own checks play moi's test media to no
+speaker.
 
 | Module | From | What it is | Not in it |
 |---|---|---|---|
 | `packages/moi_settings` | `moi-settings` 0.4.0 | a schema of fields with defaults and rules, a revision and a migration; the text of some settings; a file saved with the one before it kept as `.prev`, and restored from either. Written by his Scheme and by this, 48 files are the same byte for byte | `open`, `get`, `set!` and `snapshot`, and the save done off the thread; numbers Scheme reads and Sona does not write (`1/2`, `#x1F`, more than 64 bits). It could sit on Aether's `std.recoverable`, which no release has yet |
 | `packages/moi_metadata` | `moi-metadata` 0.5.0 | a folder's entries, with a version of each; a file's title, artist, album and length; its cover as pixels. His native code for macOS and Linux, unchanged, behind an Aether module | Windows and Android; a bitmap of the cover, which is the runtime's to make. Linux is not tried |
-| `packages/moi_icons` | `moi-icons` 0.5.0 | his 32 icons and where each is | `draw` draws nothing yet: the runtime has no word for an SVG in a box ([GAPS.md](GAPS.md)) |
+| `packages/moi_icons` | `moi-icons` 0.5.0 | his 32 icons, where each is, and each drawn about a point in a colour, by the runtime's `canvas_svg` | nothing |
 | `packages/moi_playback` | `moi-playback` 0.6.0 | a file loaded, played, paused, sought and closed, how far and how long, volume, speed, the picture's size, over `moi_mpv` | the pickers, which are `moi/documents`'; `video!` and `fullscreen!`, which are a window's; Android's documents |
 | `packages/moi_mpv` | written afresh on libmpv, for what Sona uses of `moi-mpv` 6.0.0, which is not MIT: see below | one mpv player: load, play, pause, seek, the end of a file, volume, mute, speed, tags, audio and subtitle tracks, keys for mpv's own bindings, the video as RGBA frames in memory, and OpenSubtitles' hash of a file | `rounded-video!`, `player-action` and the rest of what is a window's or a document provider's; all else of theirs, which was not looked at |
 
@@ -281,6 +322,18 @@ step is one of:
   name in the port's `fixtures/`; `>` alone, cancelled.
 - `<key:tag:1:2`: of what it sends, the one message `(tag 1 2)`. Two threads
   send in no order of their own, so a step in the middle says which.
+- `|key`: the work `key` waited for until its result is there, and not given
+  to the app: before a step that stops it.
+- In a name `␣` is a space and `″` a `"`, `above/key` is cut at its last `/`,
+  and `*0.m4a` is any key that ends so: Sona's keys are files' paths, and
+  lists as Scheme writes them. `>*name` answers a dialog with a file of the
+  directory `(shared ...)` names in `port.inc`, `>*` with that directory,
+  and `>a,b` with more than one.
+- `&drop=a,b` files let go of over the window, `&open-file=` one the system
+  opens the app with, `&window=maximized` what the window has become,
+  `&media=next` and `&media=seek:30` the system's media controls,
+  `&player=name` a key in the player's own window, `&clipboard=text` what is
+  on the clipboard.
 - `&pause`, `&resume`, `&stop`: what his host tells an app that is put aside,
   taken up again and ended. What `stop` asks for is done as his loop does it
   while it closes, work waited for included. `&open-url=moi-folio://note/2`
@@ -335,11 +388,31 @@ of its schema. What Folio keeps of where the reader was is a row of text
 there, written by Scheme's `write` in his and by the runtime's in the port,
 and must be the same to the letter.
 
+The window is 360 by 640, or what `(size 1040 762)` in `port.inc` says; a
+file `env` in a fixtures directory is lines `NAME=value` that both sides are
+run with, for that run: `MOI_ORACLE_SIZE=420 700`, `MOI_PLATFORM=linux`.
+`(shared "dir")` is a directory of moi's that both read where it is, and
+`(documents "dir")` one of the port's whose files are put where a dialog's
+answers are looked for; with it both sides are run in one place, turn about,
+since an app may keep a file's path. `(settled)` has the work a step sets
+going finish before the next step, on both sides.
+
+What needs a device or the network is stood in for, the same on both sides,
+and what it was asked is noted and compared, line for line and in order: a
+player (`tools/aether/player.sls`, `playback.sls`, `mpv.sls`; the port's is
+`stand_in` of `packages/moi_mpv`), a file's tags (`metadata.sls`), the
+system's media session, the window's title bar and buttons (`window.sls`),
+and the network (`http.sls`: the answer to a request is a file of the port's
+`http/`, and nothing is sent). Time for these is the seconds the steps
+`+seconds` let go by, and `(random n)` gives the same numbers every run.
+
 What an app paints itself is compared too. When the elements have been
 written, each of them that has a painter of its own is asked to paint, on
 both sides, and what it draws is noted and not drawn: a line for each box,
 path, picture, shadow and label, with where the transforms around it put
-three of its corners, its colour and how faint it is. moi's painters call
+three of its corners, its colour and how faint it is; a gradient with each
+of its stops; and, for Sona, glass, a backdrop, an SVG and a fitted or
+masked picture. moi's painters call
 `tools/aether/canvas.sls`, which is his `moi/canvas` but for the words that
 draw and those that measure; the transforms are his. They are told that
 motion is reduced, as the port's are. And what is played: his `moi-sound`
@@ -477,7 +550,7 @@ What that does not hold:
 - A slider of anything but whole numbers: it is translated, and no app here
   has one to check it by.
 - What `moi_ui.ae` does not do at all yet: the bar that shows how far a
-  view is scrolled, scrolling by the keyboard, a window of another size than 360 by 640, cutting text
+  view is scrolled, scrolling by the keyboard, a window that changes its size while it is open, cutting what is in an element to it (`clip-children`), cutting text
   too long for its box, an error message of more than one line, and a
   form putting the keyboard in its first field in error.
 
@@ -501,7 +574,7 @@ the picture.
 | [`hello`](hello/) | `examples/hello.moi`, with `examples/demo/model.moi` | translated, no fixups, its painters too; 16 elements as his, what each paints and what is logged, at first and after each of 44 steps: the three themes, taps and the timer after them, the robot dragged, held and let go, a long press, the battery's timer, Motion with no accelerometer and its timer, and Tab, Enter and Escape round all four controls |
 | [`folio`](folio/) | `examples/folio` (`main.moi`, `folio/`: `model`, `view`, `messages`) | translated, no fixups, its card's painter too, with one package and moi's SQLite library; some 20 to 60 elements as his, and what each card paints, at first and after each of 190 steps in seven runs: a link followed when the notebook has opened, and six not taken; folders, search with accents, an emoji and Persian, a note typed, moved by the sheet, saved, left with the dialog; Persian and back, everywhere; the edge dragged back; the draft's timer, pause and stop; a list scrolled; Tab and Enter; a notebook kept with a note open, one whose place is gone, one of a later version and a file that is none. What is in the two SQLite files is the same after every step |
 | [`daybreak`](daybreak/) | `examples/daybreak` (`main.moi`, `day/`: `model`, `store`, `view`, `agenda`, `sheets`, `editor`, `sky`, `art`) | translated, no fixups, its painters too, with two packages; some 40 elements as his, and what each paints, at first and after each of 117 steps in four runs: tasks done, starred, added with a date, a category and a time refused and then taken, edited, deleted, brought back by Undo or not in time, sorted, filtered, cleared; the calendar; day and night; the timers; the sound; the wheel, a long press, a sheet dragged away, Escape and Tab; a file of version 1, one that is broken with its backup good, and both broken. The files are his byte for byte |
-| [`sona`](sona/) | `examples/sona` (`main.moi`, and the 22 files of `sona/`) | **not ported yet**: the translator stops on it, and there is nothing to check. Its five packages are here, each with a check of its own, the player among them written afresh on libmpv. [Where it stands](sona/README.md) |
+| [`sona`](sona/) | `examples/sona` (`main.moi`, and the 22 files of `sona/`) | translated, no fixups, its painters too, but for some 500 of its 3,300 lines, written again by hand in `hand.ae`; with five packages, the player written afresh on libmpv; some 60 to 110 elements as his, what each paints and what is asked of the player, the window, the media session and the network, at first and after each of 461 steps in nine runs: the library scanned, browsed and searched; a track played, sought, ended, shuffled and repeated by a stand-in player; the queue and playlists; every menu, closed three ways; subtitles, from a file and from OpenSubtitles off the disk; volume and its settling; day, the panel pinned; full screen, taps, drags and the wheel; drops, the system's controls; Linux's window buttons; three smaller windows; settings damaged, lost, kept and old. The files are his byte for byte, and `library.db` row for row. In a window it plays music and video, by libmpv |
 
 Daybreak's model was held to his in moi's Chez as well: some half a million
 events made at random, 1,500 lists of them at a time, each followed by all
@@ -527,6 +600,6 @@ two, is ported all the same, its own code being MIT: what it uses of them is
 written afresh in `packages/moi_swatches`, from what the running app shows
 and not from their source (The packages, above). `moi-mpv` was not read:
 `packages/moi_mpv` is our own binding to libmpv, from libmpv's public
-headers, for Sona, which is not ported yet. `moi-tapsell` wraps a
+headers, and Sona is ported on it. `moi-tapsell` wraps a
 proprietary SDK. See [GAPS.md](GAPS.md) for what the ports find missing in
 Aether, aether-ui and ae3d.

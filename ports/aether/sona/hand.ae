@@ -1,0 +1,1339 @@
+// hand.ae -- what of examples/sona is written by hand, and not by
+// tools/aether.ss: hand.inc, beside this, lists it. The translator pastes
+// this into sona.ae before main(), with its imports among sona.ae's own.
+//
+//   the library's index     sona/index.moi, and scan of sona/catalog.moi
+//   what moi-settings keeps  sona/settings.moi, and restore of sona/app.moi
+//   OpenSubtitles           sona/subtitles.moi and sona/matches.moi
+//   an M3U playlist         sona/documents.moi, with read-m3u, write-m3u,
+//                           trim and local-path? of sona/playlist.moi
+//   a cover made faint      sona/background.moi
+//   decode                  sona/model.moi
+//   a title going by        title-parts and paint-title of sona/transport.moi
+//   selection               sona/app.moi
+//   the player's glue       the words of moi-playback, moi-mpv and
+//                           moi-metadata that the translator leaves to here
+//
+// Each is his, a line for a line where Aether lets it be; what a name here
+// starts with h_ is this file's own. Under the check (checking()) the words
+// of the glue that are seen or heard only say what they were asked.
+//
+// One rule is kept all through, for Aether 0.1020.0: a list written out of
+// values made on the spot ([text_part(a), text_part(b)]) is never on the
+// right of an =, alone or inside a call. It is returned, or given to a call
+// that stands alone, or made of names. Otherwise the value is let go of
+// once more when a panic is next caught around it, and the program ends.
+//
+// Not as his: a track's cover is not kept in library.db, whose cover column
+// is always NULL (packages/moi_database has no blobs), so a library that is
+// restored, and a file a scan finds as it was, has no cover.
+//
+// Translated from moi's examples/sona, Copyright (c) 2026 Mohammadreza
+// Hajianpour. Copyright (c) 2026 Paul Hammant.
+// MIT, as moi is: see LICENSE at the root of this tree.
+
+import moi_database
+import moi_metadata
+import std.json
+import std.fs
+import std.bytes
+import std.string
+import std.string (string_length, string_char_at, string_substring)
+
+// ---- names: sona/playlist.moi ----
+
+h_content(name: string) -> bool {
+    return string_length(name) >= 10 && string_substring(name, 0, 10) == "content://"
+}
+
+// Where a name's last dot is, by bytes: -1 where it has none, or starts with it
+h_dot(name: string) -> int {
+    i = string_length(name) - 1
+    while i > 0 {
+        c = string_char_at(name, i)
+        if c == 46 { return i }
+        if c == 92 || c == 47 { return -1 }
+        i = i - 1
+    }
+    return -1
+}
+
+h_extension(name: string) -> string {
+    i = h_dot(name)
+    if i < 0 { return "" }
+    return lower_case(string_substring(name, i + 1, string_length(name)))
+}
+
+h_stem(name: string) -> string {
+    i = h_dot(name)
+    if i < 0 { return name }
+    return string_substring(name, 0, i)
+}
+
+h_is_audio(ext: string) -> bool {
+    return has_text(["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "aiff", "ape", "alac", "ac3", "dts"], ext)
+}
+
+h_is_video(ext: string) -> bool {
+    return has_text(["mp4", "mov", "webm", "mkv", "avi", "m4v", "wmv"], ext)
+}
+
+// (string-ci=? a b)
+h_same_name(a: string, b: string) -> bool { return fold_case(a) == fold_case(b) }
+
+// Chez's path-parent and path-last, where / is what parts a path
+h_path_parent(path: string) -> string {
+    n = string_length(path)
+    root = if n > 0 && string_char_at(path, 0) == 47 { 1 } else { 0 }
+    i = n - 1
+    while i >= root {
+        if string_char_at(path, i) == 47 {
+            end = i
+            while end > root && string_char_at(path, end - 1) == 47 { end = end - 1 }
+            return string_substring(path, 0, end)
+        }
+        i = i - 1
+    }
+    return string_substring(path, 0, root)
+}
+
+h_path_last(path: string) -> string {
+    n = string_length(path)
+    from = 0
+    for i in 0..n { if string_char_at(path, i) == 47 { from = i + 1 } }
+    return string_substring(path, from, n)
+}
+
+h_trim(s: string) -> string {
+    cs = chars(s)
+    lo = 0
+    hi = cs.len
+    while lo < hi && (is_space(cs[lo]) || cs[lo] == 0xFEFF) { lo = lo + 1 }
+    while lo < hi && (is_space(cs[hi - 1]) || cs[hi - 1] == 0xFEFF) { hi = hi - 1 }
+    if lo >= hi { return "" }
+    return characters(s, lo, hi)
+}
+
+// Play local audio only. Don't let a playlist open network shares,
+// arbitrary URL schemes, nested playlists, or VLC option directives.
+h_local_path(s: string) -> bool {
+    cs = chars(s)
+    n = cs.len
+    if n == 0 || n > 8192 { return false }
+    if cs[0] == 35 { return false }
+    for c in cs { if c < 32 { return false } }
+    if h_content(s) { return true }
+    if cs[0] == 92 || cs[0] == 47 { return false }
+    for i in 0..n {
+        if cs[i] == 58 && !(i == 1 && n > 2 && (cs[2] == 92 || cs[2] == 47)) { return false }
+    }
+    return h_is_audio(h_extension(s))
+}
+
+// ---- a playlist read and written: sona/documents.moi ----
+
+// (mpv/relative-document base name): the file of that name beside base, or none
+relative_document(base: string, name: string) -> string? {
+    path = "${h_path_parent(base)}/${name}"
+    if is_file(path) { return path }
+    return none
+}
+
+// The paths a playlist names that are there, in its order: none where the
+// playlist can not be read. Lines past the 2048th that names music are left.
+load_music(path: string, stopped: fn) -> Part {
+    size, why = fs.size(path)
+    if why != "" || size > 4194304 { return no_part() }
+    data, err = fs.read_bytes(path)
+    if err != "" { return no_part() }
+    n = data.len
+    at = 0
+    // utf8->string drops a byte order mark
+    if n >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF { at = 3 }
+    out = make([]string, 0)
+    valid = 0
+    while at < n && valid < 2048 {
+        end = at
+        while end < n && data[end] != 10 { end = end + 1 }
+        text = h_trim(bytes.string_from_slice(data[at..end]))
+        at = end + 1
+        if h_local_path(text) {
+            valid = valid + 1
+            if !holds(stopped) {
+                // a content:// address is a document only Android's providers name
+                if !h_content(text) {
+                    found = relative_document(path, text)
+                    if found != none { out.push(found!) }
+                }
+            }
+        }
+    }
+    return texts_part(out)
+}
+
+// The files as an M3U beside them, by name where they are beside it. One
+// that can not be named so (it is elsewhere, or is no music) is his error,
+// and a panic; false where the playlist is one of the files, or is not written.
+save_music(path: string, files: string[]) -> bool {
+    for file in files { if h_same_name(file, path) { return false } }
+    dir = h_path_parent(path)
+    out = "#EXTM3U\n"
+    for file in files {
+        name = file
+        if !h_content(file) && h_same_name(dir, h_path_parent(file)) {
+            last = h_path_last(file)
+            if h_local_path(last) { name = last }
+        }
+        if !h_local_path(name) { panic("write-m3u: invalid local music path") }
+        out = "${out}${name}\n"
+    }
+    return fs.write_binary(path, string.bytes(out)) == ""
+}
+
+// ---- sona/model.moi's decode: %41 is A ----
+
+// What string->number makes of one character in base 16, or -1
+h_hex_digit(c: int) -> int {
+    if c >= 48 && c <= 57 { return c - 48 }
+    if c >= 97 && c <= 102 { return c - 87 }
+    if c >= 65 && c <= 70 { return c - 55 }
+    return -1
+}
+
+percent_decoded(path: string) -> string {
+    src = string.bytes(path)
+    n = string_length(path)
+    if n == 0 { return path }
+    dst = make([]byte, n)
+    i = 0
+    j = 0
+    while i < n {
+        b = src[i] as int
+        code = -1
+        if b == 37 && i + 2 < n {
+            first = src[i + 1] as int
+            low = h_hex_digit(src[i + 2] as int)
+            high = h_hex_digit(first)
+            if high >= 0 && low >= 0 { code = high * 16 + low }
+            // "+a" is a number to Scheme too, and "-a" one no byte can be
+            else if first == 43 && low >= 0 { code = low }
+            else if first == 45 && low == 0 { code = 0 }
+            else if first == 45 && low > 0 { return path }
+        }
+        if code >= 0 {
+            dst[j] = code as byte
+            i = i + 3
+        } else {
+            dst[j] = b as byte
+            i = i + 1
+        }
+        j = j + 1
+    }
+    return bytes.string_from_slice(dst[0..j])
+}
+
+// ---- the library's index: sona/index.moi, and scan of sona/catalog.moi ----
+
+// A track as the index has it, with what its file was like when it was read
+struct Kept { stamp: string, item: Track }
+
+// What a scan has come to so far. Whom it tells, and who stops it, are
+// given beside it: a closure kept in a struct is the struct's to let go of.
+struct Scan {
+    seen: string[], keys: string[], known: Kept[], changed: Kept[], files: Track[],
+    covers: int, count: int, skipped: int, limited: bool
+}
+
+// What a scan gives: the tracks, a note, what is new or changed in the order
+// it was met, and the paths that are gone
+struct Scanned { items: Track[], note: string?, changes: Kept[], missing: string[] }
+
+h_useful(text: string, fallback: string) -> string {
+    if text == "" || fold_case(text) == fold_case("<unknown>") { return fallback }
+    return text
+}
+
+// catalog.moi's tagged: a track of a file's tags, and of its name and its
+// folders' where it has none
+h_tagged(path: string, file: string, parents: string[], tags: moi_metadata.Tags?, art: int?) -> Track {
+    title = ""
+    artist = ""
+    album = ""
+    seconds = 0.0
+    if tags != none {
+        title = tags!.title
+        artist = tags!.artist
+        album = tags!.album
+        seconds = tags!.seconds
+    }
+    item = import_item(path, file)
+    name = item.title
+    n = char_count(name)
+    cut = -1
+    i = 1
+    while i + 3 < n && cut < 0 {
+        if characters(name, i, i + 3) == " - " { cut = i }
+        i = i + 1
+    }
+    numbered = cut >= 0 && number_of(characters(name, 0, cut)) != none
+    who = "Unknown artist"
+    if cut >= 0 && !numbered { who = characters(name, 0, cut) }
+    else if parents.len >= 2 { who = parents[1] }
+    else if item.is_video { who = "Local video" }
+    track = item
+    track.source = path
+    track.title = h_useful(title, if cut >= 0 { characters(name, cut + 3, n) } else { name })
+    track.artist = h_useful(artist, who)
+    track.art = art
+    track.seconds = seconds
+    track.album = h_useful(album, if parents.len > 0 { parents[0] } else { "Unknown album" })
+    return track
+}
+
+// What a file was like when it was read: (name parents version), as Scheme writes it
+h_stamp(name: string, parents: string[], version: string) -> string {
+    return datum_text(list_part([text_part(name), texts_part(parents), text_part(version)]))
+}
+
+// A file's tags, and its cover made small: none where there is none, or it can not be read
+h_tags_of(id: string) -> moi_metadata.Tags? {
+    let tags: moi_metadata.Tags? = none
+    try { tags = moi_metadata.media_tags(id) } catch _why { tags = none }
+    return tags
+}
+
+h_art_of(id: string) -> int? {
+    let art: int? = none
+    try { art = cover_art(id, 120) } catch _why { art = none }
+    return art
+}
+
+// A file's track: the one the index has, if the file is as it was
+h_identify(s: *Scan, stopped: fn, id: string, name: string, parents: string[], version: string) -> Track {
+    stamp = h_stamp(name, parents, version)
+    at = text_index(s.keys, id)
+    if at >= 0 && s.known[at].stamp == stamp { return s.known[at].item }
+    tags = h_tags_of(id)
+    had_art = at >= 0 && s.known[at].item.art != none
+    let art: int? = none
+    if s.count < 48 && (s.covers < 48 || had_art) && !holds(stopped) { art = h_art_of(id) }
+    item = h_tagged(id, name, parents, tags, art)
+    if had_art { s.covers = s.covers - 1 }
+    if art != none { s.covers = s.covers + 1 }
+    s.changed.push(Kept { stamp: stamp, item: item })
+    return item
+}
+
+// A folder's entries, or none where it can not be read
+h_entries(path: string) -> moi_metadata.Entry[]? {
+    let found: moi_metadata.Entry[]? = none
+    try { found = moi_metadata.directory_entries(path, true) } catch _why { found = none }
+    return found
+}
+
+h_walk(s: *Scan, report: fn, stopped: fn, path: string, parents: string[]) {
+    if holds(stopped) || s.limited || has_text(s.seen, path) { return }
+    if parents.len >= 32 || s.seen.len >= 20000 {
+        s.skipped = s.skipped + 1
+        return
+    }
+    s.seen.push(path)
+    found = h_entries(path)
+    if found == none {
+        if parents.len == 0 { panic("scan: Cannot read this folder") }
+        s.skipped = s.skipped + 1
+        return
+    }
+    children = found!
+    for e in children {
+        if holds(stopped) || s.limited { break }
+        if e.dir {
+            inner = make([]string, 0)
+            inner.push(e.name)
+            for p in parents { inner.push(p) }
+            h_walk(s, report, stopped, e.path, inner)
+        } else if (h_is_audio(h_extension(e.name)) || h_is_video(h_extension(e.name))) && !has_text(s.seen, e.path) {
+            if s.count == 10000 { s.limited = true }
+            else {
+                item = h_identify(s, stopped, e.path, e.name, parents, e.version)
+                s.seen.push(e.path)
+                s.files.push(item)
+                s.count = s.count + 1
+                if s.count == 1 || s.count % 16 == 0 { call(report, int_part(s.count)) }
+            }
+        }
+    }
+}
+
+// The same in a list of its own: what a scan gives is not the scan's to let go of
+h_kept_copy(xs: Kept[]) -> Kept[] {
+    out = make([]Kept, 0)
+    for x in xs { out.push(x) }
+    return out
+}
+
+// Walk the library with cancellation and progress. A snapshot is the tracks
+// the index has for this folder, each with its file's signature.
+h_scan(root: string, report: fn, stopped: fn, prior: Kept[]) -> Scanned {
+    s = Scan {
+        seen: make([]string, 0), keys: make([]string, 0), known: make([]Kept, 0), changed: make([]Kept, 0),
+        files: make([]Track, 0), covers: 0, count: 0, skipped: 0, limited: false
+    }
+    for pair in prior {
+        at = text_index(s.keys, pair.item.source)
+        if at < 0 {
+            s.keys.push(pair.item.source)
+            s.known.push(pair)
+        } else { s.known[at] = pair }
+        if pair.item.art != none { s.covers = s.covers + 1 }
+    }
+    h_walk(&s, report, stopped, root, make([]string, 0))
+    let note: string? = none
+    if s.limited { note = "Limit reached · 10,000 files" }
+    else if s.skipped > 0 { note = "Skipped ${s.skipped} folders" }
+    before = make([]Track, 0)
+    missing = make([]Track, 0)
+    for pair in prior {
+        before.push(pair.item)
+        if !has_text(s.seen, pair.item.source) { missing.push(pair.item) }
+    }
+    // An incomplete walk cannot establish that an unseen file was removed.
+    if holds(stopped) { return Scanned { items: before, note: none, changes: make([]Kept, 0), missing: make([]string, 0) } }
+    if note != none && s.count + missing.len > 10000 {
+        return Scanned { items: before, note: "Limit reached · Kept index", changes: make([]Kept, 0), missing: make([]string, 0) }
+    }
+    if note != none {
+        all = make([]Track, 0)
+        for t in s.files { all.push(t) }
+        for t in missing { all.push(t) }
+        return Scanned { items: all, note: note, changes: h_kept_copy(s.changed), missing: make([]string, 0) }
+    }
+    gone = make([]string, 0)
+    for t in missing { gone.push(t.source) }
+    met = make([]Track, 0)
+    for t in s.files { met.push(t) }
+    return Scanned { items: met, note: none, changes: h_kept_copy(s.changed), missing: gone }
+}
+
+// A folder row with no media is a valid, indexed empty collection.
+h_index_migrate(db: ptr) {
+    moi_database.execute(db, "CREATE TABLE library(id INTEGER PRIMARY KEY, folder TEXT NOT NULL, label TEXT NOT NULL, note TEXT)", [])
+    moi_database.execute(db, "CREATE TABLE media(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, video INTEGER NOT NULL, ms INTEGER NOT NULL, cover BLOB)", [])
+}
+
+// library.db opened and brought up to date, as his database/perform does it
+h_index_open(root: string) -> ptr {
+    db = moi_database.open(root, "library.db")
+    try {
+        version = moi_database.migrating(db, 1)
+        if version <= 0 {
+            h_index_migrate(db)
+            moi_database.migrated(db, 1)
+        }
+        moi_database.ready(db)
+    } catch why {
+        moi_database.abandon(db)
+        panic(why)
+    }
+    return db
+}
+
+// The tracks the index has. Their covers are not asked for: none is kept.
+h_index_cached(db: ptr) -> Kept[] {
+    out = make([]Kept, 0)
+    rows = moi_database.query(db, "SELECT path,stamp,title,artist,album,video,ms FROM media", [])
+    for row in rows {
+        item = import_item(row.parts[0].s, none)
+        item.title = row.parts[2].s
+        item.artist = row.parts[3].s
+        item.album = row.parts[4].s
+        item.art = none
+        item.is_video = row.parts[5].n == 1
+        item.seconds = row.parts[6].f / 1000.0
+        item.bundled = false
+        out.push(Kept { stamp: row.parts[1].s, item: item })
+    }
+    return out
+}
+
+h_index_clear(db: ptr) {
+    moi_database.execute(db, "DELETE FROM media", [])
+    moi_database.execute(db, "DELETE FROM library", [])
+}
+
+// In one transaction, which is undone if it is stopped: the folder's row,
+// what is gone taken out, and what is new or changed put in
+h_index_write(db: ptr, same: bool, folder: string, label: string, note: string?, changes: Kept[], missing: string[], stopped: fn) {
+    if !same { h_index_clear(db) }
+    moi_database.execute(db, "INSERT OR REPLACE INTO library VALUES(1,?,?,?)", [text_part(folder), text_part(label), if note != none { text_part(note!) } else { symbol_part("sql-null") }])
+    for path in missing { moi_database.execute(db, "DELETE FROM media WHERE path=?", [text_part(path)]) }
+    // his list of changes has the last met first
+    i = changes.len - 1
+    while i >= 0 {
+        if holds(stopped) { panic("index: Cancelled") }
+        t = changes[i].item
+        moi_database.execute(db, "INSERT OR REPLACE INTO media VALUES(?,?,?,?,?,?,?,?)", [text_part(t.source), text_part(changes[i].stamp), text_part(t.title), text_part(t.artist), text_part(t.album), bool_part(t.is_video), int_part(iround(1000.0 * t.seconds)), symbol_part("sql-null")])
+        i = i - 1
+    }
+    if holds(stopped) { panic("index: Cancelled") }
+}
+
+h_index_store(db: ptr, same: bool, folder: string, label: string, note: string?, changes: Kept[], missing: string[], stopped: fn) {
+    moi_database.begin(db)
+    try {
+        h_index_write(db, same, folder, label, note, changes, missing, stopped)
+        moi_database.commit(db)
+    } catch why {
+        moi_database.rollback(db)
+        panic(why)
+    }
+}
+
+// The row of the folder the index is of, if it is this one
+h_library_rows(db: ptr, folder: string) -> Part[] {
+    return moi_database.query(db, "SELECT label,note FROM library WHERE id=1 AND folder=?", [text_part(folder)])
+}
+
+// (label folder tracks note), which is what the job gives
+h_given(label: string, folder: string, items: Track[], note: Part) -> Part {
+    return list_part([text_part(label), text_part(folder), tracks_part(items), note])
+}
+
+// What the job gives, of a library.db that is open
+h_catalog_in(db: ptr, folder: string, restore: bool, report: fn, stopped: fn) -> Part {
+    rows = h_library_rows(db, folder)
+    same = rows.len > 0
+    prior = make([]Kept, 0)
+    if same { prior = h_index_cached(db) }
+    if restore && same {
+        items = make([]Track, 0)
+        for pair in prior { items.push(pair.item) }
+        label = rows[0].parts[0].s
+        note = rows[0].parts[1]
+        if !is_text(note) { note = no_part() }
+        return h_given(label, folder, items, note)
+    }
+    // with no document provider a folder is called by its path: its label is that
+    found = h_scan(folder, report, stopped, prior)
+    if !holds(stopped) { h_index_store(db, same, folder, folder, found.note, found.changes, found.missing, stopped) }
+    note = maybe_text_part(found.note)
+    return h_given(folder, folder, found.items, note)
+}
+
+h_catalog(root: string, folder: string, restore: bool, report: fn, stopped: fn) -> Part {
+    db = h_index_open(root)
+    given = no_part()
+    try {
+        given = h_catalog_in(db, folder, restore, report, stopped)
+        moi_database.close(db)
+    } catch why {
+        moi_database.abandon(db)
+        panic(why)
+    }
+    return given
+}
+
+// A database effect that restores the library index or scans the selected
+// folder: (worker catalog progress n) on its way, then (worker catalog done
+// (label folder tracks note))
+library_job(root: string, folder: string, restore: bool) {
+    perform_work("catalog", 0.0, "sqlite ${root} library.db") callback |report: @keep fn, stopped: @keep fn| {
+        return h_catalog(root, folder, restore, report, stopped)
+    }
+}
+
+h_forget_in(db: ptr) {
+    moi_database.begin(db)
+    try {
+        h_index_clear(db)
+        moi_database.commit(db)
+    } catch why {
+        moi_database.rollback(db)
+        panic(why)
+    }
+}
+
+h_forget(root: string) {
+    db = h_index_open(root)
+    try {
+        h_forget_in(db)
+        moi_database.close(db)
+    } catch why {
+        moi_database.abandon(db)
+        panic(why)
+    }
+}
+
+// An effect that clears the saved library index in one transaction
+forget_index(root: string) {
+    perform_work("forget-index", 0.0, "sqlite ${root} library.db") callback |report: @keep fn, stopped: @keep fn| {
+        h_forget(root)
+        return bool_part(true)
+    }
+}
+
+// ---- what moi-settings keeps: sona/settings.moi ----
+
+h_entries_of(likes: moi_settings.Value, gain: moi_settings.Value, day: moi_settings.Value, pinned: moi_settings.Value, folder: moi_settings.Value) -> moi_settings.Entry[] {
+    return moi_settings.entries(["likes", "gain", "day", "pinned", "folder"], [likes, gain, day, pinned, folder])
+}
+
+// His preferences: the five fields at revision 1, and what makes them of the
+// original favorite/volume pair and of the later five-field file
+h_preferences() -> moi_settings.Schema {
+    fields = make([]moi_settings.Field, 0)
+    nobody = make([]string, 0)
+    no_likes = moi_settings.texts(nobody)
+    texts = moi_settings.list_of_text()
+    likes = moi_settings.field_with("likes", no_likes, texts)
+    fields.push(likes)
+    level = moi_settings.real(0.72)
+    levels = moi_settings.real_between(0.0, 1.0)
+    gain = moi_settings.field_with("gain", level, levels)
+    fields.push(gain)
+    off = moi_settings.flag(false)
+    day = moi_settings.field("day", off)
+    fields.push(day)
+    pinned = moi_settings.field("pinned", off)
+    fields.push(pinned)
+    nowhere = moi_settings.absent()
+    place = moi_settings.maybe_text()
+    folder = moi_settings.field_with("folder", nowhere, place)
+    fields.push(folder)
+    schema = moi_settings.defsettings(fields)
+    return moi_settings.versioned(schema, 1, |revision: int, payload: moi_settings.Value| {
+        if !(revision == 0 && moi_settings.is_list(payload) && (payload.items.len == 2 || payload.items.len == 5)) {
+            panic("settings: Invalid Sona settings")
+        }
+        if payload.items.len == 2 {
+            none_kept = moi_settings.absent()
+            return h_entries_of(payload.items[0], payload.items[1], none_kept, none_kept, none_kept)
+        }
+        return h_entries_of(payload.items[0], payload.items[1], payload.items[2], payload.items[3], payload.items[4])
+    })
+}
+
+// Just the five preferences, without playback or pending actions
+settings_of(d: Deck) -> moi_settings.Entry[] {
+    likes = moi_settings.texts(d.likes)
+    gain = moi_settings.real(d.gain)
+    day = moi_settings.flag(d.day)
+    pinned = moi_settings.flag(d.pinned)
+    folder = moi_settings.maybe(d.folder)
+    return h_entries_of(likes, gain, day, pinned, folder)
+}
+
+// store/save! with his preferences: asked of a worker, by sona.ae
+save_prefs(root: string, name: string, prefs: moi_settings.Entry[]) {
+    schema = h_preferences()
+    moi_settings.save(schema, root, name, prefs)
+}
+
+// app.moi's restore: the deck as the settings kept have it
+restore(initial: Deck) -> Deck {
+    app_writable = false
+    origin = ""
+    likes = make([]string, 0)
+    gain = 0.0
+    day = false
+    pinned = false
+    let folder: string? = none
+    // made before the try: what a panic leaves of one made in passing is not safe to let go of
+    schema = h_preferences()
+    store = os_getenv("SONA_STORE")
+    name = if store != null { "${store}" } else { "Sona" }
+    try {
+        app_root = open_root(name)
+        prefs, found = moi_settings.restore(schema, app_root!, "settings.scm")
+        if found == "missing" { app_requested = settings_of(initial) } else { app_requested = prefs }
+        app_writable = true
+        if found != "missing" {
+            likes = moi_settings.texts_of(moi_settings.value(prefs, "likes"))
+            gain = moi_settings.real_of(moi_settings.value(prefs, "gain"))
+            day = moi_settings.flag_of(moi_settings.value(prefs, "day"))
+            pinned = moi_settings.flag_of(moi_settings.value(prefs, "pinned"))
+            folder = moi_settings.text_of(moi_settings.value(prefs, "folder"))
+        }
+        origin = found
+    } catch _why { origin = "" }
+    next = initial
+    if origin == "" { next.notice = "Can’t read settings · using session defaults" }
+    else if origin != "missing" {
+        next.likes = likes
+        next.gain = gain
+        next.day = day
+        next.pinned = pinned
+        next.sheet = pinned
+        next.folder = folder
+        if origin == "previous" { next.notice = "Recovered previous settings" }
+    }
+    return next
+}
+
+// ---- app.moi's selection: what the dialog came to ----
+
+// The paths of what was chosen; the word cancelled; or nothing, while the
+// dialog is up and when there has been none. A folder that asks to be
+// granted is Android's, and never here.
+selection_paths() -> Part {
+    result = selection()
+    if result == none { return no_part() }
+    if result!.what != "chosen" { return text_part(result!.what) }
+    paths = make([]string, 0)
+    for doc in result!.docs { paths.push(locator(doc)) }
+    return texts_part(paths)
+}
+
+// ---- OpenSubtitles: sona/matches.moi ----
+
+// Check the format of an API key locally without contacting the service.
+h_valid_key(key: string) -> bool {
+    cs = chars(key)
+    if cs.len < 16 || cs.len > 128 { return false }
+    for c in cs {
+        if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45 || c == 95) { return false }
+    }
+    return true
+}
+
+// Trim pasted key text: none for a blank one, or one that is no key
+h_trim_key(s: string) -> string? {
+    cs = chars(s)
+    lo = 0
+    hi = cs.len
+    while lo < hi && is_space(cs[lo]) { lo = lo + 1 }
+    while lo < hi && is_space(cs[hi - 1]) { hi = hi - 1 }
+    if lo == hi { return none }
+    key = characters(s, lo, hi)
+    if h_valid_key(key) { return key }
+    return none
+}
+
+// Whether a download URL uses a supported subtitle host
+h_subtitle_link(url: string) -> bool {
+    for prefix in ["https://www.opensubtitles.com/", "https://dl.opensubtitles.org/", "https://api.opensubtitles.com/", "https://dl.opensubtitles.com/"] {
+        n = string_length(prefix)
+        if string_length(url) > n && string_substring(url, 0, n) == prefix { return true }
+    }
+    return false
+}
+
+h_encode(s: string) -> string {
+    digits = "0123456789ABCDEF"
+    out = ""
+    for x in string.bytes(lower_case(s)) {
+        b = x as int
+        if (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 45 || b == 46 || b == 95 || b == 126 {
+            out = "${out}${h_ascii(b)}"
+        } else if b == 32 {
+            out = "${out}+"
+        } else {
+            out = "${out}%${string_substring(digits, b / 16, b / 16 + 1)}${string_substring(digits, b % 16, b % 16 + 1)}"
+        }
+    }
+    return out
+}
+
+// The one character a byte under 128 is
+h_ascii(b: int) -> string {
+    one = make([]byte, 1)
+    one[0] = b as byte
+    return bytes.string_from_slice(one)
+}
+
+// Keep the series and episode, dropping release-group suffixes: a cleaned
+// search title from a release or file name
+movie_title(name: string) -> string {
+    cs = chars(name)
+    n = cs.len
+    // the same characters, with a space for each . and _
+    text = h_spaced(name)
+    i = 0
+    while i + 6 <= n {
+        if (cs[i] == 115 || cs[i] == 83) && h_digit(cs[i + 1]) && h_digit(cs[i + 2]) && (cs[i + 3] == 101 || cs[i + 3] == 69) && h_digit(cs[i + 4]) && h_digit(cs[i + 5]) {
+            return characters(text, 0, i + 6)
+        }
+        i = i + 1
+    }
+    return text
+}
+
+h_spaced(name: string) -> string {
+    src = string.bytes(name)
+    n = string_length(name)
+    if n == 0 { return name }
+    dst = make([]byte, n)
+    for i in 0..n {
+        b = src[i] as int
+        dst[i] = if b == 46 || b == 95 { 32 as byte } else { b as byte }
+    }
+    return bytes.string_from_slice(dst[0..n])
+}
+
+// char-numeric?, of the digits a release is numbered in
+h_digit(c: int) -> bool { return c >= 48 && c <= 57 }
+
+// The encoded subtitle search path for a language, file hash and title
+h_search_path(language: string, hash: string?, title: string?) -> string {
+    out = "/subtitles?languages=${h_encode(language)}"
+    if hash != none { out = "${out}&moviehash=${hash!}" }
+    if title != none { out = "${out}&query=${h_encode(title!)}" }
+    return out
+}
+
+// (json/ref obj key): null where it has none, and his error for what is no object
+h_ref(obj: ptr, key: string) -> ptr {
+    if obj == null || json.type(obj) != json.JSON_OBJECT { panic("json: expected an object") }
+    return json.object_get_raw(obj, key)
+}
+
+h_json_text(v: ptr) -> string? {
+    if v == null || json.type(v) != json.JSON_STRING { return none }
+    text, err = json.get_string(v)
+    if err != "" { return none }
+    return text
+}
+
+// One result: a public file id, a short label, whether its fingerprint is
+// the file's, and how often it was fetched. bad is a count that is no number.
+struct Hit { id: int, name: string, exact: bool, count: float, whole: bool, bad: bool }
+
+h_hit_in(item: ptr, lang: string, exact_only: bool) -> Hit? {
+    attrs = h_ref(item, "attributes")
+    files = h_ref(attrs, "files")
+    if files == null || json.type(files) != json.JSON_ARRAY || json.array_size(files) < 1 { panic("vector-ref: no file") }
+    idv = h_ref(json.array_get_raw(files, 0), "file_id")
+    match_v = h_ref(attrs, "moviehash_match")
+    exact = match_v != null && json.type(match_v) == json.JSON_BOOL && json.get_bool(match_v) == 1
+    named = h_json_text(h_ref(attrs, "release"))
+    spoken = h_json_text(h_ref(attrs, "language"))
+    // a file id is a whole number above 0, and here one an int holds
+    if idv == null || json.type(idv) != json.JSON_NUMBER || json.is_integer(idv) != 1 || json.get_long(idv) <= 0 || json.get_long(idv) >= 2147483647 { return none }
+    if spoken == none || spoken! != lang || (exact_only && !exact) || json.array_size(files) != 1 { return none }
+    id = json.get_int(idv)
+    name = "Subtitle ${id}"
+    if named != none && string_length(named!) > 0 { name = named! }
+    countv = h_ref(attrs, "download_count")
+    count = 0.0
+    whole = true
+    bad = false
+    if countv != null {
+        if json.type(countv) == json.JSON_NUMBER {
+            count = json.get_number(countv)
+            whole = json.is_integer(countv) == 1
+        } else { bad = true }
+    }
+    return Hit { id: id, name: name, exact: exact, count: count, whole: whole, bad: bad }
+}
+
+// A result that is not as it should be is no result
+h_hit(item: ptr, lang: string, exact_only: bool) -> Hit? {
+    let out: Hit? = none
+    try { out = h_hit_in(item, lang, exact_only) } catch _why { out = none }
+    return out
+}
+
+// (id name exact count)
+h_row(h: Hit) -> Part {
+    if h.whole { return list_part([int_part(h.id), text_part(h.name), bool_part(h.exact), int_part(h.count as int)]) }
+    return list_part([int_part(h.id), text_part(h.name), bool_part(h.exact), float_part(h.count)])
+}
+
+// Exact fingerprints always outrank filename hits, independent of the order
+// of the response.
+h_earlier(a: Hit, b: Hit) -> bool {
+    if a.exact == b.exact { return a.count > b.count }
+    return a.exact
+}
+
+// Ranked, deduplicated subtitle results for a language, optionally requiring
+// a hash match: each (id name exact count)
+h_matches(doc: ptr, lang: string, exact_only: bool) -> Part {
+    data = h_ref(doc, "data")
+    hits = make([]Hit, 0)
+    if data != null {
+        if json.type(data) != json.JSON_ARRAY { panic("vector->list: no vector") }
+        for i in 0..json.array_size(data) {
+            hit = h_hit(json.array_get_raw(data, i), lang, exact_only)
+            if hit != none {
+                // list-sort: each is put after those that are not later than it
+                at = hits.len
+                hits.push(hit!)
+                while at > 0 && h_earlier(hit!, hits[at - 1]) {
+                    hits[at] = hits[at - 1]
+                    at = at - 1
+                }
+                hits[at] = hit!
+            }
+        }
+    }
+    if hits.len > 1 { for h in hits { if h.bad { panic(">: a count is no number") } } }
+    // Chez's filter asks from the last to the first, so of two with one id
+    // it is the later that is kept
+    keep = make([]bool, hits.len)
+    seen = make([]int, 0)
+    i = hits.len - 1
+    while i >= 0 {
+        keep[i] = !has_int(seen, hits[i].id)
+        if keep[i] { seen.push(hits[i].id) }
+        i = i - 1
+    }
+    rows = make([]Part, 0)
+    for j in 0..hits.len {
+        if keep[j] {
+            row = h_row(hits[j])
+            rows.push(row)
+        }
+    }
+    return list_part(rows)
+}
+
+// ---- OpenSubtitles: sona/subtitles.moi ----
+
+// The saved subtitle key, or none if unavailable
+read_key(root: string) -> string? {
+    text = ""
+    try { text = root_read_text(root, "opensubtitles.key") } catch _why { text = "" }
+    return h_trim_key(text)
+}
+
+// Trim and save a subtitle key in app storage: false on empty input or failure
+store_key(root: string, text: string?) -> bool {
+    if text == none { return false }
+    key = h_trim_key(text!)
+    if key == none { return false }
+    kept = key!
+    done = false
+    try {
+        root_write_text(root, "opensubtitles.key", kept)
+        done = true
+    } catch _why { done = false }
+    return done
+}
+
+// Remove the saved subtitle key: whether removal succeeded
+forget_key(root: string) -> bool {
+    done = false
+    try {
+        root_remove(root, "opensubtitles.key")
+        done = true
+    } catch _why { done = false }
+    return done
+}
+
+// The saved subtitle language, falling back to English
+preferred_language(root: string) -> string {
+    code = "en"
+    try {
+        kept = root_read_text(root, "subtitle-language")
+        if kept == "en" || kept == "fa" || kept == "off" { code = kept }
+    } catch _why { code = "en" }
+    return code
+}
+
+set_language(root: string, code: string) { root_write_text(root, "subtitle-language", code) }
+
+// What the service answers: its JSON, which is the caller's to free, with
+// "", or null with why not. Where the host can not be reached, or what it
+// says is no JSON, it panics.
+h_request(root: string, path: string, body: string) -> (ptr, string) {
+    key = read_key(root)
+    if key == none { return null, "Check your OpenSubtitles key" }
+    answer = http_fetch(if body != "" { "POST" } else { "GET" }, "https://api.opensubtitles.com/api/v1${path}",
+        ["Api-Key", "User-Agent", "Accept", "Content-Type"], [key!, "Sona v0.3.0", "application/json", "application/json"],
+        body, 12.0, 2097152)
+    if answer.status == 200 || answer.status == 201 {
+        doc, err = json.parse(answer.text)
+        if err != "" { panic("parse: ${err}") }
+        return doc, ""
+    }
+    if answer.status == 401 || answer.status == 403 { return null, "Check your OpenSubtitles key" }
+    if answer.status == 406 || answer.status == 429 { return null, "OpenSubtitles limit reached" }
+    return null, "OpenSubtitles unavailable"
+}
+
+// What a search came to: the matches, or what the service said instead
+h_found(root: string, path: string, lang: string, exact_only: bool) -> Part {
+    doc, why = h_request(root, path, "")
+    if why != "" { return text_part(why) }
+    out = no_part()
+    failed = ""
+    try { out = h_matches(doc, lang, exact_only) } catch reason { failed = reason }
+    json.free(doc)
+    if failed != "" { panic(failed) }
+    return out
+}
+
+// Ranked online matches or an error message. A missing query requires an
+// exact hash match.
+find_online(root: string, lang: string, hash: string?, query: string?) -> Part {
+    path = h_search_path(lang, hash, query)
+    exact_only = query == none
+    out = no_part()
+    try { out = h_found(root, path, lang, exact_only) } catch _why { out = text_part("Couldn’t reach OpenSubtitles") }
+    return out
+}
+
+h_cache_name(hash: string?, lang: string) -> string {
+    return "caption-${hash ?? "manual"}-${lang}.srt"
+}
+
+// Whether one of the first seven lines of a file of subtitles has a time in it
+h_timed(text: string) -> bool {
+    data = string.bytes(text)
+    n = string_length(text)
+    at = 0
+    line = 0
+    while at < n && line < 7 {
+        end = at
+        while end < n && data[end] != 10 { end = end + 1 }
+        i = at
+        while i + 3 <= end {
+            if data[i] == 45 && data[i + 1] == 45 && data[i + 2] == 62 { return true }
+            i = i + 1
+        }
+        at = end + 1
+        line = line + 1
+    }
+    return false
+}
+
+h_attach(path: string) -> Part { return message_part(msg_of("attach", [text_part(path)])) }
+
+// The link a download was answered with, or none; and what the service
+// said instead, if it did
+h_download_link(root: string, id: int) -> (string?, string) {
+    let link: string? = none
+    doc, why = h_request(root, "/download", "{\"file_id\":${id},\"sub_format\":\"srt\"}")
+    if doc == null { return link, why }
+    if json.type(doc) == json.JSON_OBJECT { link = h_json_text(json.object_get_raw(doc, "link")) }
+    json.free(doc)
+    return link, ""
+}
+
+h_fetched(root: string, hash: string?, lang: string, id: int, cancelled: fn) -> Part {
+    let link: string? = none
+    if !holds(cancelled) {
+        found, why = h_download_link(root, id)
+        if why != "" { return text_part(why) }
+        link = found
+    }
+    if holds(cancelled) || link == none || !h_subtitle_link(link!) { return text_part("No subtitle file returned") }
+    // The temporary download link receives no credentials.
+    answer = http_fetch("GET", link!, [], [], "", 15.0, 4194304)
+    name = if hash != none { h_cache_name(hash, lang) } else { "download-${id}.srt" }
+    if answer.status == 200 && !holds(cancelled) && string_length(answer.text) > 12 && h_timed(answer.text) {
+        root_write_text(root, name, answer.text)
+        return h_attach(root_path(root, name))
+    }
+    return text_part("Invalid subtitle response")
+}
+
+// Download a chosen subtitle: an attach action, or an error message
+get_online(root: string, hash: string?, lang: string, id: int, cancelled: fn) -> Part {
+    out = no_part()
+    try { out = h_fetched(root, hash, lang, id, cancelled) } catch _why { out = text_part("Subtitle download failed") }
+    return out
+}
+
+// A local file as an attach action, or nothing if it is no file of
+// subtitles. A content:// address is Android's document, and never read here.
+local_subtitle(root: string, path: string) -> Part {
+    name = display_name(path)
+    if name == none { return no_part() }
+    if !has_text(["srt", "ass", "ssa", "vtt", "sub"], h_extension(name!)) { return no_part() }
+    if h_content(path) { return no_part() }
+    return h_attach(path)
+}
+
+// Look for a sidecar, then consider online matches: a subtitle action, a
+// message, or nothing
+discover(root: string, path: string, embedded: bool, cancelled: fn) -> Part {
+    name = display_name(path)
+    let sidecar: string? = none
+    if name != none {
+        for suffix in [".srt", ".ass", ".ssa", ".vtt", ".sub"] {
+            if sidecar == none && !holds(cancelled) { sidecar = relative_document(path, "${h_stem(name!)}${suffix}") }
+        }
+    }
+    lang = preferred_language(root)
+    if sidecar != none { return local_subtitle(root, sidecar!) }
+    if embedded || lang == "off" || read_key(root) == none || holds(cancelled) { return no_part() }
+    hash = movie_hash(path)
+    if hash == none { return no_part() }
+    file = h_cache_name(hash, lang)
+    if root_has(root, file) { return h_attach(root_path(root, file)) }
+    results = find_online(root, lang, hash, none)
+    if is_list(results) && results.parts.len > 0 && !holds(cancelled) {
+        return get_online(root, hash, lang, results.parts[0].parts[0].n, cancelled)
+    }
+    return no_part()
+}
+
+// ---- a cover made small and blurred: sona/background.moi ----
+
+// Average each 4x4 cell before downsampling so fine type and high-contrast
+// lines do not alias.
+h_downsample(source: byte[], target: byte[]) {
+    for y in 0..160 {
+        for x in 0..160 {
+            start = 16 * (x + y * 640)
+            pixel = 4 * (x + y * 160)
+            for c in 0..4 {
+                total = 0
+                for j in 0..4 {
+                    i = start + c + 4 * j * 640
+                    total = total + (source[i] as int) + (source[i + 4] as int) + (source[i + 8] as int) + (source[i + 12] as int)
+                }
+                target[pixel + c] = ((total + 8) / 16) as byte
+            }
+        }
+    }
+}
+
+h_sample(source: byte[], c: int, row: int, x: int) -> int {
+    at = x
+    if at > 159 { at = 159 }
+    if at < 0 { at = 0 }
+    return source[c + 4 * (160 * row + at)] as int
+}
+
+// Transposing each pass lets the same running sum filter both axes.
+// Repeat edge pixels to avoid a dark rim around bright artwork.
+h_blur_pass(source: byte[], target: byte[], radius: int) {
+    span = 1 + 2 * radius
+    for row in 0..160 {
+        for c in 0..4 {
+            sum = 0
+            i = 0 - radius
+            while i <= radius {
+                sum = sum + h_sample(source, c, row, i)
+                i = i + 1
+            }
+            for x in 0..160 {
+                target[c + 4 * (row + x * 160)] = ((sum + radius) / span) as byte
+                sum = sum + h_sample(source, c, row, x + radius + 1) - h_sample(source, c, row, x - radius)
+            }
+        }
+    }
+}
+
+// A reduced, blurred RGBA picture, 160 by 160, of a square cover 640 by 640
+blurred_cover(pixels: byte[]) -> byte[] {
+    out = make([]byte, 102400)
+    scratch = make([]byte, 102400)
+    h_downsample(pixels, out)
+    for radius in [9, 10, 11] {
+        h_blur_pass(out, scratch, radius)
+        h_blur_pass(scratch, out, radius)
+    }
+    return out
+}
+
+// ---- a title, drawn going by: sona/transport.moi ----
+
+// A piece of a title, and how wide and high it is drawn
+struct TitlePart { text: string, width: float, height: float }
+
+// (canvas/texture-limit): the widest picture of text there can be. It is
+// held between 1024 and 8000 either way, and 4096 is what the check has.
+h_texture_limit() -> int { return 4096 }
+
+// Keep each rasterized label within the native text and texture limits.
+// Prefer splitting between words to preserve shaping and kerning.
+h_title_parts(name: string, size: float) -> TitlePart[] {
+    limit = imin(8000, imax(1024, h_texture_limit()))
+    cap = imax(8, ifloor(((limit - 32) as float) / (size * display_scale())))
+    cs = chars(name)
+    n = cs.len
+    out = make([]TitlePart, 0)
+    i = 0
+    while true {
+        end = n
+        if n - i > cap {
+            k = i + cap
+            end = i + cap
+            while k > i + cap / 2 {
+                if is_space(cs[k - 1]) {
+                    end = k
+                    break
+                }
+                k = k - 1
+            }
+        }
+        part = characters(name, i, end)
+        box = measure_text(size, part, app_strong)
+        out.push(TitlePart { text: part, width: box.width, height: box.height })
+        if end == n { break }
+        i = end
+    }
+    return out
+}
+
+h_title_slice(d: Deck, parts: TitlePart[], b: Bounds, x: float, y: float, offset: float, size: float, a: float, z: float, alpha: float) {
+    canvas_clip(bounds(a, b.y, z - a, b.height))
+    canvas_opacity(alpha)
+    dx = x - offset
+    for p in parts {
+        end = dx + p.width
+        if dx + b.x < z && end + b.x > a { canvas_label(dx, y - 0.5 * p.height, size, ink(d), p.text, app_strong) }
+        dx = end
+    }
+    canvas_restore()
+    canvas_unclip()
+}
+
+// What a title that goes by is known by: (title source name width)
+h_title_key(source: string, name: string, width: float) -> string {
+    return datum_text(list_part([symbol_part("title"), text_part(source), text_part(name), float_part(width)]))
+}
+
+paint_title(d: Deck, node: int, item: Track, x: float, y: float, width: float, size: float) {
+    name = item.title
+    parts = h_title_parts(name, size)
+    overflow = 0.0 - width
+    for p in parts { overflow = overflow + p.width }
+    key = h_title_key(item.source, name, width)
+    offset = marquee(key, overflow)
+    if offset == none {
+        text = if overflow > 0.0 { fit_text(name, size, app_strong, width) } else { name }
+        canvas_label(x, y - 0.5 * measure_text(size, text, app_strong).height, size, ink(d), text, app_strong)
+        return
+    }
+    at = offset!
+    b = node_bounds(node)
+    left = iround(x + b.x) as float
+    right = left + (ifloor(width) as float)
+    fade_left = fmin(14.0, 2.0 * (ifloor(fmax(0.0, at)) as float))
+    fade_right = fmin(14.0, 2.0 * (ifloor(fmax(0.0, overflow - at)) as float))
+    // Scissors are screen-relative. Feather only the edges with hidden
+    // text so the first and last letters are fully opaque at rest.
+    h_title_slice(d, parts, b, x, y, at, size, left + fade_left, right - fade_right, 1.0)
+    i = 0.0
+    while i < fade_left {
+        h_title_slice(d, parts, b, x, y, at, size, left + i, left + i + 2.0, (i + 1.0) / fade_left)
+        i = i + 2.0
+    }
+    i = 0.0
+    while i < fade_right {
+        h_title_slice(d, parts, b, x, y, at, size, right - i - 2.0, right - i, (i + 1.0) / fade_right)
+        i = i + 2.0
+    }
+}
+
+// ---- the player's glue: moi-playback, moi-mpv and moi-metadata ----
+
+// (playback/video-size): the picture's own size, 0 by 0 for music
+video_size() -> Bounds {
+    return bounds(0.0, 0.0, moi_playback.video_width() as float, moi_playback.video_height() as float)
+}
+
+// (playback/fullscreen! on): the app lays itself out for the whole window.
+// The window is not made to fill the screen: the runtime has no word for it.
+video_fullscreen(on: bool) -> bool {
+    if checking() { check_note("playback fullscreen ${on}") }
+    return true
+}
+
+// (playback/hide-video!): the picture is drawn only where a painter asks
+// for it, so there is nothing to take away
+video_hide() {
+    if checking() { check_note("playback hide-video") }
+}
+
+// The frame there is now, drawn in a box
+h_frame(box: Bounds, radius: float) {
+    scale = display_scale()
+    w = iround(box.width * scale)
+    h = iround(box.height * scale)
+    if w < 1 || h < 1 { return }
+    pixels = moi_mpv.frame(w, h)
+    if pixels != null { canvas_pixels(box, radius, pixels, w, h) }
+}
+
+// (playback/video! bounds), in a painter
+video_box(box: Bounds) {
+    if checking() {
+        paint_note("playback video ${num(box.x)} ${num(box.y)} ${num(box.width)} ${num(box.height)}")
+        return
+    }
+    h_frame(box, 0.0)
+}
+
+// (mpv/rounded-video! bounds radius), in a painter
+video_rounded(box: Bounds, radius: float) {
+    if checking() {
+        paint_note("mpv rounded-video ${num(box.x)} ${num(box.y)} ${num(box.width)} ${num(box.height)} ${num(radius)}")
+        return
+    }
+    h_frame(box, radius)
+}
+
+h_tracks(kind: string) -> Part[] {
+    out = make([]Part, 0)
+    for i in 0..moi_mpv.track_count() {
+        if moi_mpv.track_kind(i) == kind {
+            id = moi_mpv.track_id(i)
+            title = moi_mpv.track_title(i)
+            if title == "" { title = "Track ${id}" }
+            pair = pair_part(int_part(id), text_part(title))
+            out.push(pair)
+        }
+    }
+    return out
+}
+
+// (mpv/audio-tracks) and (mpv/subtitle-tracks): each (id . name)
+audio_tracks() -> Part[] { return h_tracks("audio") }
+subtitle_tracks() -> Part[] { return h_tracks("sub") }
+
+// (mpv/movie-hash path): none for a file too small to have one, or not there
+movie_hash(path: string) -> string? {
+    hash = moi_mpv.movie_hash(path)
+    if hash == "" { return none }
+    return hash
+}
+
+// (mpv/player-keys! mode): true, false or windowed. The keys are moi-mpv's
+// own to take from the window, and nobody takes them here.
+player_keys(mode: Part) {
+    if checking() { check_note("mpv player-keys ${if is_bool(mode) { if is_true(mode) { "true" } else { "false" } } else { mode.s }}") }
+}
+
+// (mpv/player-action): what a key of the player's asked for, once
+player_action() -> string? { return take_player_key() }
+
+// (mpv/quit!)
+player_quit() {
+    if checking() {
+        check_note("mpv quit")
+        return
+    }
+    request_quit()
+}
+
+// (metadata/media-tags path): (title artist album seconds), or nothing
+media_tags(path: string) -> Part {
+    tags = moi_metadata.media_tags(path)
+    if tags == none { return no_part() }
+    return list_part([text_part(tags!.title), text_part(tags!.artist), text_part(tags!.album), float_part(tags!.seconds)])
+}
+
+// (metadata/display-name path): none for a content:// address nobody answers for
+display_name(path: string) -> string? {
+    if h_content(path) { return none }
+    return moi_metadata.display_name(path)
+}
+
+// (metadata/cover-rgba path side): side * side * 4 bytes, or none
+cover_rgba(path: string, side: int) -> byte[]? {
+    found = moi_metadata.cover_rgba(path, side)
+    return found
+}
+
+// (metadata/cover-art path side): the cover as a bitmap, or none
+cover_art(path: string, side: int) -> int? {
+    found = moi_metadata.cover_rgba(path, side)
+    if found == none { return none }
+    return make_bitmap(side, side, found!)
+}
