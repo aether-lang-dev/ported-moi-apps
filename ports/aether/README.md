@@ -32,6 +32,7 @@ ports/aether/port.sh tally
 ports/aether/port.sh daybreak
 ports/aether/port.sh palette
 ports/aether/port.sh hello
+ports/aether/port.sh folio
 ports/aether/tasks/build/tasks
 ```
 
@@ -41,6 +42,11 @@ directory (`~/Library/Application Support/moi/Daybreak/` on macOS), unless
 pictures, fonts and sound in `examples/daybreak/assets` of moi's checkout
 (`upstream/` at the root of this repository), so it is run from where it was
 built, with that checkout there.
+
+Folio keeps its notebook where moi's does too, `data/folio.db` in the
+preferences directory of `Folio`, or of another name that `FOLIO_STORE`
+gives. `port.sh` gives each side a home of its own for the check, so the
+user's is not touched (below).
 
 `port.sh` needs moi's pinned Chez (his own `./moi` builds it the first
 time), `cmake` and `ninja` (his host is built with them, as for any
@@ -53,7 +59,8 @@ a time. Where his project pins packages, `port.sh` has his `./moi deps`
 fetch them and check them first: Relay's is `moi-channels`, Tally's
 `moi-csv`, `moi-datetime` and `moi-pdf`, Daybreak's `moi-forms` and
 `moi-sound`, Palette's `moi-swatches` and the `moi-spectrum` that brings:
-those two for moi's side of the check only, see below. `pins` names the Aether, aether-ui and moi the ports were last
+those two for moi's side of the check only, see below; Folio's is `moi-i18n`,
+and its check needs the `sqlite3` command. `pins` names the Aether, aether-ui and moi the ports were last
 checked with; `port.sh` says when those here are others, and
 `port.sh --pin` makes those here the ones.
 
@@ -104,9 +111,18 @@ checked with; `port.sh` says when those here are others, and
   Scheme's data read from a file and written to one; and of the host, the
   window's bounds and insets, `keep_awake`, `system_bars`, `supports`, the
   clipboard, the battery, an accelerometer that is not there, the host's log, the
-  preferences directory, the dialogs that choose a file to open or save or a
+  preferences directory and an app's own directory in it, the dialogs that choose a file to open or save or a
   folder, reading, writing and listing what they give, and other windows that
   an app paints itself.
+  And for Folio: moi/navigation, its tabs and visits, what is kept of
+  them and a link taken apart; of moi/navigation/ui the host of a visit with
+  the one it came from beside it and an edge to drag it back by, the tabs, a
+  dialog and a bottom sheet over a page, with a scrim that dismisses; of
+  moi/controls the safe part of the window, a loading page, a sheet's panel, a
+  chip, a field with a button that empties it and a field of more than one
+  line; a lazy column whose rows are as high as they measure; work done in
+  the order it was asked for, and waited for as an app ends; and Scheme's
+  vectors, read and written.
 - `packages/` — moi's packages that an app uses, in Aether: see below.
 - `moi_theme.ae` — his Night, Day and High contrast themes, their values read
   out of moi by `tools/aether.ss --theme`. Night and Day differ only in
@@ -115,8 +131,9 @@ checked with; `port.sh` says when those here are others, and
 - `port.sh <app>` — theme, translate, `fixups.patch`, nothing left
   untranslated, build, and the check below.
 - `<app>/port.inc` — the app's source, and the controls to tap in the
-  check. It is where a type the translator can not see goes; the twelve apps
-  so far need none.
+  check. It is where a type the translator can not see goes: Folio says what
+  four of its words give, which take a note apart, a note being a vector of
+  four things that its Scheme does not name; the other twelve apps need none.
 
 A message is a tag and its parts, as moi's is a list: a part is a number,
 some text, true or not, or a list of those (`Msg` and `Part`). Which of them
@@ -155,6 +172,10 @@ are modules of their own, which know nothing of `moi_ui.ae`, and could go
 into Aether's library or anybody's program. `port.sh` links into a port those
 it imports. Palette's two are another matter, not MIT and not translated:
 the sixth module here is written afresh for it, and does know `moi_ui.ae`.
+Folio translates with a seventh of his, `moi-i18n`, MIT as the first four
+are. The eighth module is no package of his but moi's own library for
+SQLite, of which it has what Folio uses; it knows `moi_ui.ae` too, a row
+being a `Part`.
 
 | Module | From | What it is | Not in it |
 |---|---|---|---|
@@ -164,6 +185,8 @@ the sixth module here is written afresh for it, and does know `moi_ui.ae`.
 | `packages/moi_forms` | `moi-forms` 0.6.0 | all of it: rules for what is typed in a form, the first of a field's that objects, and what is wrong field by field | nothing; a rule is a value that `check` asks, not a function, and two fields of one key are not refused |
 | `packages/moi_sound` | written afresh, for what Daybreak uses of `moi-sound` 0.4.0 | a sound loaded, played at a volume, over itself if it is asked for again, and let go of, on `std.audio` | pitch, pan, looping, fades, groups, and stopping one: `std.audio` has them |
 | `packages/moi_swatches` | written afresh, for what Palette uses of `moi-swatches` 7.0.0 and `moi-spectrum` 5.0.0, which are not MIT: see below | five shades of a hue, a colour as `#RRGGBB`, and a button that is a swatch of one | all else of theirs, which was not looked at |
+| `packages/moi_i18n` | `moi-i18n` 0.6.0 | all of it: a message in the reader's language or the nearest that has it, which way the language is written and a list turned to suit, the form a count takes, and numbers and dates in the language's digits | nothing; a catalog is one list of text, three at a time, and a fraction to be written is a float where his is exact |
+| `packages/moi_database` | moi's own `moi/database` and `moi/private/sqlite`, in part, on Aether's `contrib.sqlite` | a file opened and brought up to date by the migrations it has not had, statements with values bound to them, rows as vectors, and a transaction, one inside another a savepoint | blobs, `define-entity` and what is made of it, `last-insert-id`, and his refusal of a linked path |
 
 `moi-swatches` and `moi-spectrum` are "All rights reserved". Their source
 was not read, copied or translated; moi's own tools fetch and load them, to
@@ -179,8 +202,8 @@ beside it, so `port.sh` links `moi_ui.ae` and `moi_theme.ae` there
 ([GAPS.md](GAPS.md)).
 
 `std.encoding` has a `csv_split`, which knows no quotes, so it is not used;
-Aether's library has nothing for a calendar but the Gregorian, for a PDF or
-for a form. See [GAPS.md](GAPS.md).
+Aether's library has nothing for a calendar but the Gregorian, for a PDF,
+for a form or for a catalog of messages. See [GAPS.md](GAPS.md).
 
 Daybreak's own files are not copied. Its landscape, balloon and icons were
 drawn for it, and its sound is what `tests/tone.ss` of moi-sound writes, byte
@@ -238,6 +261,10 @@ step is one of:
   name in the port's `fixtures/`; `>` alone, cancelled.
 - `<key:tag:1:2`: of what it sends, the one message `(tag 1 2)`. Two threads
   send in no order of their own, so a step in the middle says which.
+- `&pause`, `&resume`, `&stop`: what his host tells an app that is put aside,
+  taken up again and ended. What `stop` asks for is done as his loop does it
+  while it closes, work waited for included. `&open-url=moi-folio://note/2`
+  is a link the app is opened by.
 
 The work is done on both sides, not made up: his by his own workers and
 channels, on Chez's threads, run by the oracle as his loop runs them; the
@@ -269,6 +296,24 @@ directory of its own, compared after every step like any other. `(from
 "fixtures-kept" step ...)` is a run that starts with the files in that
 directory of the port's; and after the last step of each run the app is
 started again on what that run left, on both sides.
+
+Folio keeps its notebook in the user's preferences directory, by a name.
+`(store "FOLIO_STORE")` is the variable that gives the name, which in the
+check is `check`; and each side is given a home of its own for the run, in
+its directory of files: `CFFIXED_USER_HOME`, which CoreFoundation, and so
+SDL, which moi's host asks, takes for the user's home on macOS, and
+`XDG_DATA_HOME` elsewhere. Nothing of the user's is read or written. A
+fixture there goes where the app keeps its files, and one named `x.db.sql`
+is the SQL that makes the SQLite file `x.db`, which the `sqlite3` command is
+given.
+
+An SQLite file is the one thing that is not compared byte for byte: SQLite
+writes its own version into the file, and moi's host has another than
+Aether's `contrib.sqlite`. What is in it is compared after every step, as
+`sqlite3`'s `.dump` writes it, every table and every row, with the version
+of its schema. What Folio keeps of where the reader was is a row of text
+there, written by Scheme's `write` in his and by the runtime's in the port,
+and must be the same to the letter.
 
 What an app paints itself is compared too. When the elements have been
 written, each of them that has a painter of its own is asked to paint, on
@@ -376,8 +421,22 @@ What that does not hold:
 - The clipboard failing. aether-ui's word says nothing of whether the text
   was put there, so Palette always says Copied; moi's headless host never
   fails either.
-- The app being put aside, taken up again and ended: moi says `pause`,
-  `resume` and `stop`, and the port none of them.
+- The app being put aside, taken up again and ended, in a window: moi says
+  `pause`, `resume` and `stop`, and the port, having nobody to tell it,
+  none of them. In the check they are steps, and Folio's answers to them
+  are compared. A link that opens the app is a step there too; in a window
+  the port takes one only as it starts, after `--open`.
+- A list scrolled by more than the check scrolls one: a measured lazy
+  column keeps the row at the top where it was when its rows become others,
+  as his does, by asking each row its key, which it does of lists of up to
+  2,048 rows.
+- Upper case of letters other than A to Z (`string-upcase`): `std.string`
+  knows those, and `std.unicode` folds case but has no upper. Folio writes a
+  folder's name so, and its three are plain.
+- A script Open Sans has no letters for, Persian among them: in a window it
+  is drawn by the system's own text, a run at a time, joined and in its own
+  direction, but a line of two scripts is not reordered. No window, no
+  check.
 - The host. `insets` says none is supported and the safe part of the window
   is all of it, as on a desktop. `system_bars` does nothing; his does
   nothing but on Android. `keep_awake` runs macOS's `caffeinate`, and says no
@@ -420,6 +479,7 @@ the picture.
 | [`tally`](tally/) | `examples/tally` (`main.moi`, `tally/words.moi`, `tally/exports.moi`) | translated, no fixups, with three packages; 18 elements as his, the dialog and the second window too, at first and after each of seventy-one steps: words counted, records and a folder's files; the report popped out, followed and closed; a report saved as text, as CSV and as PDF, each file his byte for byte; a save over the source and one to nowhere refused, one cancelled; three CSV errors; text that is not UTF-8, none at all, and a file that is not there |
 | [`palette`](palette/) | `examples/palette` (`main.moi`, `palette/model.moi`) | translated, no fixups, with one package written afresh; 18 elements as his, and the clipboard, at first and after each of 48 steps: Copy, each shade picked and some copied, the hue turned all the way round by +15 and half way back by -15, through 0 both ways, so that all 120 colours are compared |
 | [`hello`](hello/) | `examples/hello.moi`, with `examples/demo/model.moi` | translated, no fixups, its painters too; 16 elements as his, what each paints and what is logged, at first and after each of 44 steps: the three themes, taps and the timer after them, the robot dragged, held and let go, a long press, the battery's timer, Motion with no accelerometer and its timer, and Tab, Enter and Escape round all four controls |
+| [`folio`](folio/) | `examples/folio` (`main.moi`, `folio/`: `model`, `view`, `messages`) | translated, no fixups, its card's painter too, with one package and moi's SQLite library; some 20 to 60 elements as his, and what each card paints, at first and after each of 190 steps in seven runs: a link followed when the notebook has opened, and six not taken; folders, search with accents, an emoji and Persian, a note typed, moved by the sheet, saved, left with the dialog; Persian and back, everywhere; the edge dragged back; the draft's timer, pause and stop; a list scrolled; Tab and Enter; a notebook kept with a note open, one whose place is gone, one of a later version and a file that is none. What is in the two SQLite files is the same after every step |
 | [`daybreak`](daybreak/) | `examples/daybreak` (`main.moi`, `day/`: `model`, `store`, `view`, `agenda`, `sheets`, `editor`, `sky`, `art`) | translated, no fixups, its painters too, with two packages; some 40 elements as his, and what each paints, at first and after each of 117 steps in four runs: tasks done, starred, added with a date, a category and a time refused and then taken, edited, deleted, brought back by Undo or not in time, sorted, filtered, cleared; the calendar; day and night; the timers; the sound; the wheel, a long press, a sheet dragged away, Escape and Tab; a file of version 1, one that is broken with its backup good, and both broken. The files are his byte for byte |
 
 Daybreak's model was held to his in moi's Chez as well: some half a million
@@ -428,7 +488,7 @@ that the two then hold and show, and 6,000 task files at a time with
 something in them changed at random, read by both. And 300 lists of steps
 made at random, of whatever was on show, put through the check. They agree,
 but for numbers too large for an `int`. That is not part of `port.sh`.
-Daybreak's own `tests/model.moi` is not translated.
+Daybreak's own `tests/model.moi` is not translated, nor is Folio's.
 
 A signal is a module `var`, a computed value a function, and a memoized
 view an ordinary function: the port describes the whole view again after

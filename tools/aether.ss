@@ -91,7 +91,8 @@
   '(((moi documents) . "documents") ((moi window) . "window")
     ((moi-csv) . "csv") ((moi-datetime) . "dt") ((moi-pdf) . "pdf") ((moi-pdf bundled) . "fonts")
     ((moi-forms) . "forms") ((moi-sound) . "sound")
-    ((moi clipboard) . "clipboard") ((moi-swatches) . "swatches")))
+    ((moi clipboard) . "clipboard") ((moi-swatches) . "swatches")
+    ((moi navigation) . "nav") ((moi navigation ui) . "navui") ((moi database) . "db") ((moi files) . "files") ((moi-i18n) . "i18n")))
 (define used-libraries '())
 (define (name-places! lib prefix)
   (unless (member lib used-libraries)
@@ -254,6 +255,8 @@
   (let* ([ts (let once ([ts ts]) (if (null? ts) '() (cons (car ts) (once (remove (car ts) (cdr ts))))))]
          [ts (if (member "bool" ts) (remove "false" ts) ts)] [rest (remove "false" ts)])
     (cond [(null? rest) "bool"]
+          ;; Scheme's data may be #f itself
+          [(member "Datum" rest) "Datum"]
           [(or (pair? (cdr rest)) (tuple? (car rest))) (one-of ts)]
           [(= 1 (length ts)) (car ts)]
           [else (string-append (car rest) "?")])))
@@ -285,7 +288,13 @@
         [else (either (append (alternatives a) (alternatives b)))]))
 ;; How a type is written
 (define (written t) (if (string=? t "Theme") "string" (written-as t)))
-(define (written-as t) (if (or (union? t) (string=? t "Datum")) "Part" t))
+;; Scheme's data, a navigation and a visit of one are Parts; a database is SQLite's own
+(define (written-as t)
+  (cond [(or (union? t) (member t '("Datum" "Nav" "Visit"))) "Part"]
+        [(string=? t "Db") "ptr"]
+        [(ends? t "[]") (string-append (written-as (substring t 0 (- (string-length t) 2))) "[]")]
+        [(ends? t "?") (string-append (written-as (substring t 0 (- (string-length t) 1))) "?")]
+        [else t]))
 (define (contains? s what)
   (let ([n (string-length what)]) (let find ([i 0]) (and (<= (+ i n) (string-length s)) (or (string=? (substring s i (+ i n)) what) (find (+ i 1)))))))
 (define (join xs sep) (if (null? xs) "" (fold-left (lambda (a b) (string-append a sep b)) (car xs) (cdr xs))))
@@ -386,7 +395,16 @@
 ;; A record field's default: what the function moi keeps for it gives
 (define (default-of g)
   (let ([v ((#%$top-level-value g))])
-    (cond [(null? v) '(quote ())] [(symbol? v) (list 'quote v)] [(or (number? v) (string? v) (boolean? v)) v] [else (fail "a default that is no literal: " v)])))
+    (cond [(null? v) '(quote ())] [(symbol? v) (list 'quote v)] [(or (number? v) (string? v) (boolean? v)) v]
+          [(navigation-of v) => values]
+          [else (fail "a default that is no literal: " v)])))
+;; A navigation that a record starts with, made again from what is in it:
+;; (navigation/start (navigation/screen 'library #f "All") ...)
+(define (navigation-of v)
+  (and (record? v) (eq? (record-type-name (record-rtd v)) 'navigation)
+       (let* ([get (lambda (r i) ((record-accessor (record-rtd r) i) r))]
+              [datum (lambda (d) (if (or (symbol? d) (null? d) (pair? d) (vector? d)) (list 'quote d) d))])
+         `((lib nav/start) ,@(map (lambda (tab) (let ([page (cadr tab)]) `((lib nav/screen) (quote ,(get page 1)) ,(datum (get page 2)) ,(datum (get page 3))))) (get v 0))))))
 ;; The name the app gave what p is: p is bound to it, perhaps by way of
 ;; another name of moi's making. The expander renames the app's names too,
 ;; and keeps how they are written; its own are g and a number.
@@ -491,6 +509,81 @@
               (let ([here (list-ref (caddr shown) 4)] [there (caddr (caddr (cadddr shown)))])
                 (and (lib-head? here 'offset) (lib-head? there 'offset) (equal? (cadddr here) (cadddr there))
                      `((lib slide) ,(cadr shown) ,(cadr here) ,(caddr here) ,(cadr there) ,(caddr there) ,(cadddr here))))))))
+;; (match event (on :field [index value] => body) ... (else => rest)), as its
+;; macro leaves each arm: a function miss for what the arms after it come to,
+;; and the message taken apart a pair at a time, each step going to (miss)
+;; where it does not fit. Here: (if (msg-is event 'field 2 #t) (let ([index
+;; (msg-part event 'field 0)] ...) body) rest). [& _] takes any number of parts.
+(define (match-arm x)
+  (and (eq? (car x) 'let) (= 1 (length (cadr x))) (null? (cdddr x))
+       (eq? (car (car (cadr x))) 'miss) (thunk? (cadr (car (cadr x))))
+       (let ([rest (caddr (cadr (car (cadr x))))])
+         (call/cc
+           (lambda (no)
+             (let walk ([t (caddr x)] [places '()] [value #f] [tag #f] [least 0] [exact #f])
+               (define (place g) (cond [(assq g places) => cdr] [else #f]))
+               (define (missed? t) (equal? t '(miss)))
+               (cond
+                 [(and (pair? t) (eq? (car t) 'if) (= 4 (length t)) (missed? (cadddr t)) (pair? (cadr t)) (= 2 (length (cadr t))) (symbol? (cadr (cadr t)))
+                       (memq (car (cadr t)) '(pair? null? list?)))
+                  (let* ([g (cadr (cadr t))] [first? (and (not value) (eq? (car (cadr t)) 'pair?))]
+                         [places (if first? (list (cons g (cons 'tail 0))) places)] [at (cond [(assq g places) => cdr] [else #f])])
+                    (unless (and at (eq? (car at) 'tail)) (no #f))
+                    (case (car (cadr t))
+                      [(pair?) (walk (caddr t) places (or value g) tag (max least (+ 1 (cdr at))) exact)]
+                      [(null?) (walk (caddr t) places value tag (cdr at) #t)]
+                      [else (walk (caddr t) places value tag least exact)]))]
+                 [(and (pair? t) (eq? (car t) 'if) (= 4 (length t)) (missed? (cadddr t)) (pair? (cadr t)) (eq? (car (cadr t)) 'equal?)
+                       (equal? (place (cadr (cadr t))) '(elem . 0)) (quoted? (caddr (cadr t))))
+                  (walk (caddr t) places value (cadr (caddr (cadr t))) least exact)]
+                 [(and (pair? t) (eq? (car t) 'let) (= 1 (length (cadr t))) (null? (cdddr t)) (pair? (cadr (car (cadr t))))
+                       (memq (car (cadr (car (cadr t)))) '(car cdr)) (place (cadr (cadr (car (cadr t))))))
+                  => (lambda (at)
+                       (unless (eq? (car at) 'tail) (no #f))
+                       (walk (caddr t)
+                             (cons (cons (car (car (cadr t))) (if (eq? (car (cadr (car (cadr t)))) 'car) (cons 'elem (cdr at)) (cons 'tail (+ 1 (cdr at))))) places)
+                             value tag least exact))]
+                 [(not (and value tag)) (no #f)]
+                 [else
+                  ;; the arm's own names, each one of the message's parts, and its body
+                  (let* ([named? (and (pair? t) (eq? (car t) 'let) (null? (cdddr t)) (for-all (lambda (b) (and (symbol? (cadr b)) (place (cadr b)))) (cadr t)))]
+                         [names (if named? (cadr t) '())] [body (if named? (caddr t) t)]
+                         [names (filter (lambda (b) (or (eq? (car (place (cadr b))) 'elem) (memq (car b) (free body)))) names)])
+                    (when (or (memq 'miss (free body)) (exists (lambda (g) (memq (car g) (free body))) places)
+                              (exists (lambda (b) (not (eq? (car (place (cadr b))) 'elem))) names))
+                      (no #f))
+                    `(if (msg-is ,value (quote ,tag) ,(- least 1) ,exact)
+                         ,(if (null? names) body
+                              `(let ,(map (lambda (b) (list (car b) `(msg-part ,value (quote ,tag) ,(- (cdr (place (cadr b))) 1)))) names) ,body))
+                         ,rest))])))))))
+;; A function that is made where it is wanted: (if narrow? (fn [x y] ...) (fn
+;; [x y] ...)), (let ([s ...]) (fn [x y] ...)), or #f where there is none. What
+;; it is called with goes in to each; asked whether it is there, it says.
+(define (made-function? x)
+  (and (pair? x)
+       (cond [(eq? (car x) 'lambda) (list? (cadr x))]
+             [(eq? (car x) 'if) (and (= 4 (length x))
+                                     (let ([a (made-function? (caddr x))] [b (made-function? (cadddr x))])
+                                       (or (and a b) (and a (eq? (cadddr x) #f)) (and b (eq? (caddr x) #f)))))]
+             [(eq? (car x) 'let) (and (null? (cdddr x)) (made-function? (caddr x)))]
+             [else #f])
+       #t))
+(define (apply-made f args)
+  (cond [(eq? f #f) '(void)]
+        [(eq? (car f) 'lambda) `(let ,(map list (cadr f) args) ,(caddr f))]
+        [(eq? (car f) 'if) `(if ,(cadr f) ,(apply-made (caddr f) args) ,(apply-made (cadddr f) args))]
+        [else
+         ;; a name it binds that what it is called with has too is another in here
+         (let* ([used (apply append (map free args))]
+                [renames (filter values (map (lambda (b) (and (memq (car b) used) (cons (car b) (fresh (car b))))) (cadr f)))]
+                [body (if (null? renames) (caddr f) (subst (caddr f) renames))])
+           `(let ,(map (lambda (b) (list (cond [(assq (car b) renames) => cdr] [else (car b)]) (cadr b))) (cadr f)) ,(apply-made body args)))]))
+(define (made-there f)
+  (cond [(eq? f #f) #f]
+        [(eq? (car f) 'lambda) #t]
+        [(eq? (car f) 'if) (let ([a (made-there (caddr f))] [b (made-there (cadddr f))]) (if (equal? a b) a `(if ,(cadr f) ,a ,b)))]
+        [else (let ([inner (made-there (caddr f))])
+                (if (exists (lambda (b) (memq (car b) (free inner))) (cadr f)) `(let ,(cadr f) ,inner) inner))]))
 (define (app-function? f) (or (and (symbol? f) (or (hashtable-ref accessors f #f) (memq (hashtable-ref kinds f #f) '(fn view)))) (and (pair? f) (eq? (car f) 'lib))))
 (define around '())                                  ; the locals around what is being simplified
 (define (simplify x)
@@ -547,6 +640,8 @@
      => (lambda (names) (simplify `(lambda ,names ,(subst (caddr x) (map cons (cadr x) names)))))]
     [(eq? (car x) 'lambda) `(lambda ,(cadr x) ,(body-of (cddr x)))]
     [(eq? (car x) 'begin) (body-of (cdr x))]
+    ;; an arm of a (match event (on :tag [a b] => ...) ...)
+    [(match-arm x) => simplify]
     ;; (or a b), as the expander leaves it
     [(and (eq? (car x) 'let) (= 1 (length (cadr x))) (null? (cdddr x)) (pair? (caddr x)) (eq? (car (caddr x)) 'if)
           (= 4 (length (caddr x))) (eq? (cadr (caddr x)) (caar (cadr x))) (eq? (caddr (caddr x)) (caar (cadr x))))
@@ -561,7 +656,8 @@
             [renames (map (lambda (n) (cons n (fresh n))) clash)]
             [x (if (null? renames) x (cons* (car x) (cadr x) (subst (cddr x) renames)))]
             [bindings (map (lambda (b) (cond [(assq (car b) renames) => (lambda (r) (list (cdr r) (cadr b)))] [else b])) bindings)]
-            [functions (filter (lambda (b) (and (pair? (cadr b)) (eq? (car (cadr b)) 'lambda) (not (thunk? (cadr b))) (not (sets? (list (car b)) (cddr x))))) bindings)]
+            [functions (filter (lambda (b) (and (pair? (cadr b)) (or (and (eq? (car (cadr b)) 'lambda) (not (thunk? (cadr b)))) (and (not (eq? (car (cadr b)) 'lambda)) (made-function? (cadr b))))
+                                                (not (sets? (list (car b)) (cddr x))))) bindings)]
             [bindings (remp (lambda (b) (memq b functions)) bindings)]
             [body (body-of (subst (cddr x) (map (lambda (b) (cons (car b) (cadr b))) functions)))]
             [gone (filter (lambda (b)
@@ -571,6 +667,7 @@
                                (not (sets? (cons (car b) (free v)) body))
                                (not (and (thunk? v) (sets? (free v) v)))
                                (or (symbol? v) (element-call? v)
+                                  (and (pair? v) (eq? (car v) 'list) (pair? (cdr v)) (for-all element-call? (cdr v)) (<= (uses (car b) body) 1))
                                   ;; (case s.mode ...), which looks at it again for each of its cases
                                   (and (eq? (car b) 't) (pair? v) (eq? (car v) 'field) (symbol? (cadr v)) (pair? body) (eq? (car body) 'if)
                                        (pair? (cadr body)) (eq? (car (cadr body)) 'member) (eq? (cadr (cadr body)) 't)) (literal? v) (and (pair? v) (eq? (car v) 'lambda))
@@ -602,15 +699,35 @@
          ;; (view/canvas key painter): an element that is nothing but what is painted
          [(and (equal? f '(lib canvas)) (= 3 (length x)) (pair? (caddr x)) (eq? (car (caddr x)) 'lambda))
           `((lib paint) ,(caddr x) ((lib canvas-leaf) ,(cadr x)))]
-         ;; a vector written out is a list here
-         [(eq? f 'vector) (cons 'list (cdr x))]
+         ;; a vector written out is a list here, where all in it is of one kind
+         [(eq? f 'vector) (cons 'vector-of (cdr x))]
          ;; (apply format "~a ~a" (vector->list v)): each of v where the text asks
          [(and (eq? f 'apply) (= 4 (length x)) (eq? (cadr x) 'format) (string? (caddr x)) (pair? (cadddr x)) (eq? (car (cadddr x)) 'vector->list) (symbol? (cadr (cadddr x))))
           (let ([n (let count ([cs (string->list (caddr x))])
                      (cond [(or (null? cs) (null? (cdr cs))) 0] [(and (char=? (car cs) #\~) (memv (cadr cs) '(#\~ #\%))) (count (cddr cs))]
                            [(char=? (car cs) #\~) (+ 1 (count (cdr cs)))] [else (count (cdr cs))]))])
             `(format ,(caddr x) ,@(map (lambda (i) `(vector-ref ,(cadr (cadddr x)) ,i)) (iota n))))]
+         ;; (fold-right (fn [entry found] (if (match? entry) (cons (row entry) found) found)) '() entries):
+         ;; those that match, in their order, and what is wanted of each
+         [(and (eq? f 'fold-right) (= 4 (length x)) (equal? (caddr x) '(quote ())) (pair? (cadr x)) (eq? (car (cadr x)) 'lambda) (= 2 (length (cadr (cadr x))))
+               (let ([b (caddr (cadr x))] [acc (cadr (cadr (cadr x)))])
+                 (and (pair? b) (eq? (car b) 'if) (= 4 (length b)) (eq? (cadddr b) acc) (pair? (caddr b)) (eq? (car (caddr b)) 'cons) (eq? (caddr (caddr b)) acc)
+                      (not (memq acc (free (cadr b)))) (not (memq acc (free (cadr (caddr b))))))))
+          (let* ([e (car (cadr (cadr x)))] [b (caddr (cadr x))])
+            `(map (lambda (,e) ,(cadr (caddr b))) (filter (lambda (,e) ,(cadr b)) ,(cadddr x))))]
+         ;; (lazy-column key items key-of card extent): a row's view by its name
+         [(and (equal? f '(lib lazy-column)) (>= (length x) 5) (symbol? (list-ref x 4)) (eq? (hashtable-ref kinds (list-ref x 4) #f) 'view))
+          (let ([ps (hashtable-ref params-of (list-ref x 4) #f)])
+            (simplify `(,@(list-head x 4) (lambda ,ps (,(list-ref x 4) ,@ps)) ,@(list-tail x 5))))]
+         ;; (database/transaction db (fn [] ...)): what it does is a function of its own
+         [(and (equal? f '(lib db/transaction)) (= 3 (length x)) (thunk? (caddr x)) inside
+               (not (and (pair? (caddr (caddr x))) (symbol? (car (caddr (caddr x)))) (memq (hashtable-ref kinds (car (caddr (caddr x))) #f) '(fn)))))
+          `(,f ,(cadr x) ,(lift! 'transaction (caddr x)))]
          ;; a list with a view's name: what it is of is asked for once
+         ;; one whose rows are measured keeps what it measured while what the memo is of is the same
+         [(and (equal? f '(lib memo)) (thunk? (cadddr x)) (lib-head? (caddr (cadddr x)) 'lazy-column) (= 6 (length (caddr (cadddr x))))
+               (lib-head? (list-ref (caddr (cadddr x)) 5) 'estimated-height))
+          `((lib keyed) ,(cadr x) ((lib revised) ,(caddr x) ,(caddr (cadddr x))))]
          [(and (equal? f '(lib memo)) (thunk? (cadddr x))) `((lib keyed) ,(cadr x) ,(caddr (cadddr x)))]
          ;; ((if by? scroll-by scroll-to) amount token el)
          [(and (pair? f) (eq? (car f) 'if) (equal? (cddr f) '((lib scroll-by) (lib scroll-to)))) `((lib scroll-request) ,(cadr f) ,@(cdr x))]
@@ -633,6 +750,14 @@
          [(slide-of x) => values]
          [(and (pair? f) (eq? (car f) 'lambda) (= (length (cadr f)) (length (cdr x))))
           (simplify `(let ,(map list (cadr f) (cdr x)) ,(caddr f)))]
+         [(and (pair? f) (memq (car f) '(if let)) (made-function? f)) (simplify (apply-made f (cdr x)))]
+         ;; whether a function that is made is there
+         [(and (eq? f 'if) (= 4 (length x)) (pair? (cadr x)) (memq (car (cadr x)) '(if let lambda)) (made-function? (cadr x)))
+          (simplify `(if ,(made-there (cadr x)) ,@(cddr x)))]
+         [(and (eq? f 'if) (= 4 (length x)) (eq? (caddr x) #t) (eq? (cadddr x) #f) (pair? (cadr x)) (memq (car (cadr x)) '(pair? null? not eq? equal? string=? = < > <= >=))) (cadr x)]
+         [(and (eq? f 'if) (= 4 (length x)) (boolean? (cadr x))) (if (cadr x) (caddr x) (cadddr x))]
+         ;; (((state/event-fn :filter) item): the message it makes
+         [(and (pair? f) (lib-head? f 'event-fn) (quoted? (cadr f))) `(list ,@(cdr f) ,@(cdr x))]
          [(and (symbol? f) (eq? (hashtable-ref kinds f #f) 'inline))
           (simplify `(let ,(map list (hashtable-ref params-of f #f) (cdr x)) ,(hashtable-ref bodies f #f)))]
          [else x]))]))
@@ -697,6 +822,9 @@
      (let ([f (car x)])
        (cond
          [(eq? f 'quote) (cond [(symbol? (cadr x)) "string"] [(null? (cadr x)) "nil"]
+                               [(catalog? (cadr x)) "string[]"]
+                               [(and (vector? (cadr x)) (not (for-all number? (vector->list (cadr x)))) (not (for-all string? (vector->list (cadr x))))) "Datum"]
+                               [(and (pair? (cadr x)) (for-all vector? (cadr x))) "Datum[]"]
                                [(vector? (cadr x)) (type-of (list 'quote (vector->list (cadr x))) locals)]
                                [(for-all number? (cadr x)) (if (for-all (lambda (n) (and (integer? n) (exact? n))) (cadr x)) "int[]" "float[]")]
                                [(and (pair? (car (cadr x))) (for-all (lambda (p) (and (list? p) (for-all number? p))) (cadr x))) "float[][]"]
@@ -707,6 +835,25 @@
          [(word-of f) => cadddr]
          [(and (symbol? f) (eq? (hashtable-ref kinds f #f) 'def) (equal? (hashtable-ref types f #f) "moi_forms.Rule")) "string?"]
          [(eq? f 'message-of) "Msg"]
+         [(eq? f 'msg-is) "bool"]
+         [(eq? f 'msg-part)
+          (let ([ts (hashtable-ref tags (cadr (caddr x)) #f)])
+            (if (and ts (< (cadddr x) (length ts))) (list-ref ts (cadddr x)) (fail "nothing says what the message " (cadr (caddr x)) " carries")))]
+         ;; a vector of things that differ is Scheme's data; of one kind, a list
+         [(eq? f 'vector-of)
+          (let ([ts (map (lambda (a) (if (eq? a #f) "false" (settled (type-of a locals)))) (cdr x))])
+            (if (and (pair? ts) (for-all (lambda (t) (string=? t (car ts))) ts) (not (string=? (car ts) "Datum"))) (string-append (car ts) "[]") "Datum"))]
+         [(memq f '(vector-copy)) (type-of (cadr x) locals)]
+         [(memq f '(vector? char-numeric? string->symbol)) (if (eq? f 'string->symbol) "string" "bool")]
+         [(eq? f 'vector-length) "int"]
+         [(eq? f 'string-foldcase) "string"]
+         [(equal? f '(lib nav/start)) "Nav"]
+         [(equal? f '(lib nav/restore)) "Nav"]
+         [(equal? f '(lib i18n/orient)) (type-of (caddr x) locals)]
+         [(memq f '(open-input-string)) "Source"]
+         [(equal? f '(lib db/query)) "Datum[]"]
+         [(equal? f '(lib db/execute!)) "int"]
+         [(equal? f '(lib db/transaction)) (type-of (caddr (caddr x)) locals)]
          [(eq? f 'string->list) "char[]"]
          [(memq f '(string? pair? eof-object? char-whitespace? list? boolean? fixnum? exists char=? char<=? hashtable-contains?)) "bool"]
          [(eq? f 'read) "Datum"]
@@ -734,7 +881,7 @@
          [(eq? f 'lambda) "fn"]
          [(memq f '(car cadr)) 
           (let ([t (settled (type-of (cadr x) locals))])
-            (cond [(string=? t "Msg") "string"] [(string=? t "Selection?") "Document"] [(string=? (bare t) "Pair") "float"] [else (elem t)]))]
+            (cond [(string=? (bare t) "Msg") "string"] [(string=? t "Selection?") "Document"] [(string=? (bare t) "Pair") "float"] [else (elem t)]))]
          [(eq? f 'cdr) (let ([t (bare (type-of (cadr x) locals))]) (if (string=? t "Pair") "float" t))]
          ;; two numbers together are a pair, anything put before a list is a list
          [(eq? f 'cons) (let ([t (bare (type-of (caddr x) locals))]) (if (width t) "Pair" t))]
@@ -776,10 +923,11 @@
             (cond [(not a) (or b (if (equal? (cadddr x) '(void)) "void" (type-of (caddr x) locals)))]
                   [(not b) a]
                   [(eq? (caddr x) #f) (if (string=? b "bool") b (either (append (alternatives b) '("false"))))]
-                  [(and (eq? (cadddr x) #f) (string=? a "Datum")) "bool"]
+                  [(and (eq? (cadddr x) #f) (string=? a "Datum") (not (and (pair? (caddr x)) (eq? (car (caddr x)) '$guard)))) "bool"]
                   [(eq? (cadddr x) #f) (if (string=? a "bool") a (either (append (alternatives a) '("false"))))]
                   [(and (number? a) (number? b)) (join-types a b)]
                   [(or (string=? a b) (member a '("void")) (string=? b "nil") (string=? b "void")) a]
+                  [(or (string=? a "Datum") (string=? b "Datum")) "Datum"]
                   [(string=? a "nil") b]
                   [else (either (append (alternatives a) (alternatives b)))]))]
          [(eq? f 'list)
@@ -804,6 +952,7 @@
                                 (map cons (hashtable-ref params-of f #f)
                                      (or (types-given f) (fail f " is never called: no types for what it takes"))))])
                 (hashtable-set! types f t) (set! told (cons f told)) t))]
+         [(element-call? x) "El"]
          [else (fail "no type for " x)]))]
     [else (fail "no type for " x)]))
 
@@ -845,6 +994,16 @@
     (node-theme "node_theme" ("int") "Theme") (hovered "hovered_element" ("tree") "int") (focused "focused_element" ("tree") "int")
     (battery "battery" () "int?") (accelerometer "accelerometer" () "float[]?") (close-sensor "close_sensor" () "void") (log-line "log_line" ("string") "void")
     (rectangle "canvas_rectangle" ("Bounds" "int") "void")
+    (nav/screen "nav_screen" ("string" "Datum" "Datum") "Visit")
+    (nav/current "nav_current" ("Nav") "Visit") (nav/state "nav_state" ("Visit") "Datum") (nav/name "nav_name" ("Visit") "string")
+    (nav/argument "nav_argument" ("Visit") "Datum") (nav/id "nav_id" ("Visit") "int")
+    (nav/push "nav_push" ("Nav" "Visit") "Nav") (nav/back "nav_back" ("Nav") "Nav") (nav/set-state "nav_set_state" ("Nav" "Datum") "Nav")
+    (nav/handle "nav_handle" ("Nav" "Msg") "Nav") (nav/gesture "nav_gesture" ("Nav" "Msg") "Nav")
+    (nav/snapshot "nav_snapshot" ("Nav") "Datum") (nav/transition "nav_transition" ("Nav") "string")
+    (nav/link-parts "nav_link_parts" ("string" "string") "string[]?")
+    (files/open-root "open_root" ("string") "string")
+    (i18n/translate "moi_i18n.translate" ("string[]" "string" "string") "string")
+    (previous-grapheme "previous_grapheme" ("string" "int") "int") (focus-visible? "focus_visible" ("tree") "bool")
     (swatches/ramp "moi_swatches.ramp" ("int") "int[]") (swatches/hex-color "moi_swatches.hex_color" ("int") "string")
     (csv/reader "moi_csv.reader" ("byte[]" "char" "fn") "moi_csv.Reader")
     (csv/write-safe-row! "moi_csv.write_safe_row" ("ptr" "string[]") "void")
@@ -878,6 +1037,18 @@
               (cond [(and (quoted? (cadr b)) (lib-head? (caddr b) 'node-key)) (cadr (cadr b))]
                     [(and (quoted? (caddr b)) (lib-head? (cadr b) 'node-key)) (cadr (caddr b))]
                     [else #f])))))
+;; '((en (new . "New") ...) (fa ...)): what moi-i18n translates by
+(define (catalog? d)
+  (and (pair? d) (list? d)
+       (for-all (lambda (row) (and (pair? row) (symbol? (car row)) (list? (cdr row)) (pair? (cdr row))
+                                   (for-all (lambda (e) (and (pair? e) (symbol? (car e)) (string? (cdr e)))) (cdr row)))) d)))
+;; (database/perform key root file (list migrate! ...) (fn [db report stopped?] ...)),
+;; where the work asks nothing of report and stopped?
+(define (db-work? x)
+  (let ([ms (list-ref x 4)] [work (list-ref x 5)])
+    (and (pair? ms) (eq? (car ms) 'list) (for-all symbol? (cdr ms))
+         (pair? work) (eq? (car work) 'lambda) (= 3 (length (cadr work)))
+         (not (exists (lambda (n) (memq n (free (caddr work)))) (cdr (cadr work)))))))
 (define (bare t) (if (ends? t "?") (substring t 0 (- (string-length t) 1)) t))
 ;; What a guard's clauses are given: the condition, which is a package's
 ;; error or not, and what raises it again
@@ -945,9 +1116,39 @@
 ;; again when that is more than it was.
 (define gone-into '())
 (define changed? #f)
+;; Whether a function takes what it is given as p for some text
+(define (as-text? p body)
+  (let look ([b body])
+    (and (pair? b) (not (memq (car b) '(quote lib)))
+         (or (and (memq (car b) '(string-length string-ref codes string=? string-foldcase string-upcase substring string->list)) (memq p (cdr b)) #t)
+             (and (list? b) (exists look b))))))
+;; A record's field that starts as #f and has not been told what else it holds
+(define (unsettled? a locals)
+  (and (pair? a) (eq? (car a) 'field)
+       (let ([t (try (lambda () (type-of (cadr a) locals)))])
+         (and t (struct-name? (bare t)) (eq? (cdr (or (assq (caddr a) (hashtable-ref structs (string->symbol (bare t)) '())) '(#f . #f))) 'maybe)))))
+;; Whether a function takes what it is given as p for Scheme's data: hands it
+;; to a word of moi's that takes any, or takes it apart
+(define (as-datum? p body)
+  (let look ([b body])
+    (and (pair? b) (not (memq (car b) '(quote lib)))
+         (or (and (memq (car b) '(vector-ref vector-copy vector?)) (eq? p (cadr b)))
+             (and (pair? (car b)) (eq? (caar b) 'lib) (list? b)
+                  (let ([w (assq (cadar b) words)])
+                    (and w (caddr w) (= (length (caddr w)) (length (cdr b)))
+                         (exists (lambda (a t) (and (eq? a p) (string=? t "Datum"))) (cdr b) (caddr w)))))
+             (and (list? b) (exists look b))))))
 (define (given! f ts go)
-  (let* ([before (hashtable-ref param-types f #f)]
-         [ts (if before (map join-types before ts) ts)] [ts* (map (lambda (t) (if (string=? t "false") "bool" t)) ts)])
+  (let* ([ts (let ([body (hashtable-ref bodies f #f)] [ps (hashtable-ref params-of f '())])
+               (if (and (memq (hashtable-ref kinds f #f) '(fn view)) (= (length ps) (length ts)))
+                   (map (lambda (p t) (if (and (string=? t "Datum") (as-text? p body)) "string" t)) ps ts)
+                   ts))]
+         [before (hashtable-ref param-types f #f)]
+         [ts (if before (map join-types before ts) ts)]
+         [ts (let ([body (hashtable-ref bodies f #f)] [ps (hashtable-ref params-of f '())])
+               (if (and (memq (hashtable-ref kinds f #f) '(fn view)) (= (length ps) (length ts)))
+                   (map (lambda (p t) (if (and (member t '("string" "int" "bool" "false")) (as-datum? p body)) "Datum" t)) ps ts)
+                   ts))] [ts* (map (lambda (t) (if (string=? t "false") "bool" t)) ts)])
     (unless (and before (equal? before ts))
       (set! changed? #t)
       (for-each (lambda (f) (hashtable-delete! types f)) told) (set! told '())
@@ -972,6 +1173,8 @@
          ;; '(tap) is a message that carries nothing; '(drag drag-end cancel), a list of words, says nothing of what drag does
          (when (and (pair? (cadr x)) (symbol? (car (cadr x))) (not (hashtable-ref tags (car (cadr x)) #f))) (hashtable-set! tags (car (cadr x)) '()))]
         [(memq f '(lib field)) (void)]
+        ;; (case name [(search) ...]) asks whether it is one of some words, which are no message
+        [(and (eq? f 'member) (= 3 (length x)) (pair? (caddr x)) (eq? (car (caddr x)) 'quote)) (discover (cadr x) locals)]
         [(loop? x)
          (each (map cadr (caddr x)))
          (discover (cadddr x) (loop-locals x locals))]
@@ -1033,7 +1236,29 @@
          (for-each (lambda (a) (discover a locals)) (cddddr x))]
         [(and (equal? f '(lib lazy-column)) (>= (length x) 5) (pair? (list-ref x 4)) (eq? (car (list-ref x 4)) 'lambda))
          (discover (caddr x) locals)
-         (discover (caddr (list-ref x 4)) (cons (cons (car (cadr (list-ref x 4))) (elem (type-of (caddr x) locals))) locals))]
+         (when (= (length x) 6) (discover (list-ref x 5) locals))
+         ;; a row is given its item, and how wide it is where the rows are measured
+         (let ([ps (cadr (list-ref x 4))])
+           (discover (caddr (list-ref x 4)) (append (list (cons (car ps) (elem (type-of (caddr x) locals)))) (if (pair? (cdr ps)) (list (cons (cadr ps) "float")) '()) locals)))]
+        ;; what moi/navigation's views hand the app: a visit to draw, a tab to name
+        [(and (equal? f '(lib navui/host)) (= 5 (length x)) (lambda-of-one? (list-ref x 4)))
+         (each (list-head (cdr x) 3))
+         (discover (caddr (list-ref x 4)) (cons (cons (car (cadr (list-ref x 4))) "Visit") locals))]
+        [(and (equal? f '(lib navui/tabs)) (= 4 (length x)) (lambda-of-one? (cadddr x)))
+         (each (list-head (cdr x) 2))
+         (discover (caddr (cadddr x)) (cons (cons (car (cadr (cadddr x))) "string") locals))]
+        [(and (equal? f '(lib nav/restore)) (= 4 (length x)) (lambda-of-one? (cadddr x)))
+         (each (list-head (cdr x) 2))
+         (discover (caddr (cadddr x)) (cons (cons (car (cadr (cadddr x))) "Visit") locals))]
+        ;; work on a database: the migrations, each given it, and then the work
+        [(and (equal? f '(lib db/perform)) (= 6 (length x)) (db-work? x))
+         (let* ([work (list-ref x 5)] [db (car (cadr work))] [locals (cons (cons db "Db") locals)])
+           (each (list (cadr x) (caddr x) (cadddr x)))
+           (for-each (lambda (m) (discover (list m db) locals)) (cdr (list-ref x 4)))
+           (discover (caddr work) locals)
+           (hashtable-set! results (if (quoted? (cadr x)) (cadr (cadr x)) 'any) (type-of (caddr work) locals)))]
+        [(and (equal? f '(lib db/transaction)) (= 3 (length x)) (thunk? (caddr x)))
+         (discover (cadr x) locals) (discover (caddr (caddr x)) locals)]
         [(eq? f 'let)
          (each (map cadr (cadr x)))
          (discover (caddr x) (append (map (lambda (b) (cons (car b) (type-of (cadr b) locals))) (cadr x)) locals))]
@@ -1062,14 +1287,14 @@
               (each (list-head (cdr x) 6))
               (hashtable-set! tags tag (list (if (for-all (lambda (a) (string=? (type-of a locals) "int")) (list-head (list-tail x 3) 4)) "int" "float"))))]
         [(and (equal? f '(lib event-fn)) (quoted? (cadr x)))
-         (unless (hashtable-ref tags (cadr (cadr x)) #f)
+         (when (null? (hashtable-ref tags (cadr (cadr x)) '()))
            (hashtable-set! tags (cadr (cadr x)) (append (map (lambda (a) (type-of a locals)) (cddr x)) '("string"))))]
         [(and (symbol? f) (eq? (hashtable-ref kinds f #f) 'event))
          (each (cdr x))
          (given! f (map (lambda (a) (type-of a locals)) (cdr x)) (lambda (ts) (discover-arms f ts)))]
         [(and (symbol? f) (memq (hashtable-ref kinds f #f) '(fn view command)))
          (each (cdr x))
-         (given! f (map (lambda (a p) (if (eq? a #f) "false" (given-type a p (hashtable-ref bodies f #f) locals))) (cdr x) (hashtable-ref params-of f #f))
+         (given! f (map (lambda (a p) (if (or (eq? a #f) (unsettled? a locals)) "false" (given-type a p (hashtable-ref bodies f #f) locals))) (cdr x) (hashtable-ref params-of f #f))
            (lambda (ts) (discover (hashtable-ref bodies f #f) (map cons (hashtable-ref params-of f #f) ts))))]
         [else (for-each (lambda (a) (discover a locals)) x)]))))
 
@@ -1142,14 +1367,53 @@
           [(member t '("string[][]" "string[][]?")) (string-append "rows_part(" v ")")]
           [(assoc t '(("int" . "int_part") ("float" . "float_part") ("long" . "float_part") ("int?" . "maybe_part") ("float[]?" . "floats_part") ("string" . "text_part") ("bool" . "bool_part") ("string[]" . "texts_part")))
            => (lambda (e) (string-append (cdr e) "(" v ")"))]
+          [(as-part (if (and (ends? t "?") (or (symbol? x) (and (pair? x) (eq? (car x) 'field)))) (raw x locals depth) v) t) => values]
           [else (no x)])))
+;; A record that work gives goes to the window's thread as a Part, and is made
+;; a record again there: the records that do, for which the two are written
+(define travelled '())
+(define (travels! t)
+  (let ([name (string->symbol t)])
+    (unless (memq name travelled)
+      (set! travelled (cons name travelled))
+      ;; and those in it
+      (for-each (lambda (f) (when (struct-name? (bare (field-type (cdr f)))) (travels! (bare (field-type (cdr f)))))) (hashtable-ref structs name '())))))
+(define (struct-name? t) (and (hashtable-ref structs (string->symbol t) #f) #t))
+;; some text that is a value of type t, as a Part
+(define (as-part text t)
+  (cond [(member t '("Datum" "Nav" "Visit")) text]
+        [(string=? t "Datum?") (string-append "(" text " ?? no_part())")]
+        [(assoc t '(("int" . "int_part") ("float" . "float_part") ("string" . "text_part") ("bool" . "bool_part") ("string[]" . "texts_part") ("int?" . "maybe_part")
+                    ("string?" . "maybe_text_part") ("Datum[]" . "list_part") ("Msg" . "message_part") ("Msg?" . "maybe_message_part")))
+         => (lambda (e) (string-append (cdr e) "(" text ")"))]
+        [(struct-name? t) (travels! t) (string-append (string-downcase t) "_part(" text ")")]
+        [else #f]))
+(define (travel-lines!)
+  (for-each
+    (lambda (name)
+      (let ([fields (hashtable-ref structs name #f)] [low (string-downcase (symbol->string name))])
+        (line 0 "// A " name " that work gives, as the Part it comes to the window's thread as, and made again there")
+        (line 0 low "_part(r: " name ") -> Part {")
+        (line 1 "return list_part([" (join (map (lambda (f) (or (as-part (string-append "r." (snake (car f))) (field-type (cdr f))) (fail "a " name "'s " (car f) " can not go from work to the window"))) fields) ", ") "])")
+        (line 0 "}")
+        (line 0 low "_of(p: Part) -> " name " {")
+        (line 1 "return " name " { "
+              (join (map (lambda (f i) (string-append (snake (car f)) ": " (or (part-read (string-append "p.parts[" (number->string i) "]") (field-type (cdr f))) (fail "a " name "'s " (car f) " can not come from work")))) fields (iota (length fields))) ", ")
+              " }")
+        (line 0 "}") (newline out)))
+    (reverse travelled)))
 (define (part-read place t)
   (cond [(assoc t '(("int" . ".n") ("float" . ".f") ("string" . ".s") ("bool" . ".n != 0"))) => (lambda (e) (string-append place (cdr e)))]
         [(string=? t "string[]") (string-append "texts_of(" place ")")]
         [(string=? t "long") (string-append place ".f as long")]
         [(string=? t "int?") (string-append "int_of(" place ")")]
         [(string=? t "float[]?") (string-append "floats_of(" place ")")]
-        [(string=? t "Datum") place]
+        [(member t '("Datum" "Nav" "Visit")) place]
+        [(string=? t "string?") (string-append "text_or_none(" place ")")]
+        [(string=? t "Datum[]") (string-append place ".parts")]
+        [(string=? t "Msg") (string-append "message_of(" place ")")]
+        [(string=? t "Msg?") (string-append "message_or_none(" place ")")]
+        [(and (struct-name? t) (not (assq (string->symbol t) runtime-structs))) (travels! t) (string-append (string-downcase t) "_of(" place ")")]
         [(string=? t "string[][]") (string-append "rows_of(" place ")")]
         [(union? t) place]
         [else #f]))
@@ -1178,6 +1442,7 @@
         [(and (string=? t "float") (member (type-of x locals) '("int" "long")))
          (string-append (if (symbol? x) (value x locals depth) (string-append "(" (value x locals depth) ")")) " as float")]
         [(and (eq? x #f) (ends? t "?")) "none"]
+        [(and (eq? x #f) (string=? t "string")) "\"\""]
         [(and (ends? t "?") (optional? x locals)) (raw x locals depth)]
         [(equal? x '(quote ())) "[]"]
         ;; the points of a path, written out
@@ -1221,7 +1486,12 @@
         [else (part x locals depth)]))
 (define (lib-args? x) (and (pair? x) (or (and (eq? (car x) 'quote) (pair? (cadr x)) (for-all string? (cadr x))) (and (eq? (car x) 'list) (pair? (cdr x)) (for-all string? (cdr x))))))
 ;; Whether x is some of Scheme's data, read from a file
-(define (datum? x locals) (and (or (symbol? x) (and (pair? x) (memq (car x) '(car cadr list-ref read)))) (equal? (try (lambda () (type-of x locals))) "Datum")))
+(define (datum? x locals)
+  (and (or (symbol? x)
+           (and (pair? x) (or (memq (car x) '(car cadr list-ref read vector-ref field msg-part vector-copy vector-of))
+                              (and (symbol? (car x)) (memq (hashtable-ref kinds (car x) #f) '(fn def)) #t)
+                              (and (pair? (car x)) (eq? (caar x) 'lib)))))
+       (equal? (try (lambda () (type-of x locals))) "Datum")))
 (define (union-of x locals) (let ([t (try (lambda () (type-of x locals)))]) (and t (union? t) t)))
 ;; A test: an optional is true when it is there
 (define (truth x locals depth)
@@ -1230,6 +1500,8 @@
         [(and (pair? x) (eq? (car x) 'if) (= 4 (length x)) (eq? (cadddr x) #f)) (both x locals depth)]
         [(or (and (symbol? x) (union-of x locals)) (datum? x locals)) (string-append "is_true(" (value x locals depth) ")")]
         [(and (pair? x) (eq? (car x) 'not) (datum? (cadr x) locals)) (string-append "!is_true(" (value (cadr x) locals depth) ")")]
+        [(and (pair? x) (eq? (car x) 'not) (pair? (cadr x)) (symbol? (car (cadr x))) (hashtable-ref kinds (car (cadr x)) #f) (may-be-nothing (cadr x) locals))
+         (string-append (value (cadr x) locals depth) " == none")]
         [(and (pair? x) (eq? (car x) 'or-else) (or (may-be-nothing (cadr x) locals) (may-be-nothing (caddr x) locals)))
          (string-append (truth (cadr x) locals depth) " || " (truth (caddr x) locals depth))]
         [(and (pair? x) (symbol? (car x)) (hashtable-ref kinds (car x) #f) (may-be-nothing x locals)) (string-append (value x locals depth) " != none")]
@@ -1279,10 +1551,19 @@
 ;; it again in there would change the function's, so there it is another name
 (define outside '())
 (define-syntax in-closure (syntax-rules () [(_ e ...) (fluid-let ([outside bound] [bound bound]) e ...)]))
+;; The words of moi_ui.ae's that the function being written calls: a local of
+;; that name would hide the word, so it goes by another
+(define avoid '())
+(define (words-called x)
+  (cond [(not (pair? x)) '()]
+        [(memq (car x) '(quote lib)) '()]
+        [(and (pair? (car x)) (eq? (caar x) 'lib) (member (builder (cadar x)) runtime-words))
+         (cons (builder (cadar x)) (words-called (cdr x)))]
+        [else (append (words-called (car x)) (words-called (cdr x)))]))
 (define (own-name name t locals)
-  (let ([before (assq name bound)])
-    (cond [(and (not before) (not (assq name locals))) (set! bound (cons (cons name t) bound)) name]
-          [(and before (string=? (cdr before) t) (not (assq name locals)) (not (assq name outside))) name]
+  (let ([before (assq name bound)] [word? (and (member (snake name) avoid) #t)])
+    (cond [(and (not word?) (not before) (not (assq name locals))) (set! bound (cons (cons name t) bound)) name]
+          [(and (not word?) before (string=? (cdr before) t) (not (assq name locals)) (not (assq name outside))) name]
           [else (let next ([i 2])
                   (let ([n (string->symbol (format "~a_~a" name i))])
                     (if (or (assq n locals) (assq n outside) (let ([before (assq n bound)]) (and before (not (string=? (cdr before) t))))) (next (+ i 1)) (own-name n t locals))))])))
@@ -1300,6 +1581,20 @@
 ;; Where what a body gives goes: #f to be returned, a name to be put in it, or
 ;; row for what a closure gives of a list's rows
 (define giving #f)
+;; A function written out for one of moi's words to call: its name here
+(define (closure-of params ts body t locals depth)
+  (let ([r (temp)])
+    (line depth r " = |" (join (map (lambda (p pt) (string-append (snake p) ": " (written pt))) params ts) ", ") "| {")
+    (in-closure (fluid-let ([giving #f]) (result (+ depth 1) body (append (map cons params ts) locals) t)))
+    (line depth "}")
+    r))
+;; (title v), where title is the app's own word that port.inc says gives text:
+;; what it takes that out of, with v in it
+(define (taken-out x)
+  (and (pair? x) (symbol? (car x)) (eq? (hashtable-ref kinds (car x) #f) 'fn)
+       (let ([ps (hashtable-ref params-of (car x) '())] [body (hashtable-ref bodies (car x) #f)])
+         (and (= (length ps) (length (cdr x))) (pair? body) (memq (car body) '(vector-ref car cadr list-ref))
+              (subst body (map cons ps (cdr x)))))))
 (define (lambda-of-one? x) (and (pair? x) (eq? (car x) 'lambda) (= 1 (length (cadr x)))))
 ;; Whether x does more than say a value
 (define (steps? x) (and (pair? x) (not (memq (car x) '(quote lib lambda))) (or (memq (car x) '(begin let for-each $guard set!)) (exists steps? (if (list? x) x '()))) #t))
@@ -1324,7 +1619,7 @@
      ;; one of a list after another, until test says what it is; r starts as first
      (define (search fn xs first line-for)
        (let ([r (or into (temp))])
-         (line depth (if (string=? first "none") (string-append "let " r ": " (type-of x locals)) r) " = " first)
+         (line depth (if (string=? first "none") (string-append "let " r ": " (written (type-of x locals))) r) " = " first)
          (over fn xs
            (lambda (name list inner body)
              (line depth "for " (snake name) " in " list " {")
@@ -1349,6 +1644,73 @@
           [else (var-name x locals)])]
        [(not (pair? x)) (string-append "/* untranslated: " (str x) " */")]
        [(eq? (car x) 'typed) (value-as (caddr x) (cadr x) locals depth)]
+       ;; a message, asked what it is and taken apart
+       [(eq? (car x) 'msg-is)
+        (let ([e (v (cadr x))] [n (cadddr x)])
+          (string-append e ".tag == " (word (caddr x))
+            (cond [(list-ref x 4) (string-append " && " e ".parts.len == " (number->string n))]
+                  [(> n 0) (string-append " && " e ".parts.len >= " (number->string n))] [else ""])))]
+       [(eq? (car x) 'msg-part)
+        (let ([place (string-append (v (cadr x)) ".parts[" (number->string (cadddr x)) "]")])
+          (or (part-read place (type-of x locals)) place))]
+       ;; a vector of things that differ is Scheme's data; one copied; one asked after
+       [(eq? (car x) 'vector-of)
+        (if (string=? (type-of x locals) "Datum")
+            (string-append "vector_part([" (join (map (lambda (a) (written-datum a locals depth)) (cdr x)) ", ") "])")
+            (value (cons 'list (cdr x)) locals depth into))]
+       [(and (eq? (car x) 'quote) (catalog? (cadr x)))
+        (let ([r (or into (temp))])
+          (line depth r " = make([]string, 0)")
+          (for-each (lambda (row) (for-each (lambda (e) (line depth r ".push(" (str (symbol->string (car row))) ")  " r ".push(" (str (symbol->string (car e))) ")  " r ".push(" (quoted-text (cdr e)) ")")) (cdr row))) (cadr x))
+          r)]
+       [(and (eq? (car x) 'quote) (member (try (lambda () (type-of x locals))) '("Datum" "Datum[]")))
+        (let literal ([d (cadr x)] [top? (string=? (type-of x locals) "Datum[]")])
+          (cond [(and top? (pair? d)) (string-append "[" (join (map (lambda (e) (literal e #f)) d) ", ") "]")]
+                [(vector? d) (string-append "vector_part([" (join (map (lambda (e) (literal e #f)) (vector->list d)) ", ") "])")]
+                [(or (pair? d) (null? d)) (string-append "list_part([" (join (map (lambda (e) (literal e #f)) d) ", ") "])")]
+                [(string? d) (string-append "text_part(" (quoted-text d) ")")]
+                [(symbol? d) (string-append "symbol_part(" (str (symbol->string d)) ")")]
+                [(boolean? d) (if d "bool_part(true)" "no_part()")]
+                [(and (integer? d) (exact? d)) (string-append "int_part(" (number->string d) ")")]
+                [else (no d)]))]
+       [(eq? (car x) 'vector-copy) (string-append "copy_part(" (v (cadr x)) ")")]
+       [(eq? (car x) 'vector?) (string-append "is_vector(" (v (cadr x)) ")")]
+       [(and (eq? (car x) 'vector-length) (datum? (cadr x) locals)) (string-append (v (cadr x)) ".parts.len")]
+       [(eq? (car x) 'string-foldcase) (string-append "fold_case(" (value-as (cadr x) "string" locals depth) ")")]
+       [(eq? (car x) 'string->symbol) (value-as (cadr x) "string" locals depth)]
+       [(and (eq? (car x) 'for-all) (eq? (cadr x) 'char-numeric?) (pair? (caddr x)) (eq? (car (caddr x)) 'string->list))
+        (string-append "all_digits(" (value-as (cadr (caddr x)) "string" locals depth) ")")]
+       [(and (eq? (car x) 'read) (pair? (cadr x)) (eq? (car (cadr x)) 'open-input-string))
+        (string-append "read_text_datum(" (value-as (cadr (cadr x)) "string" locals depth) ")")]
+       [(and (eq? (car x) 'string?) (datum? (cadr x) locals)) (string-append "is_text(" (v (cadr x)) ")")]
+       ;; (string? (title v)), of what the app's own word takes out of Scheme's data
+       [(and (eq? (car x) 'string?) (taken-out (cadr x))) => (lambda (raw) (string-append "is_text(" (value raw locals depth) ")"))]
+       [(and (eq? (car x) 'char-whitespace?) (symbol? (cadr x))) (string-append "is_space(" (v (cadr x)) ")")]
+       ;; one of some texts, or of some characters
+       [(and (eq? (car x) 'member) (= 3 (length x)) (pair? (caddr x)) (eq? (car (caddr x)) 'quote) (pair? (cadr (caddr x))) (for-all string? (cadr (caddr x))))
+        (string-append "has_text([" (join (map quoted-text (cadr (caddr x))) ", ") "], " (value-as (cadr x) "string" locals depth) ")")]
+       [(and (eq? (car x) 'member) (= 3 (length x)) (pair? (caddr x)) (eq? (car (caddr x)) 'quote) (pair? (cadr (caddr x))) (for-all char? (cadr (caddr x))))
+        (let ([a (v (cadr x))]) (join (map (lambda (c) (string-append a " == " (number->string (char->integer c)))) (cadr (caddr x))) " || "))]
+       [(and (eq? (car x) 'member) (= 3 (length x)) (equal? (try (lambda () (type-of (caddr x) locals))) "string[]"))
+        (string-append "has_text(" (v (caddr x)) ", " (value-as (cadr x) "string" locals depth) ")")]
+       ;; moi/navigation
+       [(lib-head? x 'nav/start) (string-append "nav_start([" (join (map v (cdr x)) ", ") "])")]
+       [(and (lib-head? x 'nav/restore) (= 4 (length x)) (lambda-of-one? (cadddr x)))
+        (let* ([f (cadddr x)] [a (v (cadr x))] [b (value-as (caddr x) "Datum" locals depth)]
+               [r (closure-of (cadr f) '("Visit") (caddr f) "bool" locals depth)])
+          (string-append "nav_restore(" a ", " b ", " r ")"))]
+       [(and (memq (car x) '(eq? eqv? equal?)) (= 3 (length x)) (member (try (lambda () (type-of (cadr x) locals))) '("Nav" "Visit")))
+        (string-append "same_nav(" (v (cadr x)) ", " (v (caddr x)) ")")]
+       ;; equal, of Scheme's data and whatever it is held to
+       [(and (memq (car x) '(eq? eqv? equal?)) (= 3 (length x)) (not (quoted? (cadr x))) (not (quoted? (caddr x)))
+             (let ([t (try (lambda () (type-of (cadr x) locals)))] [u (try (lambda () (type-of (caddr x) locals)))])
+               (and t u (or (member t '("Datum" "Datum?")) (member u '("Datum" "Datum?"))))))
+        (string-append "same_part(" (part (cadr x) locals depth) ", " (part (caddr x) locals depth) ")")]
+       [(and (lib-head? x 'i18n/orient) (= 3 (length x))) (string-append "moi_i18n.orient(" (v (cadr x)) ", " (v (caddr x)) ")")]
+       ;; moi/database
+       [(or (lib-head? x 'db/query) (lib-head? x 'db/execute!))
+        (string-append "moi_database." (if (lib-head? x 'db/query) "query" "execute") "(" (v (cadr x)) ", " (v (caddr x)) ", ["
+                       (join (map (lambda (a) (part a locals depth)) (cdddr x)) ", ") "])")]
        [(and (symbol? (car x)) (null? (cdr x)) (assq (car x) locals))
         => (lambda (e)
              (cond [(string=? (cdr e) "fn") (string-append "holds(" (snake (car x)) ")")]
@@ -1384,7 +1746,7 @@
        [(eq? (car x) 'read) (string-append "read_datum(&" (snake (cadr x)) ")")]
        [(and (memq (car x) '(list? boolean? string? fixnum? eof-object?)) (datum? (cadr x) locals))
         (string-append (cdr (assq (car x) '((list? . "is_list") (boolean? . "is_bool") (string? . "is_text") (fixnum? . "is_int") (eof-object? . "is_end")))) "(" (v (cadr x)) ")")]
-       [(and (memq (car x) '(car cadr list-ref)) (datum? (cadr x) locals))
+       [(and (memq (car x) '(car cadr list-ref vector-ref)) (datum? (cadr x) locals))
         (string-append (v (cadr x)) ".parts[" (case (car x) [(car) "0"] [(cadr) "1"] [else (v (caddr x))]) "]")]
        [(and (eq? (car x) 'length) (datum? (cadr x) locals)) (string-append (v (cadr x)) ".parts.len")]
        [(and (eq? (car x) 'string-length) (datum? (cadr x) locals)) (string-append "char_count(" (v (cadr x)) ".s)")]
@@ -1436,7 +1798,7 @@
        [(and (eq? (car x) 'list-sort) (= 2 (length (cadr (cadr x)))))
         (let* ([r (or into (temp))] [e (temp)] [i (temp)] [xs (v (caddr x))] [t (elem (type-of x locals))] [ps (cadr (cadr x))]
                [inner (append (map (lambda (p) (cons p t)) ps) locals)] [d (+ depth 1)])
-          (line depth r " = make([]" t ", 0)")
+          (line depth r " = make([]" (written t) ", 0)")
           (line depth "for " e " in " xs " {")
           (line d i " = " r ".len")
           (line d r ".push(" e ")")
@@ -1452,7 +1814,7 @@
           r)]
        [(and (eq? (car x) 'append) (= 3 (length x)))
         (let ([r (or into (temp))] [i (temp)] [a (v (cadr x))] [b (v (caddr x))])
-          (line depth r " = make([]" (elem (type-of x locals)) ", 0)")
+          (line depth r " = make([]" (written (elem (type-of x locals))) ", 0)")
           (line depth "for " i " in " a " { " r ".push(" i ") }")
           (line depth "for " i " in " b " { " r ".push(" i ") }")
           r)]
@@ -1507,11 +1869,11 @@
        ;; something done on the way to a value
        [(eq? (car x) 'begin)
         (let loop ([xs (cdr x)]) (if (null? (cdr xs)) (value (car xs) locals depth into want) (begin (effect depth (car xs) locals) (loop (cdr xs)))))]
-       [(and (memq (car x) '(car cadr)) (not (string=? (type-of (cadr x) locals) "Msg"))) (string-append (v (cadr x)) (if (eq? (car x) 'car) "[0]" "[1]"))]
+       [(and (memq (car x) '(car cadr)) (not (string=? (bare (type-of (cadr x) locals)) "Msg"))) (string-append (v (cadr x)) (if (eq? (car x) 'car) "[0]" "[1]"))]
        [(eq? (car x) 'cdr) (string-append (v (cadr x)) "[1..]")]
        [(eq? (car x) 'cons)
         (let ([r (or into (temp))] [i (temp)])
-          (line depth r " = make([]" (elem (type-of x locals)) ", 0)")
+          (line depth r " = make([]" (written (elem (type-of x locals))) ", 0)")
           (line depth r ".push(" (v (cadr x)) ")")
           (line depth "for " i " in " (v (caddr x)) " { " r ".push(" i ") }")
           r)]
@@ -1527,7 +1889,7 @@
                        (result (+ depth 1) body locals t))))
           (line depth "}")
           r)]
-       [(and (eq? (car x) 'if) (= 4 (length x)) (union-of x locals))
+       [(and (eq? (car x) 'if) (= 4 (length x)) (or (union-of x locals) (and (catches? x) (equal? (try (lambda () (type-of x locals))) "Datum") "Datum")))
         => (lambda (t)
              (let ([r (or into (temp))])
                (line depth "let " r ": Part = no_part()")
@@ -1567,7 +1929,7 @@
                     r))))]
        [(and (eq? (car x) 'for-all) (eq? (cadr x) 'char-whitespace?) (pair? (caddr x)) (eq? (car (caddr x)) 'string->list))
         (string-append "blank(" (v (cadr (caddr x))) ")")]
-       [(and (eq? (car x) 'string=?) (= 3 (length x))) (string-append (v (cadr x)) " == " (v (caddr x)))]
+       [(and (eq? (car x) 'string=?) (= 3 (length x))) (string-append (value-as (cadr x) "string" locals depth) " == " (value-as (caddr x) "string" locals depth))]
        ;; (and a b), where b may be nothing: an optional
        [(and (eq? (car x) 'if) (= 4 (length x)) (eq? (cadddr x) #f) (may-be-nothing (caddr x) locals))
         => (lambda (t)
@@ -1599,7 +1961,7 @@
        [(and (eq? (car x) 'member) (pair? (caddr x)) (eq? (car (caddr x)) 'quote) (for-all number? (cadr (caddr x))))
         (let ([a (operand (cadr x) '= #f "int" locals depth)]) (join (map (lambda (n) (string-append a " == " (number->string n))) (cadr (caddr x))) " || "))]
        [(and (eq? (car x) 'member) (lib-head? (caddr x) 'list)) (no x)]
-       [(eq? (car x) 'string-length) (string-append "char_count(" (v (cadr x)) ")")]
+       [(eq? (car x) 'string-length) (string-append "char_count(" (value-as (cadr x) "string" locals depth) ")")]
        [(and (eq? (car x) 'char->integer) (pair? (cadr x)) (eq? (car (cadr x)) 'string-ref))
         (string-append "char_code(" (v (cadr (cadr x))) ", " (v (caddr (cadr x))) ")")]
        ;; std.string's to_upper knows A to Z only, so it is asked for nothing else
@@ -1607,13 +1969,14 @@
              (for-all (lambda (c) (char<? c #\x80)) (string->list (cadr (cadr x))))
              (for-all (lambda (a) (string=? (type-of a locals) "int")) (cddr (cadr x))))
         (string-append "string_to_upper(" (v (cadr x)) ")")]
+       [(eq? (car x) 'string-upcase) (string-append "upper_case(" (value-as (cadr x) "string" locals depth) ")")]
        ;; what is displayed is put on the end of a string
        [(and (eq? (car x) 'with-output-to-string) (thunk? (cadr x)))
         (let ([r (or into (temp))])
           (line depth r " = \"\"")
           (fluid-let ([sink r]) (effect depth (caddr (cadr x)) locals))
           r)]
-       [(and (eq? (car x) 'car) (string=? (type-of (cadr x) locals) "Msg")) (string-append (v (cadr x)) ".tag")]
+       [(and (eq? (car x) 'car) (string=? (bare (type-of (cadr x) locals)) "Msg")) (string-append (v (cadr x)) ".tag")]
        [(eq? (car x) 'let)
         (let-values ([(locals body) (bind x locals depth)]) (value body locals depth into))]
        [(and (eq? (car x) 'format) (string? (cadr x)))
@@ -1707,7 +2070,7 @@
        ;; what is left of a list; the list itself where nothing goes, as his is
        [(and (eq? (car x) 'remp) (lambda? (cadr x)))
         (let ([r (or into (temp))] [xs (v (caddr x))])
-          (line depth r " = make([]" (elem (type-of x locals)) ", 0)")
+          (line depth r " = make([]" (written (elem (type-of x locals))) ", 0)")
           (over (cadr x) (caddr x)
             (lambda (name list inner body)
               (line depth "for " (snake name) " in " list " {")
@@ -1727,7 +2090,7 @@
        [(eq? (car x) 'length) (string-append (v (cadr x)) ".len")]
        [(and (eq? (car x) 'map) (lambda? (cadr x)))
         (let ([r (or into (temp))])
-          (line depth r " = make([]" (elem (type-of x locals)) ", 0)")
+          (line depth r " = make([]" (written (elem (type-of x locals))) ", 0)")
           (over (cadr x) (caddr x)
             (lambda (name list inner body)
               (line depth "for " (snake name) " in " list " {")
@@ -1736,7 +2099,7 @@
           r)]
        [(and (eq? (car x) 'filter) (lambda? (cadr x)))
         (let ([r (or into (temp))])
-          (line depth r " = make([]" (elem (type-of x locals)) ", 0)")
+          (line depth r " = make([]" (written (elem (type-of x locals))) ", 0)")
           (over (cadr x) (caddr x)
             (lambda (name list inner body)
               (line depth "for " (snake name) " in " list " {")
@@ -1745,18 +2108,18 @@
           r)]
        [(eq? (car x) 'reverse)
         (let ([r (or into (temp))] [list (v (cadr x))] [i (temp)])
-          (line depth r " = make([]" (elem (type-of x locals)) ", 0)")
+          (line depth r " = make([]" (written (elem (type-of x locals))) ", 0)")
           (line depth "for " i " in 0.." list ".len { " r ".push(" list "[" list ".len - 1 - " i "]) }")
           r)]
        [(eq? (car x) 'list)
         (let ([r (or into (temp))])
-          (line depth r " = make([]" (elem (type-of x locals)) ", 0)")
+          (line depth r " = make([]" (written (elem (type-of x locals))) ", 0)")
           (for-each (lambda (a) (line depth r ".push(" (v a) ")")) (cdr x))
           r)]
        [(and (eq? (car x) 'if) (= 4 (length x)))
         (let* ([test (truth (cadr x) locals depth)]
                [test (if (starts? test "if ") (let ([r (temp)]) (line depth r " = " test) r) test)]
-               [want (or want (let ([t (try (lambda () (type-of x locals)))]) (and (equal? t "float") t)))]
+               [want (or want (let ([t (try (lambda () (type-of x locals)))]) (and (member t '("float" "Datum")) t)))]
                [say (lambda (e) (if want (value-as e want locals (+ depth 1)) (value e locals (+ depth 1))))]
                [a (capture (lambda () (say (caddr x))))]
                [b (capture (lambda () (say (cadddr x))))])
@@ -1795,6 +2158,7 @@
     [(string=? role "key")
      (cond [(quoted? x) (word x)]
            [(string=? (type-of x locals) "string") (v)]
+           [(ends? (type-of x locals) "?") (string-append "\"${" (v) " ?? 0}\"")]
            [else (string-append "\"${" (v) "}\"")])]
     [(member role '("gap" "padding" "pad" "start" "top" "end" "bottom")) (token "space")]
     [(string=? role "radius") (token "radius")]
@@ -1830,7 +2194,9 @@
     [(and (string=? role "message") (pair? x) (eq? (car x) 'list) (= 2 (length x)) (symbol? (cadr x)) (equal? (try (lambda () (type-of (cadr x) locals))) "string"))
      (string-append "msg(" (value (cadr x) locals depth) ")")]
     [(string=? role "message") (some-message x locals depth)]
-    [(member role '("name" "checked?" "text" "pending?" "submit")) (v)]
+    [(member role '("name" "text" "title")) (value-as x "string" locals depth)]
+    [(string=? role "selected?") (truth x locals depth)]
+    [(member role '("checked?" "pending?" "submit")) (v)]
     [(string=? role "kind") (if (quoted? x) (word x) (no x))]
     [(string=? role "errors") (value-as x "FieldError[]" locals depth)]
     [(string=? role "attempt") (if (optional? x locals) (string-append "(" (raw x locals depth) " ?? 0)") (v))]
@@ -1852,7 +2218,8 @@
                 content-padding scroll-indicators live-region
                 form field checkbox status disabled
                 stack at offset themed type-style switch radio slider progress-bar
-                animate autofocus on-submit on-back inert))
+                animate autofocus on-submit on-back inert
+                chip search-field text-area accessible-name))
 ;; The elements a list is of: each in turn, and a map's once for each of
 ;; what it maps over
 (define (children depth x locals)
@@ -1860,6 +2227,13 @@
     [(equal? x '(quote ())) (void)]
     [(and (pair? x) (eq? (car x) 'list)) (for-each (lambda (k) (element depth k locals)) (cdr x))]
     [(and (pair? x) (eq? (car x) 'append)) (for-each (lambda (k) (children depth k locals)) (cdr x))]
+    ;; (i18n/orient locale (list a b c)): the other way round where the language is written so
+    [(and (lib-head? x 'i18n/orient) (= 3 (length x)) (pair? (caddr x)) (eq? (car (caddr x)) 'list))
+     (line depth "if moi_i18n.direction(" (value (cadr x) locals depth) ") == \"rtl\" {")
+     (for-each (lambda (k) (element (+ depth 1) k locals)) (reverse (cdr (caddr x))))
+     (line depth "} else {")
+     (for-each (lambda (k) (element (+ depth 1) k locals)) (cdr (caddr x)))
+     (line depth "}")]
     [(and (pair? x) (eq? (car x) 'cons)) (element depth (cadr x) locals) (children depth (caddr x) locals)]
     [(and (pair? x) (eq? (car x) 'map) (pair? (cadr x)) (eq? (car (cadr x)) 'lambda) (= 1 (length (cadr (cadr x)))))
      (let ([name (car (cadr (cadr x)))])
@@ -1917,6 +2291,72 @@
        (line (+ depth 1) (snake item) " = " xs "[" i "]")
        (line (+ depth 1) "keyed(" (argument "key" (if (eq? key-of 'values) item (simplify (list key-of item))) inner (+ depth 1)) ") {")
        (element (+ depth 2) (caddr render) inner)
+       (line (+ depth 1) "}")
+       (line depth "}"))]
+    ;; a lazy column whose rows are as high as they measure: (lazy-column key
+    ;; items key-of (fn [item width] ...) (estimated-height h revision))
+    [(and (lib-call? x 'lazy-column) (= (length x) 6) (pair? (list-ref x 4)) (eq? (car (list-ref x 4)) 'lambda)
+          (= 2 (length (cadr (list-ref x 4)))) (lib-head? (list-ref x 5) 'estimated-height))
+     (let* ([items (caddr x)] [key-of (cadddr x)] [render (list-ref x 4)] [item (car (cadr render))] [wide (cadr (cadr render))]
+            [xs (let ([text (value items locals depth)]) (if (symbol? items) text (let ([r (temp)]) (line depth r " = " text) r)))] [i (temp)]
+            [inner (cons* (cons item (elem (type-of items locals))) (cons wide "float") locals)])
+       (let ([keys (temp)] [k (temp)])
+         (line depth keys " = |" k ": int| {")
+         (in-closure
+           (line (+ depth 1) (snake item) " = " xs "[" k "]")
+           (line (+ depth 1) "return " (argument "key" (if (eq? key-of 'values) item (simplify (list key-of item))) inner (+ depth 1))))
+         (line depth "}")
+         (line depth "measured_column(" (argument "key" (cadr x) locals depth) ", " xs ".len, " (value-as (cadr (list-ref x 5)) "float" locals depth) ", " keys ") callback |" i ": int, " (snake wide) ": float| {"))
+       (in-closure
+         (line (+ depth 1) (snake item) " = " xs "[" i "]")
+         (line (+ depth 1) "keyed(" (argument "key" (if (eq? key-of 'values) item (simplify (list key-of item))) inner (+ depth 1)) ") {")
+         (element (+ depth 2) (caddr render) inner)
+         (line (+ depth 1) "}"))
+       (line depth "}"))]
+    ;; ((lib revised) deps el): what a memo was of, and with it what says how high its rows are taken to be
+    [(and (lib-head? x 'revised) (= 3 (length x)))
+     (let* ([el (caddr x)] [extent (and (lib-head? el 'lazy-column) (= 6 (length el)) (list-ref el 5))]
+            [deps (value-as (cadr x) "Datum" locals depth)]
+            [revision (if (and extent (= 3 (length extent))) (string-append " ${datum_text(" (part (caddr extent) locals depth) ")}") "")])
+       (line depth "revised(\"${datum_text(" deps ")}" revision "\") {")
+       (element (+ depth 1) el locals)
+       (line depth "}"))]
+    ;; moi/navigation/ui: a dialog or a sheet over what is there, when there is one
+    [(and (or (lib-head? x 'navui/dialog) (lib-head? x 'navui/bottom-sheet)) (memv (length x) '(5 6)))
+     (line depth "modal_layer(" (argument "key" (cadr x) locals depth) ", " (if (lib-head? x 'navui/dialog) "\"dialog\"" "\"sheet\"") ", " (some-message (list-ref x 4) locals depth) ") {")
+     (line (+ depth 1) "modal_page() {")
+     (element (+ depth 2) (caddr x) locals)
+     (line (+ depth 1) "}")
+     (maybe-element (+ depth 1) (cadddr x) locals "modal_panel()")
+     (line depth "}")]
+    ;; the visits of a navigation, the one on top drawn by (fn [visit] ...)
+    [(and (lib-head? x 'navui/host) (= 5 (length x)) (lambda-of-one? (list-ref x 4)))
+     (let* ([f (list-ref x 4)] [visit (car (cadr f))])
+       (line depth "nav_host(" (argument "key" (cadr x) locals depth) ", " (value (caddr x) locals depth) ", " (value-as (cadddr x) "float" locals depth) ") callback |" (snake visit) ": Part| {")
+       (in-closure (element (+ depth 1) (caddr f) (cons (cons visit "Visit") locals)))
+       (line depth "}"))]
+    [(and (lib-head? x 'navui/tabs) (= 4 (length x)) (lambda-of-one? (cadddr x)))
+     (let* ([f (cadddr x)] [tab (car (cadr f))])
+       (line depth "nav_tabs(" (argument "key" (cadr x) locals depth) ", " (value (caddr x) locals depth) ") callback |" (snake tab) ": string| {")
+       (in-closure (fluid-let ([giving #f]) (result (+ depth 1) (caddr f) (cons (cons tab "string") locals) "string")))
+       (line depth "}"))]
+    ;; moi/controls
+    [(and (lib-head? x 'safe-content) (= 4 (length x)))
+     (line depth "safe_content(" (argument "key" (cadr x) locals depth) ", " (value (caddr x) locals depth) ") {")
+     (element (+ depth 1) (cadddr x) locals)
+     (line depth "}")]
+    [(and (lib-head? x 'sheet-panel) (= 6 (length x)))
+     (line depth "sheet_panel(" (argument "key" (cadr x) locals depth) ", " (value (caddr x) locals depth) ", " (value (cadddr x) locals depth) ", " (value-as (list-ref x 4) "float" locals depth) ") {")
+     (element (+ depth 1) (list-ref x 5) locals)
+     (line depth "}")]
+    ;; (controls/loading key status (fn [] el)): the status while there is one, then el
+    [(and (lib-head? x 'loading) (= 4 (length x)) (thunk? (cadddr x)))
+     (let ([status (let ([text (value (caddr x) locals depth)]) (if (symbol? (caddr x)) (raw (caddr x) locals depth) text))])
+       (line depth "if " status " != none {")
+       (line (+ depth 1) "loading_status(" (argument "key" (cadr x) locals depth) ", " status "!)")
+       (line depth "} else {")
+       (line (+ depth 1) "loaded_content(" (argument "key" (cadr x) locals depth) ") {")
+       (element (+ depth 2) (caddr (cadddr x)) locals)
        (line (+ depth 1) "}")
        (line depth "}"))]
     ;; (view/slide open? [x y curve] [x y curve] el)
@@ -1985,6 +2425,19 @@
      (line depth "}")]
     [else (untranslated depth x)]))
 
+;; An element that may not be there, (and open? el) or (or a b) of such: in
+;; what wrap makes when it is
+(define (maybe-element depth x locals wrap)
+  (cond [(eq? x #f) (void)]
+        [(and (pair? x) (eq? (car x) 'if) (= 4 (length x)))
+         (line depth "if " (truth (cadr x) locals depth) " {")
+         (maybe-element (+ depth 1) (caddr x) locals wrap)
+         (unless (eq? (cadddr x) #f) (line depth "} else {") (maybe-element (+ depth 1) (cadddr x) locals wrap))
+         (line depth "}")]
+        [(and (pair? x) (eq? (car x) 'or-else) (pair? (cadr x)) (eq? (car (cadr x)) 'if) (= 4 (length (cadr x))) (eq? (cadddr (cadr x)) #f))
+         (maybe-element depth `(if ,(cadr (cadr x)) ,(caddr (cadr x)) ,(caddr x)) locals wrap)]
+        [else (line depth wrap " {") (element (+ depth 1) x locals) (line depth "}")]))
+
 ;; A colour written out, or worked out
 (define (colour c locals depth) (if (and (integer? c) (exact? c)) (string-append "0x" (string-downcase (number->string c 16))) (value c locals depth)))
 
@@ -2011,6 +2464,44 @@
        (line depth (snake p) " = strbuilder.new(0)")
        (effect depth (subst (caddr (caddr x)) (list (cons (car (cadr (caddr x))) p))) (cons (cons p "ptr") locals))
        (line depth "save_file(" path ", strbuilder.finish(" (snake p) "))"))]
+    ;; (write x), in what is being put together as a string
+    [(and (pair? x) (eq? (car x) 'write) (= 2 (length x)) sink)
+     (line depth sink " = \"${" sink "}${datum_text(" (value-as (cadr x) "Datum" locals depth) ")}\"")]
+    [(and (pair? x) (eq? (car x) 'vector-set!) (= 4 (length x)) (symbol? (cadr x)) (datum? (cadr x) locals))
+     (line depth (snake (cadr x)) ".parts[" (value (caddr x) locals depth) "] = " (part (cadddr x) locals depth))]
+    [(or (lib-head? x 'db/execute!) (lib-head? x 'db/query)) (line depth (value x locals depth))]
+    ;; (async/flush key seconds): what that work has not done yet is waited for, so long at most
+    [(and (lib-head? x 'flush) (= 3 (length x)) (quoted? (cadr x))) (line depth "flush_work(" (word (cadr x)) ", " (value-as (caddr x) "float" locals depth) ")")]
+    ;; (database/perform key root file (list migrate! ...) (fn [db report stopped?] ...)):
+    ;; the file opened on a thread of the pool, brought up to date by the
+    ;; migrations it has not had, the work done and the file closed; work for
+    ;; one file is done in the order it was asked for
+    [(and (lib-head? x 'db/perform) (= 6 (length x)) (db-work? x))
+     (let* ([work (list-ref x 5)] [db (car (cadr work))] [here (cons (cons db "Db") locals)] [d (+ depth 1)]
+            [root (value (caddr x) locals depth)] [file (value (cadddr x) locals depth)] [ms (cdr (list-ref x 4))] [n (length ms)])
+       (line depth "perform_in(" (value (cadr x) locals depth) ", \"sqlite ${" root "} ${" file "}\") callback |stopped: @keep fn| {")
+       (in-closure
+         (line d (snake db) " = moi_database.open(" root ", " file ")")
+         (line d "try {")
+         (line (+ d 1) "version = moi_database.migrating(" (snake db) ", " n ")")
+         (for-each (lambda (m i)
+                     (line (+ d 1) "if version <= " i " {")
+                     (line (+ d 2) (fn-name m) "(" (snake db) ")")
+                     (line (+ d 2) "moi_database.migrated(" (snake db) ", " (+ i 1) ")")
+                     (line (+ d 1) "}"))
+                   ms (iota n))
+         (line (+ d 1) "moi_database.ready(" (snake db) ")")
+         (line (+ d 1) "given = no_part()")
+         (line (+ d 1) "if !holds(stopped) {")
+         (let ([given (part (caddr work) here (+ d 2))]) (line (+ d 2) "given = " given))
+         (line (+ d 1) "}")
+         (line (+ d 1) "moi_database.close(" (snake db) ")")
+         (line (+ d 1) "return given")
+         (line d "} catch why {")
+         (line (+ d 1) "moi_database.abandon(" (snake db) ")")
+         (line (+ d 1) "panic(why)")
+         (line d "}"))
+       (line depth "}"))]
     [(and (pair? x) (eq? (car x) 'write) (= 3 (length x))) (line depth "write_datum(" (snake (caddr x)) ", " (value-as (cadr x) "Datum" locals depth) ")")]
     [(and (pair? x) (eq? (car x) 'newline) (= 2 (length x))) (line depth "strbuilder.append(" (snake (cadr x)) ", \"\\n\")")]
     [(and (pair? x) (eq? (car x) 'hashtable-set!) (eq? #t (cadddr x))) (line depth (snake (cadr x)) ".push(" (value-as (caddr x) "int" locals depth) ")")]
@@ -2114,6 +2605,7 @@
           (or (eq? (hashtable-ref kinds (car x) #f) 'command)
               (and (eq? (hashtable-ref kinds (car x) #f) 'fn) (equal? (try (lambda () (type-of x locals))) "void"))))
      (line depth (value x locals depth))]
+    [(and (pair? x) (symbol? (car x)) (eq? (hashtable-ref kinds (car x) #f) 'fn)) (line depth (value x locals depth))]
     [(and (pair? x) (member (car x) '((lib after) (lib every))) (quoted? (cadr x)))
      (line depth (cadr (car x)) "_timer(" (word (cadr x)) ", " (value-as (caddr x) "float" locals depth) ")")]
     [(and (pair? x) (equal? (car x) '(lib cancel)) (quoted? (cadr x)))
@@ -2128,11 +2620,15 @@
 ;; (loop name ((i 0) ...) body): the variables, and body for as long as it
 ;; goes round by calling name. t is the type of what the function it ends
 ;; gives, or #f where nothing is wanted and it is only left.
+;; The loops around the one being written, each with what it goes round by: a
+;; loop in the last place of another may send that one round again
+(define outer-loops '())
 (define (loop-lines depth x locals t)
   (let*-values ([(locals body) (bind (list 'let (map (lambda (b t) (if (string=? t (type-of (cadr b) locals)) b (list (car b) (list 'typed t (cadr b))))) (caddr x) (loop-types x locals)) (cadddr x)) locals depth)])
     (let* ([name (cadr x)] [vars (map car (list-head locals (length (caddr x))))] [vars (reverse vars)])
       (define (again? x) (and (pair? x) (eq? (car x) name)))
-      (define (round? x) (and (pair? x) (not (eq? (car x) 'quote)) (or (again? x) (exists round? x))))
+      (define (outer? x) (and (pair? x) (symbol? (car x)) (assq (car x) outer-loops) #t))
+      (define (round? x) (and (pair? x) (not (eq? (car x) 'quote)) (or (again? x) (outer? x) (exists round? x))))
       (define (leave depth x locals)
         (if t (result depth x locals t)
             (begin (effect depth x locals) (line depth "break"))))
@@ -2148,6 +2644,13 @@
                                       [text (if early? (let ([r (temp)]) (let ([v (value (cdr e) locals depth r)]) (unless (string=? v r) (line depth r " = " v)) r)) #f)])
                                  (cons text (loop (cdr es) (cons (car e) before))))))])
              (for-each (lambda (e text) (line depth (snake (car e)) " = " (or text (let ([t (cdr (assq (car e) locals))]) (if (string=? t "float") (value-as (cdr e) t locals depth) (value (cdr e) locals depth)))))) next texts))]
+          ;; the loop around this one goes round: its own are given, and this one is left
+          [(outer? x)
+           (for-each (lambda (v a) (unless (eq? v a) (line depth (snake v) " = " (value a locals depth)))) (cdr (assq (car x) outer-loops)) (cdr x))
+           (line depth "break")]
+          ;; a loop in here that may send this one round
+          [(and (loop? x) (let mentions ([b (cadddr x)]) (and (pair? b) (not (eq? (car b) 'quote)) (or (eq? (car b) name) (exists mentions b)))))
+           (fluid-let ([outer-loops (cons (cons name vars) outer-loops)]) (loop-lines depth x locals t))]
           [(and (pair? x) (eq? (car x) 'let) (round? x))
            (let-values ([(locals body) (bind x locals depth)]) (turn depth body locals))]
           [(and (pair? x) (eq? (car x) 'begin) (round? x))
@@ -2204,6 +2707,18 @@
        (line depth "return " model))]
     [(and (pair? x) (eq? (car x) 'let) (or (effects? x) (loops? x)))
      (let-values ([(locals body) (bind x locals depth)]) (result depth body locals t))]
+    ;; (database/transaction db (fn [] (work ...))): all of it, or none of it
+    [(and (lib-head? x 'db/transaction) (= 3 (length x)) (thunk? (caddr x)) (not giving))
+     (let ([db (value (cadr x) locals depth)] [r (temp)])
+       (line depth "moi_database.begin(" db ")")
+       (line depth "try {")
+       (line (+ depth 1) r " = " (value (caddr (caddr x)) locals (+ depth 1)))
+       (line (+ depth 1) "moi_database.commit(" db ")")
+       (line (+ depth 1) "return " r)
+       (line depth "} catch why {")
+       (line (+ depth 1) "moi_database.rollback(" db ")")
+       (line (+ depth 1) "panic(why)")
+       (line depth "}"))]
     [(and giving (loops? x)) (untranslated depth x)]
     [(loop? x) (loop-lines depth x locals t)]
     ;; (guard (e [else ...]) ...): whatever is raised in there
@@ -2253,9 +2768,9 @@
      (result (+ depth 1) (caddr x) locals t)
      (line depth "}")
      (result depth (cadddr x) locals t)]
-    [(and (not giving) (ends? t "[]") (pair? x) (eq? (car x) 'quote) (or (vector? (cadr x)) (pair? (cadr x))))
+    [(and (not giving) (ends? t "[]") (pair? x) (eq? (car x) 'quote) (or (vector? (cadr x)) (pair? (cadr x))) (not (catalog? (cadr x))) (not (string=? t "Datum[]")))
      (let ([r (temp)])
-       (line depth r " = make([]" (elem t) ", 0)")
+       (line depth r " = make([]" (written (elem t)) ", 0)")
        (for-each (lambda (a) (line depth r ".push(" (value-as a (elem t) locals depth) ")")) (if (vector? (cadr x)) (vector->list (cadr x)) (cadr x)))
        (line depth "return " r))]
     [(eq? giving 'row)
@@ -2324,6 +2839,7 @@
   (when (symbol? name) (set! at-work name))
   (set! temps 0)
   (set! bound '())
+  (set! avoid (if (and (symbol? name) (memq head '(defn defview defmemo))) (words-called (hashtable-ref bodies name #f)) '()))
   (when (and (symbol? name) (memq head '(defn defview defmemo)) (types-given name))
     (set! bound (map cons (hashtable-ref params-of name #f) (types-given name))))
   (case head
@@ -2334,12 +2850,13 @@
      (line 0 (snake name) "() -> " (hashtable-ref types name #f) " { return " (value (hashtable-ref bodies name #f) '() 0) " }") (newline out)]
     ;; a value the app names: a var, given its value as the app starts
     [(def)
+     (if (eq? (hashtable-ref kinds name #f) 'fn) (emit-form (list 'defn name))
      (if (hashtable-ref aliases name #f) (begin (line 0 "// " name " is another name for one of moi's own.") (newline out))
      (let ([t (hashtable-ref types name #f)])
        (line 0 "var app_" (snake name) ": " (written t) (if (record-var? name '()) "? = none" (string-append " = " (zero t))))
        (line 0 (snake name) "_value() -> " (written t) " {")
        (result 1 (hashtable-ref bodies name #f) '() t)
-       (line 0 "}") (newline out)))]
+       (line 0 "}") (newline out))))]
     [(defn defview defmemo)
      (let ([params (hashtable-ref params-of name #f)] [ts (types-given name)] [body (hashtable-ref bodies name #f)])
        (cond
@@ -2446,7 +2963,7 @@
                           (cond [(not (pair? f)) (cons f #f)]
                                 [(eq? (cadr f) #f) (cons (car f) 'maybe)]
                                 [(equal? (cadr f) '(quote ())) (cons (car f) 'nil)]
-                                [else (cons (car f) (type-of (cadr f) '()))]))
+                                [else (cons (car f) (try (lambda () (type-of (expand-body '() (cadr f)) '()))))]))
                         (cddr x))])
        (for-each (lambda (f) (when (and (pair? f) (pair? (cadr f)) (eq? (car (cadr f)) 'quote) (symbol? (cadr (cadr f)))) (set! symbolic (cons (cons (capital name) (car f)) symbolic)))) (cddr x))
        (hashtable-set! records name (capital name))
@@ -2458,7 +2975,10 @@
     [(defcomputed) (keep! 'computed '() (expand-body '() (caddr x)))]
     [(def)
      (let ([body (expand-body '() (caddr x))])
-       (if (and (pair? body) (eq? (car body) 'lib)) (hashtable-set! aliases (called-here name) body) (keep! 'def '() body)))]
+       (cond [(and (pair? body) (eq? (car body) 'lib)) (hashtable-set! aliases (called-here name) body)]
+             ;; (def notes book-items): another name for a record's field
+             [(and (symbol? body) (hashtable-ref accessors body #f)) => (lambda (field) (keep! 'fn '(record) (list 'field 'record field)))]
+             [else (keep! 'def '() body)]))]
     [(defn)
      (let* ([params (caddr x)] [body (fluid-let ([inside (called-here name)]) (expand-body params (cons 'begin (cdddr x))))]
             [calls? (let applied? ([b body])
@@ -2469,6 +2989,9 @@
        (keep! (cond [(equal? params '(send!)) 'sender]   ; an effect: it is given moi's send!
                     [calls? 'inline]
                     [(and (pair? body) (eq? (car body) 'lambda) (= 1 (length (cadr body)))) 'command]
+                    ;; one that gives a function, or only hands what it is given to a word of moi's
+                    [(and (pair? body) (memq (car body) '(if let)) (made-function? body)) 'inline]
+                    [(and (pair? body) (pair? (car body)) (eq? (caar body) 'lib) (pair? params) (equal? (cdr body) params)) 'inline]
                     [else 'fn])
               params body))]
     [(defview)
@@ -2558,7 +3081,10 @@
         (let find ([i 0]) (and (<= (+ i n) (string-length text)) (or (string=? (substring text i (+ i n)) what) (find (+ i 1)))))))
     (apply string-append
       (append (map (lambda (m) (if (calls? (string-append (car m) ".")) (string-append "import " (cdr m) "\n") ""))
-                   '(("strbuilder" . "std.strbuilder") ("math" . "std.math") ("moi_forms" . "moi_forms") ("moi_sound" . "moi_sound") ("moi_csv" . "moi_csv") ("moi_datetime" . "moi_datetime") ("moi_pdf" . "moi_pdf") ("moi_swatches" . "moi_swatches")))
+                   '(("strbuilder" . "std.strbuilder") ("math" . "std.math") ("moi_forms" . "moi_forms") ("moi_sound" . "moi_sound") ("moi_csv" . "moi_csv") ("moi_datetime" . "moi_datetime") ("moi_pdf" . "moi_pdf") ("moi_swatches" . "moi_swatches")
+                     ("moi_i18n" . "moi_i18n") ("moi_database" . "moi_database")
+                     ;; aether-ui's build.sh links SQLite where a file in the program's own directory imports it
+                     ("moi_database" . "contrib.sqlite")))
               (list text)))))
 (define (translate dir)
   (let* ([config (read-all (string-append dir "/port.inc"))]
@@ -2571,6 +3097,7 @@
     (for-each (lambda (tag) (hashtable-set! tags tag '("float" "float" "float" "float"))) '(drag drag-end))   ; what gestures is given
     (for-each (lambda (tag) (hashtable-set! tags tag '("float" "float"))) '(tap long-press))
     (hashtable-set! tags 'window '("int" "string" "int" "int"))   ; (window id kind a b)
+    (for-each (lambda (tag) (hashtable-set! tags tag '("string"))) '(open-url open-file))   ; a link the app is opened by
     (for-each (lambda (pair) (hashtable-set! types (car pair) (cadr pair))) (cond [(assq 'types config) => cdr] [else '()]))
     (let* ([files (library-files source (cdar forms))]
            [_ (set! own-errors (errors-in (cons forms (map read-moi files))))]
@@ -2679,7 +3206,7 @@
           (vector-for-each
             (lambda (name fields)
               (line 0 "struct " name " { "
-                    (join (map (lambda (f) (string-append (snake (car f)) ": " (field-type (or (cdr f) (fail "no type for " name "'s " (car f) ": say it in port.inc"))))) fields) ", ")
+                    (join (map (lambda (f) (string-append (snake (car f)) ": " (written (field-type (or (cdr f) (fail "no type for " name "'s " (car f) ": say it in port.inc")))))) fields) ", ")
                     " }")
               (newline out))
             names fields))
@@ -2693,11 +3220,12 @@
           (for-each (lambda (lib) (set! renamed (car lib)) (for-each emit-form (cdr lib)) (set! renamed '())) libraries)
           (for-each emit-form (cdr forms))
           (same-lines!)
+          (travel-lines!)
           (line 0 "main() {")
           (for-each (lambda (name) (line 1 "app_" (snake name) " = " (snake name) "_value()"))
                     (apply append
                       (map (lambda (part)
-                             (filter (lambda (n) (not (hashtable-ref aliases n #f)))
+                             (filter (lambda (n) (and (not (hashtable-ref aliases n #f)) (eq? (hashtable-ref kinds n #f) 'def)))
                                (map (lambda (form) (cond [(assq (cadr form) (car part)) => cdr] [else (cadr form)])) (filter (lambda (form) (and (pair? form) (eq? (car form) 'def))) (cdr part)))))
                            (append libraries (list (cons '() (cdr forms)))))))
           (unless literal (line 1 "app_model = " (value initial '() 1)))

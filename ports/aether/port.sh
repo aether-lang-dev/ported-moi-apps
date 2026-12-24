@@ -33,6 +33,16 @@
 #      "step" ...) is a run of its own, that starts with the files in that
 #      directory of the port's; and an app with data is started once more
 #      on what the last step of each run left.
+#      An app that keeps its files in the user's preferences directory, as
+#      Folio does, is told a name to keep them by, (store "FOLIO_STORE"),
+#      and each side a home of its own for the run, so that nothing of the
+#      user's is touched: CFFIXED_USER_HOME, which CoreFoundation and so
+#      SDL take for the home on macOS, and XDG_DATA_HOME elsewhere. Its
+#      fixtures go where the app keeps its files, and one named x.db.sql
+#      is made the SQLite file x.db by the sqlite3 command.
+#      An SQLite file is not compared byte for byte, since SQLite writes
+#      its own version in it: what is in it is, as sqlite3's .dump says it,
+#      with the version of its schema.
 #      What the app writes in the host's log (moi/log-line) is compared too,
 #      and what it puts on the clipboard.
 #
@@ -107,7 +117,7 @@ translator "ports/aether/$APP"
 MODULE="$(sed -n 's/^(module "\([^"]*\)")$/\1/p' "$PORT/port.inc")"
 ln -sf ../moi_ui.ae ../moi_theme.ae "$PORT/"
 # the packages here that the port imports
-for PACKAGE in $(sed -n 's/^import \(moi_[a-z]*\)$/\1/p' "$PORT/$MODULE.ae"); do
+for PACKAGE in $(sed -n 's/^import \(moi_[a-z0-9]*\)$/\1/p' "$PORT/$MODULE.ae"); do
     ln -sfn "../packages/$PACKAGE" "$PORT/$PACKAGE"
     # one that makes elements imports moi_ui.ae, which Aether looks for beside it
     if grep -q '^import moi_ui' "$HERE/packages/$PACKAGE/module.ae"; then
@@ -150,12 +160,26 @@ command -v cmake >/dev/null && command -v ninja >/dev/null || {
 export MOI_CLOCK=1710936000
 FILES="$PORT/build/files"
 DATA="$(sed -n 's/^(data "\([A-Z_]*\)")$/\1/p' "$PORT/port.inc")"
+# an app that keeps its files in the preferences directory: the name it is
+# told to keep them by, and where under a home SDL then has them
+STORE="$(sed -n 's/^(store "\([A-Z_]*\)")$/\1/p' "$PORT/port.inc")"
+case "$(uname -s)" in Darwin) KEPT="Library/Application Support/moi/check" ;; *) KEPT="share/moi/check" ;; esac
+[ -z "$STORE" ] || command -v sqlite3 >/dev/null || { echo "port.sh: what is in an SQLite file is compared by the sqlite3 command: install it" >&2; exit 1; }
 FIXTURES="fixtures"
 check() {
     rm -rf "$FILES"
     for SIDE in moi port; do
         mkdir -p "$FILES/$SIDE"
-        if [ -d "$PORT/$FIXTURES" ]; then cp -R "$PORT/$FIXTURES/." "$FILES/$SIDE/"; fi
+        if [ -n "$STORE" ]; then
+            if [ -d "$PORT/$FIXTURES" ]; then
+                mkdir -p "$FILES/$SIDE/$KEPT"
+                cp -R "$PORT/$FIXTURES/." "$FILES/$SIDE/$KEPT/"
+                find "$FILES/$SIDE/$KEPT" -name '*.db.sql' | while IFS= read -r SQL; do
+                    sqlite3 "${SQL%.sql}" < "$SQL" || { echo "port.sh: sqlite3 did not make ${SQL%.sql}" >&2; exit 1; }
+                    rm -f "$SQL"
+                done
+            fi
+        elif [ -d "$PORT/$FIXTURES" ]; then cp -R "$PORT/$FIXTURES/." "$FILES/$SIDE/"; fi
     done
     compare "$@"
 }
@@ -163,9 +187,9 @@ check() {
 compare() {
     # his host opens no window for --smoke, and SDL's dummy driver shows none
     # that the app opens; nor is any sound heard from its dummy one
-    (cd "$ROOT/build/$HOST/native" && env ${DATA:+"$DATA=$FILES/moi"} SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy MOI_FILES="$FILES/moi" MOI_ORACLE_SIZE="360 640" MOI_ORACLE_STEPS="$*" ./moi --smoke 2>"$PORT/build/moi.err") > "$PORT/build/moi.layout" || {
+    (cd "$ROOT/build/$HOST/native" && env ${DATA:+"$DATA=$FILES/moi"} ${STORE:+"$STORE=check"} ${STORE:+"CFFIXED_USER_HOME=$FILES/moi"} ${STORE:+"XDG_DATA_HOME=$FILES/moi/share"} SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy MOI_FILES="$FILES/moi" MOI_ORACLE_SIZE="360 640" MOI_ORACLE_STEPS="$*" ./moi --smoke 2>"$PORT/build/moi.err") > "$PORT/build/moi.layout" || {
         cat "$PORT/build/moi.layout" >&2; echo "port.sh: moi's own run of the app failed, after: $*" >&2; exit 1; }
-    env ${DATA:+"$DATA=$FILES/port"} MOI_FILES="$FILES/port" MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout" 2>"$PORT/build/port.err" || {
+    env ${DATA:+"$DATA=$FILES/port"} ${STORE:+"$STORE=check"} ${STORE:+"CFFIXED_USER_HOME=$FILES/port"} ${STORE:+"XDG_DATA_HOME=$FILES/port/share"} MOI_FILES="$FILES/port" MOI_DUMP=" $*" "$PORT/build/$APP" > "$PORT/build/port.layout" 2>"$PORT/build/port.err" || {
         cat "$PORT/build/port.err" >&2; echo "port.sh: the port's run failed, after: $*" >&2; exit 1; }
     diff "$PORT/build/moi.layout" "$PORT/build/port.layout" || {
         echo "port.sh: the port's layout (>) is not moi's (<), after: $*" >&2; exit 1; }
@@ -175,12 +199,18 @@ compare() {
     grep '^moi: ' "$PORT/build/port.err" > "$PORT/build/port.log" || true
     diff "$PORT/build/moi.log" "$PORT/build/port.log" || {
         echo "port.sh: what the port wrote in the log (>) is not what moi wrote (<), after: $*" >&2; exit 1; }
+    # what is in an SQLite file, as text: the file itself has SQLite's version in it
+    find "$FILES/moi" "$FILES/port" -name '*.db' | while IFS= read -r DB; do
+        { sqlite3 "$DB" .dump; echo "-- schema version $(sqlite3 "$DB" 'PRAGMA user_version')"; } > "$DB.dump" 2>&1 || true
+    done
     # what the app has written, byte for byte, and that it has written nothing else
-    if ! diff -r "$FILES/moi" "$FILES/port" > "$PORT/build/files.diff" 2>&1; then
+    if diff -r -x '*.db' "$FILES/moi" "$FILES/port" > "$PORT/build/files.diff" 2>&1; then
+        find "$FILES" -name '*.db.dump' -exec rm -f {} +
+    else
         # a file only one side has, one that differs, or a binary one that does,
         # which diff only says; and how long each is, or that it is not there
         cat "$PORT/build/files.diff" >&2
-        (cd "$FILES" && find moi port -type f | sed 's/^[a-z]*\///' | sort -u) | while IFS= read -r NAME; do
+        (cd "$FILES" && find moi port -type f ! -name '*.db' | sed 's/^[a-z]*\///' | sort -u) | while IFS= read -r NAME; do
             cmp -s "$FILES/moi/$NAME" "$FILES/port/$NAME" && continue
             for SIDE in moi port; do
                 if [ -f "$FILES/$SIDE/$NAME" ]; then SIZE="$(wc -c < "$FILES/$SIDE/$NAME" | tr -d ' ') bytes"; else SIZE="not there"; fi
@@ -204,7 +234,7 @@ run() {
     done
     ELEMENTS="$(grep -c -v -E '^(paint|rect|label|path|image|shadow|sound|dialog|window) ' "$PORT/build/moi.layout" || true)"
     # an app that keeps files, started again on the ones it has
-    if [ -n "$DATA" ]; then compare; fi
+    if [ -n "$DATA$STORE" ]; then compare; fi
 }
 set -f   # a step is no pattern for the shell
 # shellcheck disable=SC2086

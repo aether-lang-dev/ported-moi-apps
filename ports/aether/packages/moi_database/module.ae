@@ -1,0 +1,188 @@
+// moi_database -- an app's own SQLite file, opened, brought up to date and
+// asked: what Folio uses of moi/database, on Aether's contrib.sqlite.
+//
+//   db = moi_database.open(root, "folio.db")
+//   version = moi_database.migrating(db, 1)       // inside a transaction
+//   if version <= 0 { create_tables(db)  moi_database.migrated(db, 1) }
+//   moi_database.ready(db)
+//   moi_database.execute(db, "INSERT INTO note(title) VALUES(?)", [text_part("A note")])
+//   rows = moi_database.query(db, "SELECT id, title FROM note", [])   // each a vector
+//   moi_database.close(db)
+//
+// moi's open-database takes a list of migrations and runs those the file has
+// not had, each followed by the version it brings the file to, all in one
+// transaction; here those steps are words, and tools/aether.ss writes them out
+// around the app's own migrations. A value is bound as moi binds it: text, a
+// whole number, a fraction, true or false as 1 or 0, and the symbol sql-null.
+// A row is a vector of its columns' values, as moi's is. What goes wrong is a
+// panic, with SQLite's own words where it has some, as it is an error raised
+// in moi.
+//
+// Not here: blobs, define-entity and what is made of it (create-table!,
+// save!, find-by-id, all, delete-by-id!, query-entities), last-insert-id, and
+// moi's refusal of a path that is linked or is no plain name.
+//
+// It knows moi_ui.ae, whose Part a value and a row are.
+//
+// Translated in part from moi (scheme/moi/private/sqlite.sls, scheme/moi/database.sls),
+// Copyright (c) 2026 Mohammadreza Hajianpour. Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE at the root of this tree.
+
+import moi_ui (*)
+import contrib.sqlite
+import std.heap
+import std.string (string_length, string_char_at, string_index_of)
+
+exports ( open, close, abandon, migrating, migrated, ready, begin, commit, rollback, execute, query )
+
+// A connection: SQLite's own, and how many transactions deep it is
+struct Conn { handle: ptr, depth: int }
+
+// (open-database root file ...), less its migrations: the file root/file,
+// made if it is not there
+open(root: string, file: string) -> ptr {
+    if file == "" || string_char_at(file, 0) == 47 || string_index_of(file, "..") >= 0 { panic("resolve: invalid relative path ${file}") }
+    handle, err = sqlite.open("${root}/${file}")
+    if err != "" { panic("open-database: ${err}") }
+    // as moi's host opens it: one that is busy is waited for a quarter of a second
+    sqlite.exec(handle, "PRAGMA busy_timeout = 250")
+    c = heap.new(Conn)
+    c.handle = handle
+    c.depth = 0
+    return c as ptr
+}
+
+// (close! db)
+close(db: ptr) {
+    c = db as *Conn
+    if c.depth != 0 { panic("close!: transaction still active") }
+    err = sqlite.close(c.handle)
+    if err != "" { panic("close!: ${err}") }
+    heap.free(c)
+}
+
+// What is left of a connection that something went wrong on: whatever it
+// was in the middle of undone, and the file closed
+abandon(db: ptr) {
+    c = db as *Conn
+    if c.depth > 0 { sqlite.exec(c.handle, "ROLLBACK") }
+    c.depth = 0
+    sqlite.close(c.handle)
+    heap.free(c)
+}
+
+// The transaction the migrations are run in, begun, and the version the file
+// is at: how many of count migrations it has had
+migrating(db: ptr, count: int) -> int {
+    begin(db)
+    rows = query(db, "PRAGMA user_version", [])
+    version = rows[0].parts[0].n
+    if version < 0 || version > count { panic("open-database: unsupported schema version ${version}") }
+    return version
+}
+
+// A migration has been run: the version the file is at now
+migrated(db: ptr, version: int) { execute(db, "PRAGMA user_version = ${version}", []) }
+
+// The migrations are done, and kept
+ready(db: ptr) { commit(db) }
+
+// (database/transaction db thunk), in three words: begin, then commit when
+// what is done in it is done, or rollback when it went wrong. One inside
+// another is a savepoint.
+begin(db: ptr) {
+    c = db as *Conn
+    execute(db, if c.depth == 0 { "BEGIN IMMEDIATE" } else { "SAVEPOINT moi_${c.depth}" }, [])
+    c.depth = c.depth + 1
+}
+
+commit(db: ptr) {
+    c = db as *Conn
+    if c.depth < 1 { panic("transaction: none is open") }
+    execute(db, if c.depth == 1 { "COMMIT" } else { "RELEASE moi_${c.depth - 1}" }, [])
+    c.depth = c.depth - 1
+}
+
+// Some errors have undone the transaction already: what SQLite says of that is not asked
+rollback(db: ptr) {
+    c = db as *Conn
+    if c.depth < 1 { return }
+    c.depth = c.depth - 1
+    if c.depth == 0 { sqlite.exec(c.handle, "ROLLBACK") }
+    else {
+        sqlite.exec(c.handle, "ROLLBACK TO moi_${c.depth}")
+        sqlite.exec(c.handle, "RELEASE moi_${c.depth}")
+    }
+}
+
+// A statement made ready, with what it is given bound to its ?s
+prepared(c: *Conn, sql: string, given: Part[]) -> ptr {
+    stmt, err = sqlite.prepare(c.handle, sql)
+    if err != "" { panic("prepare: ${err}") }
+    if sqlite.bind_parameter_count(stmt) != given.len {
+        sqlite.finalize(stmt)
+        panic("bind: incorrect number of parameters ${sqlite.bind_parameter_count(stmt)}")
+    }
+    for i in 0..given.len {
+        v = given[i]
+        bound = ""
+        if is_symbol(v, "sql-null") { bound = sqlite.bind_null(stmt, i + 1) }
+        else if is_bool(v) { bound = sqlite.bind_int(stmt, i + 1, v.n) }
+        else if is_int(v) && ((v.f as long) as float) == v.f { bound = sqlite.bind_int64(stmt, i + 1, v.f as long) }
+        else if is_int(v) { bound = sqlite.bind_double(stmt, i + 1, v.f) }
+        else if is_text(v) { bound = sqlite.bind_text(stmt, i + 1, v.s) }
+        else { bound = "unsupported SQL parameter" }
+        if bound != "" {
+            sqlite.finalize(stmt)
+            panic("bind: ${bound}")
+        }
+    }
+    return stmt
+}
+
+// (database/execute! db sql value ...): how many rows it changed
+execute(db: ptr, sql: string, given: Part[]) -> int {
+    c = db as *Conn
+    stmt = prepared(c, sql, given)
+    if sqlite.column_count(stmt) > 0 {
+        sqlite.finalize(stmt)
+        panic("database: use query for this statement")
+    }
+    rc, err = sqlite.step(stmt, c.handle)
+    while rc == sqlite.SQLITE_ROW { rc, err = sqlite.step(stmt, c.handle) }
+    sqlite.finalize(stmt)
+    if rc != sqlite.SQLITE_DONE { panic("step: ${err}") }
+    return sqlite.changes(c.handle)
+}
+
+// (database/query db sql value ...): the rows, each a vector of its values
+query(db: ptr, sql: string, given: Part[]) -> Part[] {
+    c = db as *Conn
+    stmt = prepared(c, sql, given)
+    count = sqlite.column_count(stmt)
+    if count == 0 {
+        sqlite.finalize(stmt)
+        panic("database: use execute! for this statement")
+    }
+    rows = make([]Part, 0)
+    rc, err = sqlite.step(stmt, c.handle)
+    while rc == sqlite.SQLITE_ROW {
+        cells = make([]Part, 0)
+        for i in 0..count {
+            kind = sqlite.column_type(stmt, i)
+            if kind == sqlite.SQLITE_INTEGER { cells.push(float_part(sqlite.column_int64(stmt, i) as float)) }
+            else if kind == sqlite.SQLITE_FLOAT { cells.push(float_part(sqlite.column_double(stmt, i))) }
+            else if kind == sqlite.SQLITE_TEXT { cells.push(text_part("${sqlite.column_text(stmt, i)}")) }
+            else if kind == sqlite.SQLITE_NULL { cells.push(symbol_part("sql-null")) }
+            else {
+                sqlite.finalize(stmt)
+                panic("column: a blob is not read here")
+            }
+        }
+        rows.push(vector_part(cells))
+        rc, err = sqlite.step(stmt, c.handle)
+    }
+    sqlite.finalize(stmt)
+    if rc != sqlite.SQLITE_DONE { panic("step: ${err}") }
+    return rows
+}

@@ -38,16 +38,17 @@ import std.heap
 import std.math
 import std.mem
 import std.mem (ptr_to_long, long_to_ptr)
-import std.os (argv0, os_getenv, getpid, kill, now_monotonic_ms, now_unix_ms, platform, spawn_proc, wait)
+import std.os (argv0, os_getenv, getpid, kill, now_monotonic_ms, now_unix_ms, platform, spawn_proc, wait, args_count, args_get)
 import std.os (exec as os_exec)
 import std.io (stderr_write)
 import std.path (dirname)
 import std.strbuilder
 import std.string
 import std.string (string_split, string_array_size, string_array_get, string_array_free, string_get_float, string_get_long,
-                   string_length, string_char_at, string_substring, string_trim, string_get_int, string_replace_all)
+                   string_length, string_char_at, string_substring, string_trim, string_get_int, string_replace_all, string_to_upper)
 import std.sync
 import std.unicode (grapheme_len, grapheme_substring)
+import std.unicode (casefold as unicode_casefold)
 import std.worker
 
 extern box_closure(f: fn) -> ptr
@@ -97,7 +98,13 @@ exports (
     post, battery, accelerometer, close_sensor, log_line, hovered_element, focused_element,
     inset_box, canvas_rectangle, canvas_gradient_rect, canvas,
     Pair, curve_named, floats_part, floats_of, same_floats, fixed_places,
-    theme_tone, theme_type_size, theme_radius
+    theme_tone, theme_type_size, theme_radius,
+    vector_part, is_vector, copy_part, same_part, maybe_text_part, text_or_none, message_part, message_of, maybe_message_part, message_or_none,
+    datum_text, read_text_datum, has_text, fold_case, upper_case, all_digits, previous_grapheme, focus_visible,
+    nav_screen, nav_id, nav_name, nav_argument, nav_state, nav_start, nav_current, nav_push, nav_back, nav_set_state,
+    nav_handle, nav_gesture, nav_snapshot, nav_restore, nav_link_parts, nav_transition, same_nav, nav_tabs, nav_host,
+    modal_layer, modal_page, modal_panel, safe_content, loading_status, loaded_content, sheet_panel, chip, search_field, text_area,
+    accessible_name, measured_column, revised, open_root, perform_in, flush_work
 )
 
 // A message, as moi's is a list: its tag, and what it carries. A part is a
@@ -115,6 +122,7 @@ const p_list = 3
 const p_symbol = 4
 const p_end = 5
 const p_other = 6
+const p_vector = 7
 
 int_part(n: int) -> Part { return Part { kind: p_number, n: n, f: n as float, s: "", parts: [] } }
 float_part(f: float) -> Part { return Part { kind: p_number, n: f as int, f: f, s: "", parts: [] } }
@@ -138,6 +146,33 @@ rows_part(rows: string[][]?) -> Part {
     return Part { kind: p_list, n: 0, f: 0.0, s: "", parts: parts }
 }
 no_part() -> Part { return bool_part(false) }
+// #(a b c): Scheme's vector, which is written so and is no list
+vector_part(xs: Part[]) -> Part {
+    own = make([]Part, 0)
+    for x in xs { own.push(x) }
+    return Part { kind: p_vector, n: 0, f: 0.0, s: "", parts: own }
+}
+is_vector(p: Part) -> bool { return p.kind == p_vector }
+// (vector-copy v): another of the same, whose places are its own
+copy_part(p: Part) -> Part {
+    own = make([]Part, 0)
+    for x in p.parts { own.push(x) }
+    return Part { kind: p.kind, n: p.n, f: p.f, s: p.s, parts: own }
+}
+// (equal? a b), of any two
+same_part(a: Part, b: Part) -> bool {
+    return a.kind == b.kind && a.f == b.f && a.n == b.n && a.s == b.s && same_parts(a.parts, b.parts)
+}
+// Some text, or moi's #f where there is none; and a message, or #f
+maybe_text_part(s: string?) -> Part { return if s == none { no_part() } else { text_part(s!) } }
+text_or_none(p: Part) -> string? { return if p.kind == p_text || p.kind == p_symbol { p.s } else { none } }
+message_part(m: Msg) -> Part { return list_part([text_part(m.tag), list_part(m.parts)]) }
+message_of(p: Part) -> Msg { return msg_of(p.parts[0].s, p.parts[1].parts) }
+maybe_message_part(m: Msg?) -> Part { return if m == none { no_part() } else { message_part(m!) } }
+message_or_none(p: Part) -> Msg? {
+    if p.kind != p_list { return none }
+    return message_of(p)
+}
 maybe_part(n: int?) -> Part { return if n == none { no_part() } else { int_part(n!) } }
 symbol_part(s: string) -> Part { return Part { kind: p_symbol, n: 0, f: 0.0, s: s, parts: [] } }
 // The number a part is, or none for moi's #f
@@ -234,6 +269,7 @@ const k_radio = 15
 const k_slider = 16
 const k_progress = 17
 const k_canvas = 18
+const k_backdrop = 19
 
 // An element of the view as last described. wset and hset say what size
 // gave it: 0 nothing, 1 #f, 2 a length or a share (ww, wlo, whi).
@@ -251,6 +287,7 @@ struct El {
     valign: string, theme: string, ftype: string, dx: float, dy: float,
     num: float, low: float, high: float, step: float, group: string,
     path: string, autofocus: bool, submit: Msg, back: Msg, request: int, amount: float, token: int, limit: float,
+    passes: bool, multi: bool, measured: bool, part: string,
     x: float, y: float, w: float, h: float
 }
 
@@ -390,6 +427,7 @@ make_el(p: int, k: int, key: string, name: string, pad: float, align: string, ic
         valign: "", theme: p_theme, ftype: p_ftype, dx: p_dx, dy: p_dy,
         num: 0.0, low: 0.0, high: 0.0, step: 0.0, group: "",
         path: "", autofocus: p_autofocus, submit: p_submit, back: p_back, request: p_request, amount: p_amount, token: p_token, limit: 0.0,
+        passes: false, multi: false, measured: false, part: "",
         x: 0.0, y: 0.0, w: 0.0, h: 0.0
     }
     if p_keyed { e.key = p_key }
@@ -900,6 +938,56 @@ scroll_indicators(_ctx: ptr, mode: string) -> int { return h_of(_ctx) }
 // (tree/live-region flag el): a change to it is read out. Nothing reads here.
 live_region(_ctx: ptr, flag: bool) -> int { return h_of(_ctx) }
 
+// private/heights.sls locate: how many whole rows are before a place
+rows_before(heights: float[], y: float) -> int {
+    n = 0
+    left = y
+    for v in heights {
+        if v > left { return n }
+        left = left - v
+        n = n + 1
+    }
+    return n
+}
+
+// private/heights.sls offset: how far down row end begins
+rows_height(heights: float[], end: int) -> float {
+    total = 0.0
+    for i in 0..end { total = total + heights[i] }
+    return total
+}
+
+// A measured lazy column's rows as they were last laid out, by its path: what
+// said they were the same rows, how many, how wide, the estimate, the padding
+// above, how far it could scroll, each row's height and each row's key
+var mz_path: string[] = []
+var mz_sig: string[] = []
+var mz_count: int[] = []
+var mz_width: float[] = []
+var mz_est: float[] = []
+var mz_top: float[] = []
+var mz_limit: float[] = []
+var mz_heights: float[][] = []
+var mz_keys: string[][] = []
+
+// The functions that say a measured lazy column's row's key: the element, and the function
+var lk_h: int[] = []
+var lk_fn: ptr[] = []
+row_key(h: int, i: int) -> string {
+    for j in 0..lk_h.len {
+        if lk_h[j] == h { return key_said(lk_fn[j], i) }
+    }
+    return ""
+}
+key_said(f: fn, i: int) -> string {
+    let key: string = call(f, i)
+    return key
+}
+
+call_row(f: fn, i: int, width: float) { f(i, width) }
+call_part(f: fn, p: Part) { f(p) }
+ctx_of(h: int) -> ptr { return long_to_ptr(h as long) }
+
 row_fn(h: int) -> ptr {
     for i in 0..lz_h.len { if lz_h[i] == h { return lz_fn[i] } }
     return null
@@ -1164,6 +1252,7 @@ var jb_key: string[] = []
 var jb_id: int[] = []
 var jb_flag: ptr[] = []
 var jb_due: long[] = []
+var jb_over: ptr[] = []
 var mu_serial = 0
 
 // With no window, what comes in waits here for the step that asks for it
@@ -1212,26 +1301,71 @@ perform(key: string, work: @keep fn) {
     })
 }
 
+// Work that is done in the order it was asked for, with the rest of its lane:
+// moi's (database/perform ...), whose lane is the file. Each is given a turn,
+// and waits until those before it are done.
+var ln_name: string[] = []
+var ln_done: ptr[] = []
+var ln_next: long[] = []
+perform_in(key: string, lane_name: string, work: @keep fn(@keep fn) -> Part) {
+    at = -1
+    for i in 0..ln_name.len { if ln_name[i] == lane_name { at = i } }
+    if at < 0 {
+        at = ln_name.len
+        ln_name.push(lane_name)
+        ln_done.push(sync.atomic_new(0))
+        ln_next.push(0)
+    }
+    turn = ln_next[at]
+    ln_next[at] = turn + 1
+    start_work(key, 0.0, work, ln_done[at], turn)
+}
+
+// (async/flush key seconds), which moi's stop asks for: what that work has
+// not done yet is waited for, so long at most. Its message is not given to the
+// app, which is ending.
+flush_work(key: string, secs: float) {
+    limit = now_monotonic_ms() + (ceil(secs * 1000.0) as long)
+    for i in 0..jb_key.len {
+        if jb_key[i] == key {
+            while sync.atomic_load(jb_over[i]) == 0 {
+                if now_monotonic_ms() >= limit { panic("flush: shutdown deadline elapsed ${key}") }
+                sleep(1)
+            }
+            if sync.atomic_load(jb_over[i]) == 2 { panic("flush: ${key} failed") }
+        }
+    }
+}
+
 // The same with a time limit, in seconds, for work that asks whether to stop.
 // When the time is up the message is (worker key timeout #f), and what the
 // work gives after that is dropped.
 perform_for(key: string, secs: float, work: @keep fn(@keep fn) -> Part) { start_work(key, secs, work) }
 
-start_work(key: string, secs: float, work: @keep fn(@keep fn) -> Part) {
+start_work(key: string, secs: float, work: @keep fn(@keep fn) -> Part, gate: @keep ptr = null, turn: long = 0) {
     cancel_work(key)
     mu_serial = mu_serial + 1
     id = mu_serial
     flag = sync.atomic_new(0)
+    // 1 when it is done, 2 when it failed: kept for good, as flush may ask
+    over = sync.atomic_new(0)
     let due: long = 0
     if secs > 0.0 { due = now_monotonic_ms() + (ceil(secs * 1000.0) as long) }
     jb_key.push(key)
     jb_id.push(id)
     jb_flag.push(flag)
     jb_due.push(due)
+    jb_over.push(over)
     stop = || { return sync.atomic_load(flag) != 0 || past(due) }
     started = worker.run(|| {
+        // its turn in its lane, if it has one
+        if gate != null { while sync.atomic_load(gate) < turn { sleep(1) } }
         // stopped before it began: not begun
-        if sync.atomic_load(flag) != 0 { return null }
+        if sync.atomic_load(flag) != 0 {
+            if gate != null { sync.atomic_add(gate, 1) }
+            sync.atomic_store(over, 1)
+            return null
+        }
         outcome = "done"
         value = no_part()
         try {
@@ -1241,6 +1375,8 @@ start_work(key: string, secs: float, work: @keep fn(@keep fn) -> Part) {
             outcome = "failed"
             value = text_part(why)
         }
+        if gate != null { sync.atomic_add(gate, 1) }
+        sync.atomic_store(over, if outcome == "done" { 1 } else { 2 })
         return boxed(list_part([text_part(outcome), value]))
     }, |r: ptr| { worked(key, id, flag, r) })
     if !started { panic("perform: no thread for ${key}") }
@@ -1608,6 +1744,8 @@ describe() {
     fe_msg = make([]string, 0)
     lz_h = make([]int, 0)
     lz_fn = make([]ptr, 0)
+    lk_h = make([]int, 0)
+    lk_fn = make([]ptr, 0)
     pt_h = make([]int, 0)
     pt_fn = make([]ptr, 0)
     an_h = make([]int, 0)
@@ -1646,6 +1784,22 @@ describe() {
     mu_in_view = true
     root_el() { call0(mu_render) }
     mu_in_view = false
+    // tree.sls modal-layer: with a panel up, what is under it takes no
+    // input, and going back is the panel's dismissal
+    for i in 0..els.len {
+        if els[i].part == "panel" {
+            over = els[i].parent
+            els[over - 1].back = els[over - 1].msg
+            for j in 0..els.len { if els[j].parent == over && els[j].part == "page" { els[j].inert = true } }
+        }
+    }
+    // tree.sls inherit-actions: what wraps a page is asked to go back as the page is
+    i = els.len
+    while i > 0 {
+        i = i - 1
+        up = els[i].parent
+        if up > 0 && els[i].back.tag != "" && els[up - 1].passes && els[up - 1].back.tag == "" { els[up - 1].back = els[i].back }
+    }
     place(1, 0.0, 0.0, mu_w as float, mu_h as float, 0)
     mu_order = make([]int, 0)
     in_order(1)
@@ -1668,6 +1822,11 @@ describe() {
     sc_pos = poss
     sc_asked = asked
     sc_token = tokens
+    for i in 0..mz_path.len {
+        here = false
+        for e in els { if e.kind == k_lazy && e.path == mz_path[i] { here = true } }
+        if !here { mz_path[i] = "" }
+    }
     // the first new one that asks for the keyboard has it
     offered = make([]string, 0)
     given = false
@@ -1857,6 +2016,9 @@ environment(name: string) -> string? {
 // keeps an app's files for the user, made if it is not there
 preferences_directory(app: string) -> string {
     home = os_getenv("HOME")
+    // CoreFoundation, which SDL asks on macOS, takes this for the user's home when it is set
+    fixed_home = os_getenv("CFFIXED_USER_HOME")
+    if platform() == "darwin" && fixed_home != null && string_length(fixed_home) > 0 { home = fixed_home }
     dir = "${home}/Library/Application Support"
     if platform() != "darwin" {
         dir = "${home}/.local/share"
@@ -1959,8 +2121,9 @@ read_datum(p: *Source) -> Part {
         next = if p.at + 1 < p.codes.len { p.codes[p.at + 1] } else { -1 }
         if next == 40 {
             p.at = p.at + 2
-            read_list(p, 41)
-            return datum(p_other, 0.0, "", [])
+            inside = read_list(p, 41)
+            if inside.kind != p_list { return datum(p_other, 0.0, "", []) }
+            return datum(p_vector, 0.0, "", inside.parts)
         }
         p.at = p.at + 1
         name, _ = read_token(p, true)
@@ -2138,8 +2301,8 @@ write_datum(out: ptr, x: Part) {
     else if x.kind == p_bool { strbuilder.append(out, if x.n != 0 { "#t" } else { "#f" }) }
     else if x.kind == p_symbol { strbuilder.append(out, x.s) }
     else if x.kind == p_text { write_text_in(out, x.s) }
-    else if x.kind == p_list {
-        strbuilder.append(out, "(")
+    else if x.kind == p_list || x.kind == p_vector {
+        strbuilder.append(out, if x.kind == p_vector { "#(" } else { "(" })
         for i in 0..x.parts.len {
             if i > 0 { strbuilder.append(out, " ") }
             write_datum(out, x.parts[i])
@@ -2166,6 +2329,17 @@ write_text_in(out: ptr, s: string) {
         } else { strbuilder.append_codepoint(out, c) }
     }
     strbuilder.append(out, "\"")
+}
+
+// (write x) into a string, and (read (open-input-string text)): the first thing in it
+datum_text(x: Part) -> string {
+    out = strbuilder.new(0)
+    write_datum(out, x)
+    return strbuilder.finish(out)
+}
+read_text_datum(text: string) -> Part {
+    src = Source { codes: chars(text), at: 0 }
+    return read_datum(&src)
 }
 
 // (haptic-effect): a tap felt in the hand. aether-ui has no word for it
@@ -2760,6 +2934,15 @@ aligned(align: string, room: float) -> float {
 child_shares(parent: int, c: int, width: float, axis: int, across: bool) -> Share {
     e = els[c - 1]
     pk = els[parent - 1].kind
+    // tree.sls constrain-like: a modal's panel is as wide and as high as what is in it says
+    if e.part == "panel" {
+        inner = kids_of(c)
+        if inner.len > 0 {
+            k0 = els[inner[0] - 1]
+            if across { return dimension(k0.wset, k0.ww, k0.wlo, k0.whi) }
+            return dimension(k0.hset, k0.hw, k0.hlo, k0.hhi)
+        }
+    }
     if !across && e.hset == 0 && e.compact { return fixed(measure(c, false, width)) }
     runs = (axis == 1 && pk == k_column) || (axis == 2 && pk == k_row)
     if runs && is_container(e.kind) {
@@ -2819,6 +3002,149 @@ place(h: int, x0: float, y0: float, w: float, hh: float, axis: int) {
             pos = lane(h, over)
             place(c, x + e.ps, y + e.pt - pos, cw, fmax(0.0, hh + over - e.pt - e.pb), 1)
         }
+    } else if k == k_field {
+        // tree.sls field-layout: what is in a field's slots, at its ends
+        ring = size_of(h, "space", "ring")
+        edge = ring + 1.0
+        ih = fmax(0.0, hh - 2.0 * edge - error_height(h))
+        for c in kids {
+            sw = size_of(h, "space", "control")
+            inner = kids_of(c)
+            if inner.len > 0 && els[inner[0] - 1].wset == 2 && is_len(els[inner[0] - 1].ww, els[inner[0] - 1].wlo, els[inner[0] - 1].whi) { sw = els[inner[0] - 1].wlo }
+            sw = fmin(sw, fmax(0.0, w - 2.0 * edge))
+            sx = x + edge
+            if els[c - 1].key == "trailing" { sx = x + w - edge - sw }
+            place(c, sx, y + edge, sw, ih, axis)
+        }
+    } else if k == k_lazy && els[h - 1].measured {
+        // tree.sls measured-window: each row is as high as it measures, and
+        // one not looked at yet is taken to be as high as the estimate. What
+        // was measured is kept while the rows are the same ones; when they
+        // are others, the row at the top of the view stays where it was.
+        e = els[h - 1]
+        cw = fmax(0.0, w - e.ps - e.pe)
+        keep = -1
+        for i in 0..mz_path.len { if mz_path[i] == e.path { keep = i } }
+        old = keep >= 0
+        same_rows = old && e.err != "" && mz_sig[keep] == e.err
+        reuse = same_rows && mz_width[keep] == cw && mz_est[keep] == e.pad && mz_count[keep] == e.count
+        heights = make([]float, 0)
+        made = make([]int, 0)
+        for i in 0..e.count {
+            heights.push(if reuse { mz_heights[keep][i] } else { e.pad })
+            made.push(0)
+        }
+        at = -1
+        for i in 0..sc_key.len { if sc_key[i] == e.path { at = i } }
+        explicit = e.request != 0 && (at < 0 || !sc_asked[at] || sc_token[at] != e.token)
+        position = scrolled(e.path)
+        aim = position
+        if explicit { aim = e.amount + (if e.request == 2 { position } else { 0.0 }) }
+        extra = e.pt + e.pb
+        pinned = false
+        if explicit { pinned = aim > 0.0 && aim >= fmax(0.0, extra + rows_height(heights, e.count) - hh) }
+        else if old { pinned = mz_limit[keep] > 0.0 && position >= mz_limit[keep] }
+        old_top = if old { mz_top[keep] } else { e.pt }
+        before = -1
+        if old && !explicit && !pinned && aim > old_top && e.count > 0 && mz_count[keep] > 0 {
+            before = imin(mz_count[keep] - 1, rows_before(mz_heights[keep], position - old_top))
+        }
+        anchor = 0
+        local = 0.0
+        if before < 0 {
+            anchor = imin(e.count, rows_before(heights, aim - e.pt))
+            local = aim - e.pt - rows_height(heights, anchor)
+        } else {
+            anchor = before
+            if !same_rows {
+                // tree.sls matching-row: the row that has the key that one had
+                want = if before < mz_keys[keep].len { mz_keys[keep][before] } else { "" }
+                found = before < e.count && want != "" && row_key(h, before) == want
+                if !found && want != "" {
+                    anchor = imin(e.count, before)
+                    for i in 0..e.count { if !found && row_key(h, i) == want {
+                        anchor = i
+                        found = true
+                    } }
+                } else if !found { anchor = imin(e.count, before) }
+            }
+            local = position - old_top - rows_height(mz_heights[keep], before)
+        }
+        first = 0
+        last = 0
+        pos = 0.0
+        over = 0.0
+        going = true
+        while going {
+            over = fmax(0.0, extra + rows_height(heights, e.count) - hh)
+            off = local
+            if anchor < e.count { off = fmin(local, fmax(0.0, heights[anchor] - 1.0)) }
+            pos = if pinned { over } else { e.pt + rows_height(heights, anchor) + off }
+            pos = fmin(over, fmax(0.0, pos))
+            start = pos - e.pt
+            first = rows_before(heights, start) - 2
+            last = rows_before(heights, start + hh) + 3
+            if first < 0 { first = 0 }
+            if first > e.count { first = e.count }
+            if last < 0 { last = 0 }
+            if last > e.count { last = e.count }
+            going = false
+            for i in first..last {
+                if made[i] == 0 {
+                    before_len = els.len
+                    row_host(h) { call_row(row_fn(h), i, cw) }
+                    if els.len == before_len { panic("lazy-column: a row made no element") }
+                    made[i] = before_len + 1
+                    actual = measure(made[i], false, cw)
+                    if actual < 1.0 { panic("lazy-column: measured row needs a positive intrinsic height or view/size") }
+                    if actual != heights[i] {
+                        heights[i] = actual
+                        going = true
+                    }
+                }
+            }
+        }
+        // where it is, as any scroll view's is kept, and what was asked of it
+        scroll_to(e.path, pos)
+        for i in 0..sc_key.len {
+            if sc_key[i] == e.path {
+                sc_asked[i] = e.request != 0
+                sc_token[i] = e.token
+            }
+        }
+        els[h - 1].limit = over
+        els[h - 1].first = first
+        // what the next layout is given of this one: a row's key is asked for
+        // only of lists short enough to ask it of every row
+        keys = make([]string, 0)
+        if e.count <= 2048 { for i in 0..e.count { keys.push(row_key(h, i)) } }
+        if keep < 0 {
+            keep = mz_path.len
+            mz_path.push(e.path)
+            mz_sig.push("")
+            mz_count.push(0)
+            mz_width.push(0.0)
+            mz_est.push(0.0)
+            mz_top.push(0.0)
+            mz_limit.push(0.0)
+            mz_heights.push(make([]float, 0))
+            mz_keys.push(make([]string, 0))
+        }
+        mz_sig[keep] = e.err
+        mz_count[keep] = e.count
+        mz_width[keep] = cw
+        mz_est[keep] = e.pad
+        mz_top[keep] = e.pt
+        mz_limit[keep] = over
+        top = rows_height(heights, first)
+        for i in first..last {
+            if made[i] != 0 { place(made[i], x + e.ps, y + e.pt - pos + top, cw, heights[i], 1) }
+            top = top + heights[i]
+        }
+        // a row that was looked at on the way, and is not among those in the end, is not there
+        for i in 0..e.count { if made[i] != 0 && (i < first || i >= last) { els[made[i] - 1].parent = -1 } }
+        mz_heights[keep] = heights
+        mz_keys[keep] = keys
     } else if k == k_lazy {
         // tree.sls source-window: the rows in view, and two more each way
         e = els[h - 1]
@@ -2925,9 +3251,30 @@ font_of(h: int) -> ptr {
 // macOS; elsewhere it may be a box still), so a line is drawn in runs, the
 // letters as paths and the emoji by the system, each as wide as it is drawn.
 
-// Whether there may be an emoji: none is below U+2000, whose first byte is E2
+// Whether there may be an emoji, or a letter the fonts here have none for:
+// none is below U+0590, whose first byte is D6
 maybe_emoji(t: string) -> bool {
-    for i in 0..string_length(t) { if (string_char_at(t, i) & 255) >= 226 { return true } }
+    for i in 0..string_length(t) { if (string_char_at(t, i) & 255) >= 214 { return true } }
+    return false
+}
+
+// One cluster of a script Open Sans has no letters for, Hebrew, Arabic and on
+// to the scripts of Asia: the system's own text draws it, joined and in its
+// own direction, in the colour it is given
+is_other_script(g: string) -> bool {
+    n = string_length(g)
+    if n < 2 { return false }
+    b0 = string_char_at(g, 0) & 255
+    b1 = string_char_at(g, 1) & 255
+    if b0 >= 214 && b0 <= 223 { return b0 > 214 || b1 >= 144 }     // U+0590 to U+07FF
+    if n < 3 { return false }
+    cp = ((b0 & 15) << 12) | ((b1 & 63) << 6) | (string_char_at(g, 2) & 63)
+    if b0 >= 224 && b0 <= 239 {
+        if cp >= 0x0800 && cp <= 0x1DFF { return true }
+        if cp >= 0x2E80 && cp <= 0xD7FF { return true }
+        if cp >= 0xF900 && cp <= 0xFDFF { return true }
+        if cp >= 0xFE70 && cp <= 0xFEFE { return true }
+    }
     return false
 }
 
@@ -2962,7 +3309,12 @@ runs_of(t: string) {
     from = 0
     kind = false
     for i in 0..n {
-        e = is_emoji(grapheme_substring(t, i, 1))
+        g = grapheme_substring(t, i, 1)
+        e = is_emoji(g) || is_other_script(g)
+        // a space between two words of such a script is theirs
+        if g == " " && kind && i + 1 < n && is_other_script(grapheme_substring(t, i + 1, 1)) { e = true }
+        // and so is what joins two of its letters, or keeps them apart (U+200D, U+200C)
+        if kind && (g == "\u{200C}" || g == "\u{200D}") { e = true }
         if i == 0 { kind = e }
         if e != kind {
             run_text.push(grapheme_substring(t, from, i - from))
@@ -3006,6 +3358,7 @@ draw_line(rn: ptr, fh: ptr, x: float, base: float, s: float, t: string, c: long,
     for i in 0..texts.len {
         if emoji[i] {
             q = vg.text_sized(rn, at, base, s, texts[i])
+            if is_other_script(texts[i]) { vg.fill(q, colour(c)) }
             if tf != "" { vg.transform(q, tf) }
             if alpha < 1.0 { vg.opacity(q, alpha) }
             at = at + vg.text_width(s, texts[i])
@@ -3140,6 +3493,33 @@ paint(rn: @keep ptr, h: int) {
         return
     }
     for c in kids_of(h) { paint(rn, c) }
+}
+
+// Text as the lines it takes in a width: a new one at each new line in it,
+// and where the next word would not fit
+wrapped(h: int, text: string, room: float) -> string[] {
+    out = make([]string, 0)
+    fh = font_of(h)
+    s = font_size(h)
+    line = ""
+    word = ""
+    cs = chars(text)
+    for i in 0..(cs.len + 1) {
+        c = if i < cs.len { cs[i] } else { 10 }
+        if c == 10 || c == 32 {
+            longer = if line == "" { word } else { "${line} ${word}" }
+            if line != "" && line_width(fh, longer, s) > room {
+                out.push(line)
+                line = word
+            } else { line = longer }
+            word = ""
+            if c == 10 {
+                out.push(line)
+                line = ""
+            }
+        } else if c != 13 { word = "${word}${characters(text, i, i + 1)}" }
+    }
+    return out
 }
 
 // One line, its left edge at x, in the middle of the box's height
@@ -3650,6 +4030,13 @@ paint_own(rn: @keep ptr, h: int) {
         vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, radius_of(h)), colour(tone(h, "surface")))
     } else if k == k_label {
         centred(rn, h, e.x, e.w, text_colour(h))
+    } else if k == k_backdrop {
+        // view.sls: a scrim dims what is under it, any other is the theme's background
+        if e.value {
+            vg.group_begin(rn, 0.42)
+            vg.fill(vg.rect(rn, e.x, e.y, e.w, e.h), colour(0x080d18))
+            vg.group_end(rn, 0.42)
+        } else { vg.fill(vg.rect(rn, e.x, e.y, e.w, e.h), colour(tone(h, "background"))) }
     } else if k == k_skeleton {
         vg.fill(vg.rrect(rn, e.x, e.y, e.w, e.h, size_of(h, "radius", "mark")), colour(tone(h, "control")))
     } else if k == k_progress {
@@ -3694,6 +4081,29 @@ paint_own(rn: @keep ptr, h: int) {
             ih = e.h - 2.0 * edge - error_height(h)
             tx = e.x + fmax(edge, size_of(h, "space", "md"))
             tw = 0.0
+            if e.multi {
+                // private/field.sls: a field of more than one line begins at its top,
+                // and goes on to the next line where it is told to or has no more room
+                step = ceil(1.5 * font_size(h))
+                room = fmax(1.0, e.w - 2.0 * (tx - e.x))
+                ty = e.y + edge + size_of(h, "space", "sm")
+                gp = clipped(rn, e.x + edge, e.y + edge, e.w - 2.0 * edge, ih)
+                shown = if e.text != "" { e.text } else { e.name }
+                tint = tone(h, if e.text != "" { "text" } else { "muted" })
+                for row in wrapped(h, shown, room) {
+                    tw = left_line(gp, h, row, tx, ty, step, font_size(h), tint)
+                    ty = ty + step
+                }
+                if e.text == "" {
+                    tw = 0.0
+                    ty = ty - step
+                }
+                if mu_focus == e.path && enabled(h) {
+                    bar = fmin(step, 1.3 * font_size(h))
+                    vg.fill(vg.rect(rn, tx + tw, ty - step + (step - bar) / 2.0, 2.0, bar), colour(tone(h, "accent")))
+                }
+                return
+            }
             if e.text != "" { tw = left_line(rn, h, e.text, tx, e.y + edge, ih, font_size(h), tone(h, "text")) }
             else { left_line(rn, h, e.name, tx, e.y + edge, ih, font_size(h), tone(h, "muted")) }
             if mu_focus == e.path && enabled(h) {
@@ -4112,7 +4522,13 @@ key_to(key: string) -> bool {
         describe()
         return true
     }
-    if enter && els[h - 1].submit.tag != "" {
+    // in a field of more than one line Enter is a new line, and it is submit that submits
+    if enter && els[h - 1].multi {
+        tell(msg_and(els[h - 1].msg, text_part("${els[h - 1].text}\n")))
+        describe()
+        return true
+    }
+    if (enter || key == "submit") && els[h - 1].submit.tag != "" {
         if els[h - 1].err != "" { return false }
         m = els[h - 1].submit
         mu_focus = ""
@@ -4205,6 +4621,495 @@ let_go(x: float, y: float) {
     }
 }
 
+// ---- moi/navigation: tabs, each a stack of visits, the one on top first ----
+//
+// Translated from scheme/moi/navigation.sls. A navigation and a visit are
+// Parts here, as a message's are, so that the app's model can hold one and
+// work can hand one back:
+//   a visit       (id name argument state mark set)
+//   a navigation  (tabs active serial progress transition departing mark)
+// where tabs is ((name visit ...) ...). mark is a number of its own for each
+// one made, which is how eq? tells two apart: two that hold the same are not
+// the same one. set says that a visit's state was last put there by
+// set-state: a state the app is handed again from its own view is then the
+// very one it holds, and nothing changes, where one it starts with or reads
+// from a file is another, though it says the same.
+
+var nv_marks: ptr = null
+nav_mark() -> Part {
+    if nv_marks == null { nv_marks = sync.atomic_new(0) }
+    return int_part(sync.atomic_add(nv_marks, 1) as int)
+}
+
+visit_of(id: Part, name: string, argument: Part, state: Part, set: bool) -> Part {
+    return list_part([id, symbol_part(name), argument, state, nav_mark(), bool_part(set)])
+}
+
+// (navigation/screen name argument state)
+nav_screen(name: string, argument: Part, state: Part) -> Part { return visit_of(no_part(), name, argument, state, false) }
+nav_id(v: Part) -> int { return v.parts[0].n }
+nav_name(v: Part) -> string { return v.parts[1].s }
+nav_argument(v: Part) -> Part { return v.parts[2] }
+nav_state(v: Part) -> Part { return v.parts[3] }
+identified(v: Part, serial: int) -> Part { return visit_of(int_part(serial), nav_name(v), nav_argument(v), nav_state(v), false) }
+
+nav_of(tabs: Part[], active: string, serial: int, progress: float, transition: string, departing: Part) -> Part {
+    return list_part([list_part(tabs), symbol_part(active), int_part(serial), float_part(progress), symbol_part(transition), departing, nav_mark()])
+}
+nav_tabs_of(nav: Part) -> Part[] { return nav.parts[0].parts }
+nav_active(nav: Part) -> string { return nav.parts[1].s }
+nav_serial(nav: Part) -> int { return nav.parts[2].n }
+nav_progress(nav: Part) -> float { return nav.parts[3].f }
+nav_transition(nav: Part) -> string { return nav.parts[4].s }
+nav_departing(nav: Part) -> Part { return nav.parts[5] }
+// eq?, of two navigations or two visits
+same_nav(a: Part, b: Part) -> bool { return a.parts.len == b.parts.len && a.parts.len > 4 && a.parts[a.parts.len - (if a.parts.len == 7 { 1 } else { 2 })].n == b.parts[b.parts.len - (if b.parts.len == 7 { 1 } else { 2 })].n }
+
+// (navigation/start first other ...)
+nav_start(firsts: Part[]) -> Part {
+    tabs = make([]Part, 0)
+    serial = 0
+    for v in firsts {
+        serial = serial + 1
+        for t in tabs { if t.parts[0].s == nav_name(v) { panic("start: duplicate tab ${nav_name(v)}") } }
+        tabs.push(list_part([symbol_part(nav_name(v)), identified(v, serial)]))
+    }
+    return nav_of(tabs, nav_name(firsts[0]), serial, 0.0, "initial", no_part())
+}
+
+// The visits of the tab that is on show, the one on top first
+nav_screens(nav: Part) -> Part[] {
+    out = make([]Part, 0)
+    for t in nav_tabs_of(nav) {
+        if t.parts[0].s == nav_active(nav) { for i in 1..t.parts.len { out.push(t.parts[i]) } }
+    }
+    return out
+}
+nav_current(nav: Part) -> Part { return nav_screens(nav)[0] }
+
+nav_changed(nav: Part, entries: Part[], serial: int, movement: string) -> Part {
+    key = nav_active(nav)
+    tabs = make([]Part, 0)
+    for t in nav_tabs_of(nav) {
+        if t.parts[0].s == key {
+            own = make([]Part, 0)
+            own.push(symbol_part(key))
+            for e in entries { own.push(e) }
+            tabs.push(list_part(own))
+        } else { tabs.push(t) }
+    }
+    departing = no_part()
+    if movement == "cancel" { departing = entries[1] }
+    else if movement == "push" || movement == "back" || movement == "replace" { departing = nav_current(nav) }
+    return nav_of(tabs, key, serial, 0.0, movement, departing)
+}
+
+nav_push(nav: Part, v: Part) -> Part {
+    serial = nav_serial(nav) + 1
+    entries = make([]Part, 0)
+    entries.push(identified(v, serial))
+    for e in nav_screens(nav) { entries.push(e) }
+    return nav_changed(nav, entries, serial, "push")
+}
+
+// (navigation/set-state nav value): the same navigation where the value is
+// the very one the visit has
+nav_set_state(nav: Part, value: Part) -> Part {
+    xs = nav_screens(nav)
+    v = xs[0]
+    held = nav_state(v)
+    if v.parts[5].n != 0 && value.kind == p_text && held.kind == p_text && value.s == held.s { return nav }
+    entries = make([]Part, 0)
+    entries.push(list_part([v.parts[0], v.parts[1], v.parts[2], value, nav_mark(), bool_part(true)]))
+    for i in 1..xs.len { entries.push(xs[i]) }
+    return nav_changed(nav, entries, nav_serial(nav), "stay")
+}
+
+nav_select_tab(nav: Part, key: string) -> Part {
+    known = false
+    for t in nav_tabs_of(nav) { if t.parts[0].s == key { known = true } }
+    if !known { panic("select-tab: unknown tab ${key}") }
+    if key == nav_active(nav) { return nav }
+    return nav_of(nav_tabs_of(nav), key, nav_serial(nav), 0.0, "tab", nav_current(nav))
+}
+
+nav_can_go_back(nav: Part) -> bool { return nav_screens(nav).len > 1 || nav_active(nav) != nav_tabs_of(nav)[0].parts[0].s }
+
+nav_back(nav: Part) -> Part {
+    xs = nav_screens(nav)
+    if xs.len > 1 { return nav_changed(nav, xs[1..], nav_serial(nav), "back") }
+    return nav_select_tab(nav, nav_tabs_of(nav)[0].parts[0].s)
+}
+
+// (navigation id action data), of the visit that is on top
+nav_event(nav: Part, action: string, data: Part) -> Msg {
+    return msg_of("navigation", [int_part(nav_id(nav_current(nav))), text_part(action), data])
+}
+nav_meant(nav: Part, event: Msg) -> bool {
+    return event.tag == "navigation" && event.parts.len == 3 && event.parts[0].kind == p_number && event.parts[0].n == nav_id(nav_current(nav))
+}
+
+// (navigation/handle nav event)
+nav_handle(nav: Part, event: Msg) -> Part {
+    if !nav_meant(nav, event) { return nav }
+    action = event.parts[1].s
+    if action == "back" { return nav_back(nav) }
+    if action == "tab" { return nav_select_tab(nav, event.parts[2].s) }
+    return nav_gesture(nav, event)
+}
+
+// (navigation/gesture nav event): a visit dragged aside, and let go of
+nav_gesture(nav: Part, event: Msg) -> Part {
+    xs = nav_screens(nav)
+    if !nav_meant(nav, event) || xs.len < 2 { return nav }
+    phase = event.parts[1].s
+    at = event.parts[2].f
+    if event.parts[2].kind != p_number || at < 0.0 || at > 1.0 { panic("gesture: invalid swipe progress") }
+    if phase == "drag" { return nav_of(nav_tabs_of(nav), nav_active(nav), nav_serial(nav), at, "drag", no_part()) }
+    if phase == "release" && at * 3.0 >= 1.0 { return nav_back(nav) }
+    if phase == "release" || phase == "cancel" { return nav_changed(nav, xs, nav_serial(nav), "cancel") }
+    return nav
+}
+
+// (navigation/snapshot nav): what is kept of it, as Scheme's data
+nav_snapshot(nav: Part) -> Part {
+    tabs = make([]Part, 0)
+    for t in nav_tabs_of(nav) {
+        own = make([]Part, 0)
+        own.push(t.parts[0])
+        for i in 1..t.parts.len {
+            v = t.parts[i]
+            own.push(list_part([symbol_part(nav_name(v)), nav_argument(v), nav_state(v)]))
+        }
+        tabs.push(list_part(own))
+    }
+    return list_part([symbol_part("moi-navigation"), int_part(1), symbol_part(nav_active(nav)), list_part(tabs)])
+}
+
+// (navigation/restore fallback data accept?): the navigation data was kept
+// of, if it is one of fallback's tabs and accept? takes each of its visits
+nav_restore(fallback: Part, data: Part, accept: fn) -> Part {
+    names = nav_tabs_of(fallback)
+    if data.kind != p_list || data.parts.len != 4 || !is_symbol(data.parts[0], "moi-navigation") { return fallback }
+    if data.parts[1].kind != p_number || data.parts[1].f != 1.0 || data.parts[2].kind != p_symbol || data.parts[3].kind != p_list { return fallback }
+    known = false
+    for t in names { if t.parts[0].s == data.parts[2].s { known = true } }
+    if !known || data.parts[3].parts.len != names.len { return fallback }
+    serial = nav_serial(fallback)
+    tabs = make([]Part, 0)
+    for i in 0..names.len {
+        entry = data.parts[3].parts[i]
+        if entry.kind != p_list || entry.parts.len < 2 || !is_symbol(entry.parts[0], names[i].parts[0].s) { return fallback }
+        own = make([]Part, 0)
+        own.push(names[i].parts[0])
+        for j in 1..entry.parts.len {
+            value = entry.parts[j]
+            if value.kind != p_list || value.parts.len != 3 || value.parts[0].kind != p_symbol { return fallback }
+            v = nav_screen(value.parts[0].s, value.parts[1], value.parts[2])
+            let ok: bool = call(accept, v)
+            if !ok { return fallback }
+            serial = serial + 1
+            own.push(identified(v, serial))
+        }
+        tabs.push(list_part(own))
+    }
+    return nav_of(tabs, data.parts[2].s, serial, 0.0, "initial", no_part())
+}
+
+// (navigation/link-parts scheme uri): the parts of scheme://a/b, or nothing
+// where it is not such a link
+nav_link_parts(scheme: string, uri: string) -> string[]? {
+    cs = chars(uri)
+    prefix = chars("${scheme}://")
+    n = prefix.len
+    if !(n < cs.len && cs.len < 2049) { return none }
+    for i in 0..n { if cs[i] != prefix[i] { return none } }
+    parts = make([]string, 0)
+    from = n
+    for i in n..(cs.len + 1) {
+        if i == cs.len || cs[i] == 47 {
+            part = characters(uri, from, i)
+            if i == from || part == "." || part == ".." { return none }
+            parts.push(part)
+            from = i + 1
+        } else {
+            c = cs[i]
+            if !((c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 45 || c == 95 || c == 46 || c == 126) { return none }
+        }
+    }
+    return parts
+}
+
+// ---- moi/navigation/ui ----
+
+// (navigation-ui/tabs key nav label): a button for each tab, the one on show selected
+nav_tabs(_ctx: ptr, key: string, nav: Part, label: @keep fn) -> int {
+    r = row(_ctx, key, 4.0, "center")
+    for t in nav_tabs_of(nav) {
+        tab = t.parts[0].s
+        let name: string = call(label, tab)
+        p_selected = tab == nav_active(nav)
+        button(ctx_of(r), tab, name, nav_event(nav, "tab", text_part(tab)))
+    }
+    return r
+}
+
+// One visit: a backdrop, and over it what the app draws of the visit
+nav_visit(host: int, visit: Part, render: fn) {
+    s = stack(ctx_of(host), "${nav_id(visit)}", "start", "start")
+    make_el(s, k_backdrop, "background", "", 0.0, "", "", false, msg(""))
+    b = stack(ctx_of(s), "body", "start", "start")
+    row_host(b) { call_part(render, visit) }
+}
+
+// (navigation-ui/host key nav width render): the visit on top; under it,
+// aside and taking no input, the one it came from or is dragged off; and at
+// the leading edge a strip to drag it back by. moi moves them; they are
+// where they end up at once here.
+nav_host(_ctx: ptr, key: string, nav: Part, width: float, render: @keep fn) -> int {
+    root = stack(_ctx, key, "start", "start")
+    if nav_can_go_back(nav) && els[root - 1].back.tag == "" { els[root - 1].back = nav_event(nav, "back", no_part()) }
+    xs = nav_screens(nav)
+    phase = nav_transition(nav)
+    at = nav_progress(nav)
+    departing = nav_departing(nav)
+    if xs.len > 1 && phase == "drag" {
+        p_inert = true
+        p_moved = true
+        p_dx = width * (at - 1.0)
+        p_dy = 0.0
+        nav_visit(root, xs[1], render)
+    } else if phase != "tab" && departing.kind == p_list {
+        p_inert = true
+        p_moved = true
+        p_dx = if phase == "back" { width } else { 0.0 - width }
+        p_dy = 0.0
+        nav_visit(root, departing, render)
+    }
+    p_moved = true
+    p_dx = at * width
+    p_dy = 0.0
+    nav_visit(root, xs[0], render)
+    if xs.len > 1 {
+        id = nav_id(xs[0])
+        p_gestures = box_closure(|e: Msg| {
+            if e.tag == "drag" || e.tag == "drag-end" {
+                delta = e.parts[2].f
+                down = fmagnitude(e.parts[3].f)
+                value = 0.0
+                if !(delta < down || width == 0.0) { value = fmin(1.0, delta / width) }
+                return msg_of("navigation", [int_part(id), text_part(if e.tag == "drag" { "drag" } else { "release" }), float_part(value)])
+            }
+            return no_msg()
+        })
+        p_wset = 2
+        p_w = fixed(fmin(width, 18.0))
+        p_hset = 1
+        make_el(root, k_spacer, "back-edge", "", 0.0, "", "", false, msg(""))
+    }
+    return root
+}
+
+// (navigation-ui/dialog key base content dismiss) and bottom-sheet: base,
+// and over it content when there is some. The block makes the page, with
+// modal_page, and the panel, with modal_panel, if there is one.
+modal_layer(_ctx: ptr, key: string, style: string, dismiss: Msg) -> int {
+    h = stack(_ctx, key, "center", if style == "sheet" { "end" } else { "center" })
+    els[h - 1].passes = true
+    els[h - 1].msg = dismiss
+    els[h - 1].part = style
+    return h
+}
+modal_page(_ctx: ptr) -> int {
+    h = stack(_ctx, "page", "start", "start")
+    els[h - 1].passes = true
+    els[h - 1].part = "page"
+    return h
+}
+// The scrim, a tap on which dismisses, and the panel, which is as large as
+// what is in it says and takes the taps that are not for that
+modal_panel(_ctx: ptr) -> int {
+    over = h_of(_ctx)
+    dismiss = els[over - 1].msg
+    p_gestures = box_closure(|e: Msg| {
+        if e.tag == "tap" { return dismiss }
+        return no_msg()
+    })
+    make_el(over, k_backdrop, "scrim", "", 0.0, "", "", true, msg(""))
+    p_gestures = box_closure(|e: Msg| { return no_msg() })
+    h = stack(_ctx, "panel", "center", "center")
+    els[h - 1].part = "panel"
+    return h
+}
+
+// ---- moi/controls ----
+
+// (controls/safe-content key safe child): child in the part of the window
+// that is clear of the system's bars
+safe_content(_ctx: ptr, key: string, safe: Bounds) -> int {
+    s = stack(_ctx, key, "left", "start")
+    els[s - 1].passes = true
+    p_moved = true
+    p_dx = safe.x
+    p_dy = safe.y
+    p_wset = 2
+    p_w = fixed(safe.width)
+    p_hset = 2
+    p_h = fixed(safe.height)
+    b = stack(ctx_of(s), "body", "center", "center")
+    els[b - 1].passes = true
+    return b
+}
+
+// (controls/loading key status content), while there is a status: it, and
+// three bars where what is loading will be
+loading_status(_ctx: ptr, key: string, text: string) -> int {
+    h = inset(_ctx, key, 16.0)
+    c = make_el(h, k_column, "loading", "", 12.0, "center", "", false, msg(""))
+    make_el(c, k_label, "status", text, 0.0, "", "", false, msg(""))
+    names = ["title", "body", "footer"]
+    highs = [28.0, 80.0, 20.0]
+    for i in 0..3 {
+        p_wset = 1
+        p_hset = 2
+        p_h = fixed(highs[i])
+        make_el(c, k_skeleton, names[i], "", 0.0, "", "", false, msg(""))
+    }
+    return h
+}
+// and when there is none, what is loaded
+loaded_content(_ctx: ptr, key: string) -> int {
+    h = stack(_ctx, key, "center", "center")
+    els[h - 1].passes = true
+    return h
+}
+
+// (controls/sheet-panel key screen safe height child): a sheet's panel, its
+// lower corners past the bottom of the window, and child in it
+sheet_panel(_ctx: ptr, key: string, screen: Bounds, safe: Bounds, height: float) -> int {
+    if height <= 0.0 { panic("sheet-panel: expected a positive content height") }
+    bottom = fmax(12.0, screen.height - safe.y - safe.height)
+    edge = fmax(16.0, fmax(safe.x, screen.width - safe.x - safe.width))
+    width = fmax(0.0, screen.width - 2.0 * edge)
+    hh = fmax(0.0, fmin(height, screen.height - bottom - 32.0 - safe.y))
+    if p_wset == 0 { p_wset = 1 }
+    if p_hset == 0 {
+        p_hset = 2
+        p_h = fixed(32.0 + hh + bottom)
+    }
+    s = stack(_ctx, key, "center", "start")
+    p_moved = true
+    p_dx = 0.0
+    p_dy = 20.0
+    c = make_el(s, k_surface, "surface", "", space("md"), "", "", false, msg(""))
+    make_el(c, k_spacer, "fill", "", 0.0, "", "", false, msg(""))
+    p_wset = 2
+    p_w = fixed(width)
+    p_hset = 2
+    p_h = fixed(hh)
+    p_moved = true
+    p_dx = 0.0
+    p_dy = 32.0
+    return stack(ctx_of(s), "body", "center", "center")
+}
+
+// (controls/chip key title selected? message): a button with round ends
+chip(_ctx: ptr, key: string, title: string, on: bool, m: Msg) -> int {
+    if p_rad < 0.0 { p_rad = radius("pill") }
+    if on { p_selected = true }
+    return button(_ctx, key, title, m)
+}
+
+// (controls/search-field key name text change): a field, and while there is
+// anything in it a button at its end that empties it
+search_field(_ctx: ptr, key: string, name: string, text: string, change: Msg) -> int {
+    h = field(_ctx, key, name, text, change)
+    if text != "" {
+        slot = stack(ctx_of(h), "trailing", "center", "center")
+        icon_button(ctx_of(slot), "clear", "close", "Clear ${name}", msg_and(change, text_part("")))
+    }
+    return h
+}
+
+// (tree/text-area key name text on-change): a field of more than one line
+text_area(_ctx: ptr, key: string, name: string, text: string, change: Msg) -> int {
+    h = field(_ctx, key, name, text, change)
+    els[h - 1].multi = true
+    return h
+}
+
+// (tree/accessible-name name el): what a reader calls it. Nothing reads here.
+accessible_name(_ctx: ptr, name: string) -> int { return h_of(_ctx) }
+
+// (tree/lazy-column key items key-of render (estimated-height h)): rows that
+// are as high as they measure. render describes row i, which is given how
+// wide it is.
+// key_of says row i's key. What revised() said before it, if anything, says
+// which rows these are: while that is the same, they are the same rows.
+measured_column(_ctx: ptr, key: string, count: int, estimate: float, key_of: @keep fn, render: @keep fn) -> int {
+    if estimate < 1.0 { panic("estimated-height: expected a positive height of at least one unit") }
+    h = make_el(h_of(_ctx), k_lazy, key, "", estimate, "", "", false, msg(""))
+    els[h - 1].count = count
+    els[h - 1].measured = true
+    els[h - 1].err = p_revision
+    p_revision = ""
+    lz_h.push(h)
+    lz_fn.push(box_closure(render))
+    lk_h.push(h)
+    lk_fn.push(box_closure(key_of))
+    return h
+}
+
+// (view/memo key deps (fn [] list)), of a measured lazy column: deps as text,
+// by which the column made next is known to have the rows it had
+var p_revision = ""
+revised(_ctx: ptr, what: string) -> int {
+    if p_revision == "" { p_revision = what }
+    return h_of(_ctx)
+}
+
+// (view/focus-visible? tree): whether what has the keyboard shows that it has
+focus_visible() -> bool { return mu_keyed && focused() != 0 }
+
+// (string-foldcase s), (string-upcase s): std.unicode folds case; it has no
+// word for upper case, so only a to z are made so
+fold_case(s: string) -> string { return unicode_casefold(s) }
+upper_case(s: string) -> string { return string_to_upper(s) }
+// (for-all char-numeric? (string->list s))
+all_digits(s: string) -> bool {
+    for c in chars(s) { if c < 48 || c > 57 { return false } }
+    return true
+}
+
+// (text/previous-grapheme text at): where the character a reader sees before
+// place at begins, places being counted in code points
+previous_grapheme(text: string, at: int) -> int {
+    n = char_count(text)
+    if at < 0 || at > n { panic("boundary: expected an index within the text") }
+    last = 0
+    place = 0
+    count = grapheme_len(text)
+    for i in 0..count {
+        if place >= at { return last }
+        last = place
+        place = place + char_count(grapheme_substring(text, i, 1))
+    }
+    if place >= at { return last }
+    return n
+}
+
+// (files/open-root application): where the app's own files are kept, made
+// if it is not there: data in its preferences directory
+open_root(app: string) -> string {
+    for c in chars(app) {
+        if !((c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 45 || c == 95) { panic("preferences-directory: expected a simple application name") }
+    }
+    if app == "" || string_length(app) >= 128 { panic("preferences-directory: expected a simple application name") }
+    path = "${preferences_directory(app)}data"
+    if fs.mkdir_p(path) != "" { panic("open-root: ${path}") }
+    return path
+}
+
 // ---- the app ----
 
 // (view/run initial update view), in three words: on_view's block
@@ -4219,6 +5124,10 @@ run(title: string) {
     mu_title = title
     mu_motion = os_getenv("MOI_MOTION") != null
     tell(msg("start"))
+    // --open LINK, as moi's own program takes one on Windows: the link it is opened by
+    for i in 1..args_count() {
+        if args_get(i - 1) == "--open" && args_get(i) != "" { tell(msg_s("open-url", args_get(i))) }
+    }
     describe()
     ui.window(mu_title, mu_w, mu_h) {
         rn = vg_px(mu_w, mu_h)
@@ -4260,6 +5169,7 @@ kind_name(k: int) -> string {
     if k == k_slider { return "slider" }
     if k == k_progress { return "progress" }
     if k == k_canvas { return "canvas" }
+    if k == k_backdrop { return "backdrop" }
     return "root"
 }
 
@@ -4484,7 +5394,20 @@ dump(w: int, h: int, taps: string) {
             push = string_split(key, "^")
             made = string_split(key, "%")
             f = find_el(string_array_get(turn, 0))
-            if string_char_at(key, 0) == 43 { mu_gone = mu_gone + string_get_int(string_substring(key, 1, string_length(key))) }
+            if string_char_at(key, 0) == 38 {
+                // &pause, &resume, &stop and &open-url=...: what the host tells the app itself
+                word = string_substring(key, 1, string_length(key))
+                given = ""
+                for i in 0..string_length(word) {
+                    if given == "" && string_char_at(word, i) == 61 {
+                        given = string_substring(word, i + 1, string_length(word))
+                        word = string_substring(word, 0, i)
+                    }
+                }
+                if given == "" { tell(msg(word)) } else { tell(msg_s(word, given)) }
+                describe()
+            }
+            else if string_char_at(key, 0) == 43 { mu_gone = mu_gone + string_get_int(string_substring(key, 1, string_length(key))) }
             else if string_char_at(key, 0) == 33 { timer_fire(string_substring(key, 1, string_length(key))) }
             else if string_char_at(key, 0) == 60 { await(string_substring(key, 1, string_length(key))) }
             else if string_char_at(key, 0) == 62 {

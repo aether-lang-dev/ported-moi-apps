@@ -44,6 +44,9 @@
   ;;                       alone is the dialog cancelled
   ;;   <key:tag:1:2        the message (tag 1 2) of those it sends: two threads
   ;;                       send in no order of their own, so the step says which
+  ;;   &pause, &stop       what his host tells the app: put aside, taken up again
+  ;;                       (&resume) and ended; &open-url=moi-folio://note/2, a
+  ;;                       link it is opened by
   ;;
   ;; After the elements it writes what each of them that has a painter of its
   ;; own paints: a line for each box, picture, label or shape, with where moi's
@@ -198,6 +201,13 @@
           [(char=? #\! (string-ref spec 0)) (due! (string->symbol (rest spec 0)))]
           [(char=? #\< (string-ref spec 0)) (await! (rest spec 0))]
           [(char=? #\> (string-ref spec 0)) (choose! (rest spec 0))]
+          ;; what his host tells the app itself: &pause, &resume, &open-url=..., and
+          ;; &stop, whose effects are run as his loop runs them while it closes
+          [(char=? #\& (string-ref spec 0))
+           (let* ([i (cut spec #\=)] [name (string->symbol (substring spec 1 (or i (string-length spec))))])
+             (if (eq? name 'stop)
+                 (parameterize ([w:closing? #t]) (step! '(stop)))
+                 (step! (if i (list name (rest spec i)) (list name)))))]
           [(cut spec #\~)
            => (lambda (i)
                 (middle (substring spec 0 i)

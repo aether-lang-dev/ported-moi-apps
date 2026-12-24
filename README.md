@@ -1,6 +1,6 @@
 # Moi's apps, ported to Aether
 
-Twelve of the example apps from [Moi](https://github.com/moi-meta/moi), ported
+Thirteen of the example apps from [Moi](https://github.com/moi-meta/moi), ported
 to [Aether](https://github.com/aether-lang-dev/aether) and drawn in an
 [aether-ui](https://github.com/aether-lang-dev/aether-ui) window.
 
@@ -23,7 +23,7 @@ running in Moi's own host.
 | [`ports/aether/`](ports/aether/) | The ports, the runtime they share, and the script that builds and checks them |
 | [`ports/aether/README.md`](ports/aether/README.md) | The full write-up: how the translator works, how a port is checked, and what the check does not cover |
 | [`ports/aether/GAPS.md`](ports/aether/GAPS.md) | What the ports found missing in Aether, aether-ui and ae3d, and what has since been fixed |
-| [`ports/aether/packages/`](ports/aether/packages/) | Six of Moi's packages in Aether, for the apps that use them: CSV, dates, PDF, form rules, sound and swatches |
+| [`ports/aether/packages/`](ports/aether/packages/) | Seven of Moi's packages in Aether, for the apps that use them: CSV, dates, PDF, form rules, sound, swatches and translation; and Moi's own SQLite library |
 | [`tools/aether.ss`](tools/aether.ss) | The translator. It runs inside Moi's own Chez Scheme and uses Moi's reader and macros |
 | [`tools/aether/`](tools/aether/) | What the check gives Moi's side in place of a window, dialogs and sound |
 
@@ -46,6 +46,7 @@ That is all of it. The translator and the check need Moi itself, which
 | [`daybreak`](ports/aether/daybreak/) | [`examples/daybreak`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/daybreak) | A full app: tasks with dates, sheets, its own painters, sound, saved files |
 | [`palette`](ports/aether/palette/) | [`examples/palette`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/palette) | Shades of a hue from a package, and the clipboard |
 | [`hello`](ports/aether/hello/) | [`examples/hello.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/hello.moi), with [`examples/demo/model.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/demo/model.moi) | Moi's demo: a mascot to tap and drag, three themes, battery and motion, all painted by the app |
+| [`folio`](ports/aether/folio/) | [`examples/folio`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/folio) | A notebook: folders and search, pages with a way back, a sheet and a dialog, English and Persian, notes kept in SQLite |
 
 None of them has a hand-written part or a patch over the translator's
 output.
@@ -67,6 +68,8 @@ ports/aether/tasks/build/tasks    # run it
 - `cmake` and `ninja`, which Moi's host is built with.
 - `ae` on the `PATH`, and aether-ui at `~/scm/aether-ui` or wherever
   `AETHER_UI_ROOT` says.
+- For Folio, the `sqlite3` command, by which what is in the two notebooks is
+  compared.
 
 [`ports/aether/pins`](ports/aether/pins) names the Aether, aether-ui and Moi
 versions the ports were last checked with. Run one `port.sh` at a time: Moi's
@@ -86,7 +89,9 @@ Aether, runs both without a window, and compares them: every element's key,
 role, bounds, state, font size, corner radius and colour, when the app opens
 and again after each step of a script of taps, typing, timers and worker
 results. Where an app saves files, the two sets of files must match byte for
-byte. Where an app paints for itself, what each side draws is compared too.
+byte; an SQLite file, which has its writer's version in it, must hold the
+same tables and rows. Where an app paints for itself, what each side draws is
+compared too.
 
 What the check does not hold is listed in the
 [write-up](ports/aether/README.md): pixels and fonts, motion, some host
