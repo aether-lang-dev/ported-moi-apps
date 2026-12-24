@@ -40,6 +40,49 @@ It runs from where it was built: the port reads Sona's pictures, fonts and its t
 
 Where Moi's does, in `data` of the user's own preferences directory, `~/Library/Application Support/moi/Sona/` on macOS, or of the directory of another name if `SONA_STORE` gives one: `settings.scm` (what is liked, how loud, day or night, the panel pinned, the library's folder) with the file before it as `settings.scm.prev`; `library.db`, an SQLite file of the folder's tracks; the OpenSubtitles key and language; the subtitles it has fetched; and where a film was left.
 
+## The view, as blocks
+
+Sona's screens are written in the builder style aether-ui calls a
+[DSL with Scope](https://github.com/aether-lang-dev/aether-ui/blob/main/docs/guide/dsl-with-scope.md): nested blocks that read as a description of the
+screen and are code that runs ([more in the ports' README](../README.md#views-as-blocks)).
+The translator makes them from Moi's nested forms. This is the end of the
+welcome screen, in [Moi](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/sona/sona/welcome.moi) and in
+[`sona.ae`](sona.ae), the painter's body left out of both:
+
+```scheme
+(view/stack 'welcome 'start 'start
+  (layer 'identity (fn [t n w h] ...))
+  (at x (+ y 76) width 52
+    (if (or d.folder d.scanning)
+      (welcome-action d 'browse "Browse library" '(library) #t)
+      (welcome-action d 'scan "Choose folder" '(scan) #t)))
+  (at x (+ y 138) width 49 (welcome-action d 'open "Open files" '(open) #f)))
+```
+
+```aether
+stack("welcome", "start", "start") {
+    painted() callback |node: int| { ... }
+    spacer("identity")
+    at(x, y + 76.0, fixed(width), fixed(52.0)) {
+        if d.folder != none || d.scanning {
+            welcome_action(d, "browse", "Browse library", msg("library"), true)
+        } else {
+            welcome_action(d, "scan", "Choose folder", msg("scan"), true)
+        }
+    }
+    at(x, y + 138.0, fixed(width), fixed(49.0)) {
+        welcome_action(d, "open", "Open files", msg("open"), false)
+    }
+}
+```
+
+`stack` makes an element and runs its block inside it; each `at` places what
+its own block makes; the `if` is an ordinary `if`, choosing which button is
+built; `welcome_action` is an ordinary function that adds a button to
+whichever block calls it. `painted()` hands the next element a closure that
+draws it with AeVG, which is how Sona paints its own buttons, sliders, covers
+and backgrounds: `sona.ae` has 44 of them.
+
 ## What is written by hand
 
 `tools/aether.ss` writes Sona's records, its model, its whole `update`, its views and every painter. Of its 3,300 lines some 500 are not translated but written again in Aether, in [`hand.ae`](hand.ae), each to do what his does, and held to it by the same check:

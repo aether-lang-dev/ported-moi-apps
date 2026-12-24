@@ -37,6 +37,69 @@ Every port is `<app>/<app>.ae`, written by a translator from Moi's source and
 not by hand. Sona is the one exception in part: about 500 of its 3,300 lines
 are hand-written, in [`sona/hand.ae`](sona/hand.ae).
 
+## Views as blocks
+
+A port's view is written in the style aether-ui calls a
+[DSL with Scope](https://github.com/aether-lang-dev/aether-ui/blob/main/docs/guide/dsl-with-scope.md): nested blocks that read like a description of the
+screen and are ordinary code that runs. It is the builder style of
+Smalltalk, Ruby's Shoes, Groovy's SwingBuilder, Compose and SwiftUI
+([the same calculator in each of them](https://paulhammant.com/2024/02/14/that-ruby-and-groovy-language-feature.html)), and it is what Moi's nested
+view forms become in Aether. This is Tasks, in
+[Moi](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/tasks/main.moi) and in [the port](tasks/tasks.ae):
+
+```scheme
+(view/inset :page :lg
+  (view/scroll-view :tasks
+    (ui/column (options (gap :md))
+      (ui/text "Today" (font-size :display) (font-weight :bold))
+      (ui/each [task tasks] (key task.id)
+        (view/size (layout/flex 1 0 520) #f (task-card task)))
+      (view/size 190 52
+        (ui/button "Reverse order" (corner-radius :pill) (on-click '(reverse-order)))))))
+```
+
+```aether
+inset("page", space("lg")) {
+    scroll_view("tasks") {
+        column("column", space("md"), "center") {
+            typography(type_size("display"), "bold", "") {
+                label("text#0", "Today")
+            }
+            for task in tasks {
+                keyed("${task.id}") {
+                    size(flex(1.0, 0.0, 520.0), fill()) {
+                        task_card(task)
+                    }
+                }
+            }
+            size(fixed(190.0), fixed(52.0)) {
+                corner_radius(radius("pill")) {
+                    button("button", "Reverse order", msg("reverse-order"))
+                }
+            }
+        }
+    }
+}
+```
+
+(One label, the count of tasks done, is left out of both.)
+
+Nothing there is markup that is parsed and acted on later. Each word is a
+function call; the block after it runs at once, inside the element the call
+made; and a child finds its parent without being handed it. That is two
+things of Aether's: a [trailing block](https://github.com/aether-lang-dev/aether/blob/main/docs/closures-and-builder-dsl.md) after any call, and a hidden
+first parameter, `_ctx`, that a block fills in for the calls inside it. So
+Moi's `ui/each` is a plain `for`, a condition a plain `if`, and a part of a
+view a plain function, `task_card(task)`, that adds to whatever block it is
+called in.
+
+The words themselves (`inset`, `column`, `keyed`, `button`) are Moi's, and
+[`moi_ui.ae`](moi_ui.ae) defines them: it lays the elements out as Moi does
+and draws them with AeVG on an aether-ui canvas. aether-ui's own widgets
+(`vstack`, `text`, `button` as native controls) are the same style on the
+same two language features, and are not what these ports use: Moi draws its
+own controls, and so do they.
+
 ## Running it
 
 From the root of this repository:
