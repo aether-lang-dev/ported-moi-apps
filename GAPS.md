@@ -2,7 +2,7 @@
 
 Translating moi's apps finds what Aether, its standard library, aether-ui
 (AeVG with it) and ae3d have no short way to say. This lists only what is
-open as of Aether 0.1025.0 and aether-ui `bf09173a`: each gap with the app
+open as of Aether 0.1027.0 and aether-ui `bf09173a`: each gap with the app
 that found it, what the port does instead, and where it stands. What was
 found and has since been fixed, and what turned out to be no gap, is in this
 file's history in git.
@@ -12,9 +12,8 @@ file's history in git.
 | Gap | Found by | What the port did | Status |
 |---|---|---|---|
 | A module's imports are looked for beside it, in aether-ui's `lib` and `src`, where the compile ran and among the installed packages, but not beside the program that imports it: `packages/moi_swatches/module.ae`, imported by `palette.ae`, could not `import moi_ui`, which is beside `palette.ae` (E: "unresolved import 'moi_ui': no module of that name was found in .../moi_swatches (beside this module), ..."). So a package of a program can not use another module of that program | `palette`, whose swatch is an element made by a package, on 0.1020.0 | `moi_ui.ae` and `moi_theme.ae` are linked into the package's directory, by `port.sh`; the module is still one, and its state shared, as the check shows | Open: found by the error, not asked upstream |
-| `f(x)!`, the `!` straight on a call that gives an optional slice, reads what has been let go of (the address sanitizer: heap-use-after-free). `r = f(x)` and then `r!` is safe | `packages/moi_metadata`, a folder's entries, on 0.1020.0 | the optional is given a name first | Open until a release has it: a heap use-after-free on 0.1025.0, shown in fifteen lines; the Aether session has a fix in Aether PR 4205 |
 | A local list of structs that is assigned from a call's argument list, `x = f(.., [text_part(a), ..])`, with a panic caught around it later, falls over in `aether_unwind_drain_current` (`string_release`). The same list returned, or in a call that stands alone, is safe | `sona`'s hand-written part, on 0.1020.0 | such lists are built with `push`, or the call stands alone | Open: a small program showed it, not sent upstream |
-| A program's function named as one of C's own, `daylight` of `<time.h>`, compiles in Aether and not in C | `sona`, whose `daylight?` is one, on 0.1020.0 | the translator writes `daylight_`, as it does for Aether's own words | Open: still so on 0.1025.0 |
+| A program's function named as one of C's own, `daylight` of `<time.h>`, compiles in Aether and not in C | `sona`, whose `daylight?` is one, on 0.1020.0 | the translator writes `daylight_`, as it does for Aether's own words | Open: still so on 0.1027.0 |
 
 ## Aether, the standard library and contrib
 
