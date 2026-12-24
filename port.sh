@@ -4,6 +4,7 @@
 #
 #   ./port.sh [app]          # default: minimal
 #   AETHER_UI_ROOT=/path/to/aether-ui ./port.sh signals
+#   ./port.sh --skipTests sona   # translate and build only: no check against moi
 #   ./port.sh --pin          # the Aether, aether-ui and moi here are the ones to build with
 #   MOI_ROOT=/path/to/moi ./port.sh tasks
 #
@@ -69,7 +70,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$HERE"
 ROOT="${MOI_ROOT:-$REPO/upstream}"
+SKIP_TESTS=
+if [ "${1:-}" = "--skipTests" ]; then SKIP_TESTS=1; shift; fi
 APP="${1:-minimal}"
+[ "${2:-}" != "--skipTests" ] || SKIP_TESTS=1
 PORT="$HERE/$APP"
 UI_ROOT="${AETHER_UI_ROOT:-$HOME/scm/aether-ui}"
 
@@ -184,6 +188,10 @@ rm -f "$PORT/build/$APP"
 cp "$UI_ROOT/build/$APP-moi-port" "$PORT/build/$APP"
 rm -f "$UI_ROOT/build/$APP-moi-port" "$UI_ROOT/build/$APP-moi-port.c"
 echo "port.sh: built $PORT/build/$APP"
+if [ -n "$SKIP_TESTS" ]; then
+    echo "port.sh: $APP built and NOT checked against moi (--skipTests)"
+    exit 0
+fi
 
 # 7. his layout, and the port's: as the app opens, and after the taps
 # port.inc names, his update given his button's message and the port's its

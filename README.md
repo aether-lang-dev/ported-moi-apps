@@ -109,6 +109,11 @@ From the root of this repository:
 tasks/build/tasks    # open the window
 ```
 
+`./port.sh --skipTests tasks` translates and builds without the check, which
+is nearly all of the time a large port takes: Sona builds in seconds and its
+check runs for about three minutes. A port built that way has not been held
+to Moi's app.
+
 `port.sh` needs:
 
 - `ae` on the `PATH`, and aether-ui at `~/scm/aether-ui` or where
