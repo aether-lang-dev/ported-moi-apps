@@ -1,0 +1,1113 @@
+// moi_settings -- an app's preferences: what each is when nothing is kept,
+// what it may be, the revision they are kept at, and the file they are kept
+// in with the one before it beside it: moi-settings 0.4.0 in Aether.
+//
+//   s = moi_settings
+//   fields = s.defsettings([
+//       s.field_with("likes", s.texts([]), s.list_of_text()),
+//       s.field_with("gain", s.real(0.72), s.real_between(0.0, 1.0)),
+//       s.field("day", s.flag(false)),
+//       s.field_with("folder", s.absent(), s.maybe_text())])
+//   prefs = s.versioned(fields, 1, |revision: int, payload: Value| {
+//       return s.entries(["likes", "gain", "day", "folder"], [payload.items[0], ...])
+//   })
+//   values, origin = s.restore(prefs, root_dir, "settings.scm")   // "missing", "current" or "previous"
+//   gain = s.real_of(s.value(values, "gain"))
+//   s.save(prefs, root_dir, "settings.scm", s.with(values, "gain", s.real(0.5)))
+//
+// A value is Scheme's data, as moi-settings keeps it: true or false, a
+// symbol, a whole number, a fraction, some text, or a list of such. The
+// entries are his association list: a key (his symbol, or :keyword, which in
+// moi is the same symbol) and its value, in the order the fields were given.
+// A rule is his validator: a function there, and here a value that a check
+// asks (list_of_text, real_between, maybe_text, one_of ...), or satisfies
+// with a closure. A migration is a closure that is given the older revision
+// and what was read, and gives the entries, or panics.
+//
+// What is written is what Chez's (format "~s" ...) writes, byte for byte:
+// (moi-settings 1 ((likes "a") (gain . 0.72) (day . #f))) with no newline.
+// The file is his (moi files) snapshot: the text is put in a file beside it
+// (.moi-<pid>-<random>.tmp) that is then renamed over it, the file that was
+// there kept first as <name>.prev by the same two steps, and only where it
+// was read and found good. restore reads the file, and .prev where the file
+// is not good; where one is there and neither is good it panics and both are
+// left as they were, and so does save. A file of a newer revision is no
+// damage: both panic "settings: upgrade required, newer settings preserved".
+// A root is a directory's path; a name is his relative name, refused if a
+// part of it is no plain name or is a link.
+//
+// An error he raises is a panic here, of the same words: "settings: invalid
+// preference gain", "decode: expected exactly one datum".
+//
+// Not here: open, get, set! and snapshot, his session of reactive signals,
+// which is the app's own state in a port; and store's save, which is save!
+// (here save) asked of a worker, as the app's perform does. Read as he reads:
+// lists, dotted pairs, symbols, text, #t and #f, whole numbers an int64 holds
+// and decimal fractions. A number written any other way (1/2, #x1F, #e1.5,
+// one past an int64) is read, and is then no preference where his would be
+// one; the smallest fractions, which Chez writes as 5e-324|1, are written
+// 5e-324.
+//
+// It stands alone: moi_ui.ae's reader has no fractions and no dotted pairs,
+// and its Part does not tell 1 from 1.0, so this has a reader and a writer of
+// its own. Aether's std.recoverable (not in 0.1020.0) keeps a file and the
+// one before it too; this could sit on it later, if it writes what he does.
+//
+// Translated from moi-settings (src/moi-settings.sls,
+// src/moi-settings/store.sls) and moi's scheme/moi/files.sls,
+// Copyright (c) 2026 Mohammadreza Hajianpour. Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE beside this file.
+
+import std.fs
+import std.fs (fs_is_symlink)
+import std.math (math_random_int)
+import std.mem
+import std.os
+import std.strbuilder
+import std.string
+import std.string (string_length, string_char_at, string_substring)
+
+exports (
+    Value, Rule, Field, Entry, Schema,
+    flag, whole, real, text, symbol, list, texts, absent, maybe,
+    is_flag, is_whole, is_real, is_number, is_text, is_symbol, is_list, is_true,
+    flag_of, real_of, whole_of, text_of, texts_of, same, write,
+    any_flag, any_symbol, any_real, any_text, any_list, like, list_of_text, real_between,
+    maybe_text, one_of, satisfies, accepts,
+    field, field_with, defsettings, versioned, revision_of,
+    entry, entries, value, with, same_entries, defaults, encode, decode, restore, save
+)
+
+const k_flag = 0
+const k_whole = 1
+const k_real = 2
+const k_text = 3
+const k_symbol = 4
+const k_list = 5
+// read, and no preference: a list that ends in a dot and something, with
+// that last; what else Scheme has; and the end of the text
+const k_dotted = 6
+const k_other = 7
+const k_end = 8
+
+struct Value { kind: int, n: long, f: float, s: string, items: Value[] }
+
+const r_flag = 0
+const r_symbol = 1
+const r_real = 2
+const r_text = 3
+const r_list = 4
+const r_texts = 5
+const r_between = 6
+const r_maybe_text = 7
+const r_one_of = 8
+const r_test = 9
+
+// kind says which it is; lo and hi are real_between's, names one_of's, and
+// test what satisfies asks
+struct Rule { kind: int, lo: float, hi: float, names: string[], test: fn }
+
+struct Field { key: string, initial: Value, rule: Rule }
+
+struct Entry { key: string, value: Value }
+
+struct Schema { fields: Field[], revision: int, migrates: bool, migrate: fn }
+
+const limit = 1048576
+
+// ---- values
+
+flag(b: bool) -> Value { return Value { kind: k_flag, n: if b { 1 } else { 0 }, f: 0.0, s: "", items: [] } }
+// An exact whole number, 1; and 1.0, which is another thing
+whole(n: long) -> Value { return Value { kind: k_whole, n: n, f: n as float, s: "", items: [] } }
+real(f: float) -> Value { return Value { kind: k_real, n: 0, f: f, s: "", items: [] } }
+text(s: string) -> Value { return Value { kind: k_text, n: 0, f: 0.0, s: s, items: [] } }
+symbol(s: string) -> Value { return Value { kind: k_symbol, n: 0, f: 0.0, s: s, items: [] } }
+list(items: Value[]) -> Value {
+    own = make([]Value, 0)
+    for x in items { own.push(x) }
+    return Value { kind: k_list, n: 0, f: 0.0, s: "", items: own }
+}
+texts(xs: string[]) -> Value {
+    own = make([]Value, 0)
+    for x in xs { own.push(text(x)) }
+    return Value { kind: k_list, n: 0, f: 0.0, s: "", items: own }
+}
+// #f, where there is nothing
+absent() -> Value { return flag(false) }
+// Some text, or #f
+maybe(s: string?) -> Value { return if s == none { absent() } else { text(s!) } }
+
+is_flag(v: Value) -> bool { return v.kind == k_flag }
+is_whole(v: Value) -> bool { return v.kind == k_whole }
+is_real(v: Value) -> bool { return v.kind == k_real }
+// real?: either of those
+is_number(v: Value) -> bool { return v.kind == k_whole || v.kind == k_real }
+is_text(v: Value) -> bool { return v.kind == k_text }
+is_symbol(v: Value) -> bool { return v.kind == k_symbol }
+is_list(v: Value) -> bool { return v.kind == k_list }
+// Anything but #f, as Scheme has it
+is_true(v: Value) -> bool { return v.kind != k_flag || v.n != 0 }
+
+flag_of(v: Value) -> bool { return is_true(v) }
+real_of(v: Value) -> float { return v.f }
+whole_of(v: Value) -> long { return if v.kind == k_real { v.f as long } else { v.n } }
+// The text, or none where it is #f or anything else
+text_of(v: Value) -> string? { return if v.kind == k_text { v.s } else { none } }
+// The text of each thing in a list that is text
+texts_of(v: Value) -> string[] {
+    out = make([]string, 0)
+    if v.kind == k_list { for x in v.items { if x.kind == k_text { out.push(x.s) } } }
+    return out
+}
+
+// equal?
+same(a: Value, b: Value) -> bool {
+    if a.kind != b.kind { return false }
+    if a.kind == k_flag || a.kind == k_whole { return a.n == b.n }
+    if a.kind == k_real { return mem.bits_of_float(a.f) == mem.bits_of_float(b.f) }
+    if a.kind == k_text || a.kind == k_symbol { return a.s == b.s }
+    if a.items.len != b.items.len { return false }
+    for i in 0..a.items.len { if !same(a.items[i], b.items[i]) { return false } }
+    return true
+}
+
+// ---- rules
+
+always() -> fn { return |v: Value| { return true } }
+
+plain_rule(kind: int) -> Rule { return Rule { kind: kind, lo: 0.0, hi: 0.0, names: [], test: always() } }
+
+// boolean?, symbol?, real?, string? and list?: what a field with no validator
+// is held to, by its default
+any_flag() -> Rule { return plain_rule(r_flag) }
+any_symbol() -> Rule { return plain_rule(r_symbol) }
+any_real() -> Rule { return plain_rule(r_real) }
+any_text() -> Rule { return plain_rule(r_text) }
+any_list() -> Rule { return plain_rule(r_list) }
+// The one of those that a default is
+like(initial: Value) -> Rule {
+    if initial.kind == k_flag { return any_flag() }
+    if initial.kind == k_symbol { return any_symbol() }
+    if is_number(initial) { return any_real() }
+    if initial.kind == k_text { return any_text() }
+    if initial.kind == k_list { return any_list() }
+    panic("defsettings: invalid default")
+}
+// (and (list? xs) (for-all string? xs))
+list_of_text() -> Rule { return plain_rule(r_texts) }
+// (and (real? x) (<= lo x hi))
+real_between(lo: float, hi: float) -> Rule { return Rule { kind: r_between, lo: lo, hi: hi, names: [], test: always() } }
+// (or (not x) (string? x))
+maybe_text() -> Rule { return plain_rule(r_maybe_text) }
+// (memq x '(light dark system))
+one_of(names: string[]) -> Rule {
+    own = make([]string, 0)
+    for n in names { own.push(n) }
+    return Rule { kind: r_one_of, lo: 0.0, hi: 0.0, names: own, test: always() }
+}
+// Whatever test, which is given the value and says true or false, asks
+satisfies(test: @keep fn) -> Rule { return Rule { kind: r_test, lo: 0.0, hi: 0.0, names: [], test: test } }
+
+asked(test: fn, v: Value) -> bool {
+    let yes: bool = call(test, v)
+    return yes
+}
+
+// Whether a rule has a value
+accepts(rule: Rule, v: Value) -> bool {
+    k = rule.kind
+    if k == r_flag { return v.kind == k_flag }
+    if k == r_symbol { return v.kind == k_symbol }
+    if k == r_real { return is_number(v) }
+    if k == r_text { return v.kind == k_text }
+    if k == r_list { return v.kind == k_list }
+    if k == r_texts {
+        if v.kind != k_list { return false }
+        for x in v.items { if x.kind != k_text { return false } }
+        return true
+    }
+    if k == r_between { return is_number(v) && rule.lo <= v.f && v.f <= rule.hi }
+    if k == r_maybe_text { return v.kind == k_text || (v.kind == k_flag && v.n == 0) }
+    if k == r_one_of {
+        if v.kind != k_symbol { return false }
+        for n in rule.names { if n == v.s { return true } }
+        return false
+    }
+    return asked(rule.test, v)
+}
+
+// ---- his copy and validate
+
+characters(s: string) -> int {
+    n = 0
+    for b in string.bytes(s) { if ((b as int) & 192) != 128 { n = n + 1 } }
+    return n
+}
+
+finite(f: float) -> bool { return f == f && f - f == 0.0 }
+
+// A value with nothing shared with the one given, and what is left of the
+// size a preference may be
+copied(v: Value, depth: int, left: int) -> (Value, int) {
+    if left < 1 { panic("settings: preference exceeds size limit") }
+    left = left - 1
+    if depth > 32 { panic("settings: preference is nested too deeply") }
+    if v.kind == k_text {
+        n = characters(v.s)
+        if left < n { panic("settings: preference exceeds size limit") }
+        return text(v.s), left - n
+    }
+    if v.kind == k_flag || v.kind == k_symbol || v.kind == k_whole || (v.kind == k_real && finite(v.f)) {
+        return Value { kind: v.kind, n: v.n, f: v.f, s: v.s, items: [] }, left
+    }
+    if v.kind == k_list {
+        own = make([]Value, 0)
+        for x in v.items {
+            c, rest = copied(x, depth + 1, left)
+            left = rest
+            own.push(c)
+        }
+        return Value { kind: k_list, n: 0, f: 0.0, s: "", items: own }, left
+    }
+    panic("settings: expected plain preference data")
+}
+
+copy(v: Value) -> Value {
+    c, _ = copied(v, 0, limit)
+    return c
+}
+
+validate(f: Field, v: Value) -> Value {
+    c = copy(v)
+    if !accepts(f.rule, c) { panic("settings: invalid preference ${f.key}") }
+    return c
+}
+
+// ---- schemas
+
+// [key default]: held to what the default is
+field(key: string, initial: Value) -> Field { return field_with(key, initial, like(initial)) }
+
+// [key default validator]. The default is asked once, here.
+field_with(key: string, initial: Value, rule: Rule) -> Field {
+    f = Field { key: key, initial: initial, rule: rule }
+    return Field { key: key, initial: validate(f, initial), rule: rule }
+}
+
+no_migration() -> fn {
+    return |revision: int, payload: Value| {
+        out = make([]Entry, 0)
+        return out
+    }
+}
+
+// (defsettings Name [key default validator?] ...): at revision 1, with no
+// migration
+defsettings(fields: Field[]) -> Schema {
+    if fields.len == 0 { panic("defsettings: expected a name and [key default optional-validator] rows") }
+    own = make([]Field, 0)
+    for f in fields {
+        for g in own { if g.key == f.key { panic("defsettings: duplicate preference") } }
+        own.push(f)
+    }
+    return Schema { fields: own, revision: 1, migrates: false, migrate: no_migration() }
+}
+
+// The schema at a revision, with what makes the entries of what an older one
+// kept: migrate is |revision: int, payload: Value| and gives Entry[]. Revision
+// 0 is what was kept before there were revisions, with no (moi-settings n ...)
+// round it.
+versioned(schema: Schema, revision: int, migrate: @keep fn) -> Schema {
+    if revision <= 0 { panic("versioned: expected a positive revision and a migration procedure") }
+    return Schema { fields: schema.fields, revision: revision, migrates: true, migrate: migrate }
+}
+
+revision_of(schema: Schema) -> int { return schema.revision }
+
+// ---- entries
+
+entry(key: string, v: Value) -> Entry { return Entry { key: key, value: v } }
+
+// (list (cons key value) ...): a key and a value at a time
+entries(keys: string[], values: Value[]) -> Entry[] {
+    if keys.len != values.len { panic("settings: expected a value for each key") }
+    out = make([]Entry, 0)
+    for i in 0..keys.len { out.push(entry(keys[i], values[i])) }
+    return out
+}
+
+// (cdr (assq key entries))
+value(entries: Entry[], key: string) -> Value {
+    for e in entries { if e.key == key { return e.value } }
+    panic("settings: unknown field ${key}")
+}
+
+// The entries with one of them another value
+with(entries: Entry[], key: string, v: Value) -> Entry[] {
+    out = make([]Entry, 0)
+    found = false
+    for e in entries {
+        if e.key == key && !found {
+            out.push(entry(key, v))
+            found = true
+        } else { out.push(e) }
+    }
+    if !found { panic("settings: unknown field ${key}") }
+    return out
+}
+
+same_entries(a: Entry[], b: Entry[]) -> bool {
+    if a.len != b.len { return false }
+    for i in 0..a.len { if a[i].key != b[i].key || !same(a[i].value, b[i].value) { return false } }
+    return true
+}
+
+// Each field's default, in the order of the fields
+defaults(schema: Schema) -> Entry[] {
+    out = make([]Entry, 0)
+    for f in schema.fields { out.push(entry(f.key, copy(f.initial))) }
+    return out
+}
+
+// The entries a schema has, each asked of its field's rule
+checked(schema: Schema, data: Entry[]) -> Entry[] {
+    if data.len != schema.fields.len { panic("settings: expected one entry for each declared field") }
+    out = make([]Entry, 0)
+    for f in schema.fields {
+        at = -1
+        for i in 0..data.len { if at < 0 && data[i].key == f.key { at = i } }
+        if at < 0 { panic("settings: missing preference ${f.key}") }
+        out.push(entry(f.key, validate(f, data[at].value)))
+    }
+    return out
+}
+
+// The same of what was read: a list of pairs, (key . value)
+checked_datum(schema: Schema, data: Value) -> Entry[] {
+    if data.kind != k_list || data.items.len != schema.fields.len { panic("settings: expected one entry for each declared field") }
+    for p in data.items {
+        if p.kind != k_dotted && (p.kind != k_list || p.items.len == 0) { panic("settings: expected one entry for each declared field") }
+    }
+    out = make([]Entry, 0)
+    for f in schema.fields {
+        at = -1
+        for i in 0..data.items.len {
+            head = data.items[i].items[0]
+            if at < 0 && head.kind == k_symbol && head.s == f.key { at = i }
+        }
+        if at < 0 { panic("settings: missing preference ${f.key}") }
+        p = data.items[at]
+        if p.kind == k_dotted && p.items.len == 2 {
+            out.push(entry(f.key, validate(f, p.items[1])))
+        } else {
+            rest = make([]Value, 0)
+            for i in 1..p.items.len { rest.push(p.items[i]) }
+            out.push(entry(f.key, validate(f, Value { kind: p.kind, n: 0, f: 0.0, s: "", items: rest })))
+        }
+    }
+    return out
+}
+
+// ---- (write x)
+
+hex(n: int) -> string {
+    digits = "0123456789ABCDEF"
+    out = ""
+    v = n
+    while v > 0 || out == "" {
+        out = "${string_substring(digits, v % 16, v % 16 + 1)}${out}"
+        v = v / 16
+    }
+    return out
+}
+
+// The decimal digits one more in the last place
+digits_up(d: string) -> string {
+    n = string_length(d)
+    i = n - 1
+    while i >= 0 && string_char_at(d, i) == 57 { i = i - 1 }
+    out = strbuilder.new(n + 1)
+    if i < 0 {
+        strbuilder.append_byte(out, 49)
+        for k in 0..n { strbuilder.append_byte(out, 48) }
+        return strbuilder.finish(out)
+    }
+    for k in 0..i { strbuilder.append_byte(out, string_char_at(d, k)) }
+    strbuilder.append_byte(out, string_char_at(d, i) + 1)
+    for k in (i + 1)..n { strbuilder.append_byte(out, 48) }
+    return strbuilder.finish(out)
+}
+
+// A fraction as Chez writes one: the fewest digits that read back as it,
+// 0.72 and 1.0 and 1000000000.0, and 1e10 and 1e-4 beyond those
+real_text(x: float) -> string {
+    if x == 0.0 { return if mem.bits_of_float(x) < 0 { "-0.0" } else { "0.0" } }
+    if x < 0.0 { return "-${real_text(0.0 - x)}" }
+    if !finite(x) { return if x == x { "+inf.0" } else { "+nan.0" } }
+    // d.ddde+xx, of more and more digits until it is the number
+    sci = ""
+    places = 0
+    while places < 17 {
+        b = strbuilder.new(32)
+        strbuilder.append_format(b, "%.*e", places, x)
+        sci = strbuilder.finish(b)
+        v, err = string.to_float(sci)
+        if err == "" && v == x { break }
+        places = places + 1
+    }
+    n = string_length(sci)
+    digs = strbuilder.new(20)
+    e = 0
+    i = 0
+    while i < n {
+        c = string_char_at(sci, i)
+        if c == 101 || c == 69 {
+            ev, _ = string.to_int(string_substring(sci, if string_char_at(sci, i + 1) == 43 { i + 2 } else { i + 1 }, n))
+            e = ev
+            i = n
+        } else if c >= 48 && c <= 57 { strbuilder.append_byte(digs, c) }
+        i = i + 1
+    }
+    best = strbuilder.finish(digs)
+    // Where the number is half way between two of so many digits, C's printf
+    // gives the even one and Chez the upper: all the digits it has say which
+    long_form = strbuilder.new(900)
+    strbuilder.append_format(long_form, "%.*e", places + 800, x)
+    exact = strbuilder.finish(long_form)
+    // d.ddd then the rest: a 5 and nothing after it
+    half = string_char_at(exact, places + 2) == 53
+    k = places + 3
+    while half && string_char_at(exact, k) != 101 {
+        if string_char_at(exact, k) != 48 { half = false }
+        k = k + 1
+    }
+    if half {
+        under = "${string_substring(exact, 0, 1)}${string_substring(exact, 2, places + 2)}"
+        best = digits_up(under)
+        if string_length(best) > string_length(under) {
+            best = string_substring(best, 0, string_length(under))
+            e = e + (if string_char_at(sci, 0) == 49 && string_char_at(under, 0) == 57 { 0 } else { 1 })
+        }
+    }
+    d = string_length(best)
+    while d > 1 && string_char_at(best, d - 1) == 48 { d = d - 1 }
+    best = string_substring(best, 0, d)
+    out = strbuilder.new(32)
+    if e >= 0 && e <= 9 {
+        if d <= e + 1 {
+            strbuilder.append(out, best)
+            for z in 0..(e + 1 - d) { strbuilder.append_byte(out, 48) }
+            strbuilder.append(out, ".0")
+        } else {
+            strbuilder.append(out, string_substring(best, 0, e + 1))
+            strbuilder.append(out, ".")
+            strbuilder.append(out, string_substring(best, e + 1, d))
+        }
+    } else if e < 0 && e >= -3 {
+        strbuilder.append(out, "0.")
+        for z in 0..(0 - e - 1) { strbuilder.append_byte(out, 48) }
+        strbuilder.append(out, best)
+    } else {
+        strbuilder.append(out, string_substring(best, 0, 1))
+        if d > 1 {
+            strbuilder.append(out, ".")
+            strbuilder.append(out, string_substring(best, 1, d))
+        }
+        strbuilder.append(out, "e${e}")
+    }
+    return strbuilder.finish(out)
+}
+
+// One UTF-8 character at i: its code and how many bytes it is, 0 where the
+// bytes are no character
+code_at(b: byte[], i: int) -> (int, int) {
+    v = b[i] as int
+    if v < 0x80 { return v, 1 }
+    want = 0
+    code = 0
+    least = 0
+    if v >= 0xC2 && v <= 0xDF {
+        want = 1
+        code = v & 31
+        least = 0x80
+    } else if v >= 0xE0 && v <= 0xEF {
+        want = 2
+        code = v & 15
+        least = 0x800
+    } else if v >= 0xF0 && v <= 0xF4 {
+        want = 3
+        code = v & 7
+        least = 0x10000
+    } else { return 0, 0 }
+    if i + want >= b.len { return 0, 0 }
+    for k in 1..(want + 1) {
+        c = b[i + k] as int
+        if (c & 192) != 128 { return 0, 0 }
+        code = code * 64 + (c & 63)
+    }
+    if code < least || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF) { return 0, 0 }
+    return code, want + 1
+}
+
+// The characters of some bytes, and whether they are UTF-8 through and
+// through
+codes_of(b: byte[]) -> (int[], bool) {
+    out = make([]int, 0)
+    i = 0
+    while i < b.len {
+        code, size = code_at(b, i)
+        if size == 0 { return out, false }
+        out.push(code)
+        i = i + size
+    }
+    return out, true
+}
+
+symbol_plain(c: int, first: bool) -> bool {
+    if (c >= 97 && c <= 122) || (c >= 65 && c <= 90) { return true }
+    if c >= 48 && c <= 57 { return !first }
+    if c == 43 || c == 45 || c == 46 || c == 64 { return !first }
+    // ! $ % & * / : < = > ? ^ _ ~
+    if c == 33 || c == 36 || c == 37 || c == 38 || c == 42 || c == 47 || c == 58 || c == 60 || c == 61 || c == 62 || c == 63 || c == 94 || c == 95 || c == 126 { return true }
+    return c >= 0xA0 && c != 0x2028 && c != 0x2029
+}
+
+write_symbol(out: ptr, s: string) {
+    if s == "" {
+        strbuilder.append(out, "||")
+        return
+    }
+    if s == "+" || s == "-" || s == "..." {
+        strbuilder.append(out, s)
+        return
+    }
+    // ->x is a symbol as it stands, for all that -x is not
+    arrow = string.starts_with(s, "->") == 1
+    codes, _ = codes_of(string.bytes(s))
+    for i in 0..codes.len {
+        c = codes[i]
+        if symbol_plain(c, i == 0 && !arrow) { strbuilder.append_codepoint(out, c) }
+        else { strbuilder.append(out, "\\x${hex(c)};") }
+    }
+}
+
+write_text(out: ptr, s: string) {
+    strbuilder.append(out, "\"")
+    codes, _ = codes_of(string.bytes(s))
+    for c in codes {
+        if c == 34 { strbuilder.append(out, "\\\"") }
+        else if c == 92 { strbuilder.append(out, "\\\\") }
+        else if c >= 7 && c <= 13 { strbuilder.append(out, "\\${string_substring("abtnvfr", c - 7, c - 6)}") }
+        else if c < 32 || c == 0x7F || c == 0x85 || c == 0x2028 { strbuilder.append(out, "\\x${hex(c)};") }
+        else { strbuilder.append_codepoint(out, c) }
+    }
+    strbuilder.append(out, "\"")
+}
+
+write_value(out: ptr, v: Value) {
+    if v.kind == k_flag { strbuilder.append(out, if v.n != 0 { "#t" } else { "#f" }) }
+    else if v.kind == k_whole { strbuilder.append(out, "${v.n}") }
+    else if v.kind == k_real { strbuilder.append(out, real_text(v.f)) }
+    else if v.kind == k_text { write_text(out, v.s) }
+    else if v.kind == k_symbol { write_symbol(out, v.s) }
+    else if v.kind == k_list {
+        strbuilder.append(out, "(")
+        for i in 0..v.items.len {
+            if i > 0 { strbuilder.append(out, " ") }
+            write_value(out, v.items[i])
+        }
+        strbuilder.append(out, ")")
+    } else { panic("write: not a preference") }
+}
+
+// (format "~s" x): a value as Scheme writes it
+write(v: Value) -> string {
+    out = strbuilder.new(64)
+    write_value(out, v)
+    return strbuilder.finish(out)
+}
+
+// (key . value), which for a list is (key item ...)
+write_entry(out: ptr, e: Entry) {
+    strbuilder.append(out, "(")
+    write_symbol(out, e.key)
+    if e.value.kind == k_list {
+        for x in e.value.items {
+            strbuilder.append(out, " ")
+            write_value(out, x)
+        }
+    } else {
+        strbuilder.append(out, " . ")
+        write_value(out, e.value)
+    }
+    strbuilder.append(out, ")")
+}
+
+// The entries, each asked of its rule, as the text that is kept:
+// (moi-settings revision ((key . value) ...))
+encode(schema: Schema, data: Entry[]) -> string {
+    entries = checked(schema, data)
+    out = strbuilder.new(256)
+    strbuilder.append(out, "(moi-settings ${schema.revision} (")
+    for i in 0..entries.len {
+        if i > 0 { strbuilder.append(out, " ") }
+        write_entry(out, entries[i])
+    }
+    strbuilder.append(out, "))")
+    return strbuilder.finish(out)
+}
+
+// ---- (read p)
+
+struct Source { codes: int[], at: int }
+
+peek(p: *Source) -> int { return if p.at < p.codes.len { p.codes[p.at] } else { -1 } }
+peek_next(p: *Source) -> int { return if p.at + 1 < p.codes.len { p.codes[p.at + 1] } else { -1 } }
+
+take(p: *Source) -> int {
+    c = peek(p)
+    if c < 0 { panic("read: unexpected end-of-file") }
+    p.at = p.at + 1
+    return c
+}
+
+is_space(c: int) -> bool {
+    return c == 32 || (c >= 9 && c <= 13) || c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000
+}
+
+ends_token(c: int) -> bool { return c < 0 || is_space(c) || c == 40 || c == 41 || c == 91 || c == 93 || c == 34 || c == 59 || c == 123 || c == 125 }
+
+atom(kind: int) -> Value { return Value { kind: kind, n: 0, f: 0.0, s: "", items: [] } }
+
+skip_blank(p: *Source, depth: int) {
+    while true {
+        c = peek(p)
+        if c >= 0 && is_space(c) { p.at = p.at + 1 }
+        else if c == 59 { while peek(p) >= 0 && peek(p) != 10 { p.at = p.at + 1 } }
+        else if c == 35 && peek_next(p) == 124 {
+            open = 1
+            p.at = p.at + 2
+            while open > 0 {
+                a = take(p)
+                if a == 124 && peek(p) == 35 {
+                    p.at = p.at + 1
+                    open = open - 1
+                } else if a == 35 && peek(p) == 124 {
+                    p.at = p.at + 1
+                    open = open + 1
+                }
+            }
+        } else if c == 35 && peek_next(p) == 59 {
+            p.at = p.at + 2
+            gone = read_value(p, depth + 1)
+            if gone.kind == k_end { panic("read: unexpected end-of-file") }
+        } else { return }
+    }
+}
+
+hex_digit(c: int) -> int {
+    if c >= 48 && c <= 57 { return c - 48 }
+    if c >= 97 && c <= 102 { return c - 87 }
+    if c >= 65 && c <= 70 { return c - 55 }
+    panic("read: invalid character")
+}
+
+// \x41; after its x
+read_hex(p: *Source) -> int {
+    v = 0
+    d = take(p)
+    while d != 59 {
+        v = v * 16 + hex_digit(d)
+        if v > 0x10FFFF { panic("read: invalid character") }
+        d = take(p)
+    }
+    if v >= 0xD800 && v <= 0xDFFF { panic("read: invalid character") }
+    return v
+}
+
+// The text between two quotes
+read_text(p: *Source) -> string {
+    out = strbuilder.new(0)
+    p.at = p.at + 1
+    while true {
+        c = take(p)
+        if c == 34 { return strbuilder.finish(out) }
+        if c == 92 {
+            c = take(p)
+            if c == 120 { c = read_hex(p) }
+            else if c == 110 { c = 10 }
+            else if c == 116 { c = 9 }
+            else if c == 114 { c = 13 }
+            else if c == 97 { c = 7 }
+            else if c == 98 { c = 8 }
+            else if c == 118 { c = 11 }
+            else if c == 102 { c = 12 }
+            else if c == 10 || c == 32 || c == 9 {
+                while c == 32 || c == 9 { c = take(p) }
+                if c != 10 { panic("read: invalid string character") }
+                while peek(p) == 32 || peek(p) == 9 { p.at = p.at + 1 }
+                c = -1
+            } else if c != 34 && c != 92 && c != 39 { panic("read: invalid string character") }
+        }
+        if c >= 0 { strbuilder.append_codepoint(out, c) }
+    }
+}
+
+// A word up to what ends it, and whether any of it was written with a \ or
+// between two |, which makes it a symbol whatever it looks like
+read_word(p: *Source) -> (string, bool) {
+    out = strbuilder.new(0)
+    quoted = false
+    while !ends_token(peek(p)) {
+        c = take(p)
+        if c == 92 {
+            quoted = true
+            c = take(p)
+            if c == 120 { c = read_hex(p) }
+        } else if c == 124 {
+            quoted = true
+            c = take(p)
+            while c != 124 {
+                strbuilder.append_codepoint(out, c)
+                c = take(p)
+            }
+            c = -1
+        }
+        if c >= 0 { strbuilder.append_codepoint(out, c) }
+    }
+    return strbuilder.finish(out), quoted
+}
+
+// What kind of number a word is: 1 a whole one, 2 a decimal fraction, 3 one
+// written some other way, 0 none
+number_kind(w: string) -> int {
+    n = string_length(w)
+    i = 0
+    if n > 0 && (string_char_at(w, 0) == 43 || string_char_at(w, 0) == 45) { i = 1 }
+    if i >= n { return 0 }
+    before = 0
+    while i < n && string_char_at(w, i) >= 48 && string_char_at(w, i) <= 57 {
+        before = before + 1
+        i = i + 1
+    }
+    if i == n { return if before > 0 { 1 } else { 0 } }
+    after = 0
+    if string_char_at(w, i) == 46 {
+        i = i + 1
+        while i < n && string_char_at(w, i) >= 48 && string_char_at(w, i) <= 57 {
+            after = after + 1
+            i = i + 1
+        }
+    }
+    if before + after == 0 { return 0 }
+    if i == n { return 2 }
+    c = string_char_at(w, i)
+    if c == 101 || c == 69 {
+        i = i + 1
+        if i < n && (string_char_at(w, i) == 43 || string_char_at(w, i) == 45) { i = i + 1 }
+        digits = 0
+        while i < n && string_char_at(w, i) >= 48 && string_char_at(w, i) <= 57 {
+            digits = digits + 1
+            i = i + 1
+        }
+        if digits > 0 && i == n { return 2 }
+        return 0
+    }
+    // 1/2, 1#, 1|53, 1+2i and the like
+    if c == 47 || c == 35 || c == 124 || c == 43 || c == 45 || c == 64 { return 3 }
+    return 0
+}
+
+read_list(p: *Source, close: int, depth: int) -> Value {
+    if depth > 4096 { panic("read: nested too deeply") }
+    items = make([]Value, 0)
+    dotted = false
+    after_dot = 0
+    while true {
+        skip_blank(p, depth)
+        c = peek(p)
+        if c < 0 { panic("read: unexpected end-of-file") }
+        if c == close {
+            p.at = p.at + 1
+            if dotted && after_dot != 1 { panic("read: unexpected dot") }
+            if !dotted { return Value { kind: k_list, n: 0, f: 0.0, s: "", items: items } }
+            // (a . (b c)) is (a b c), and (a . b) is a pair
+            last = items[items.len - 1]
+            if last.kind != k_list && last.kind != k_dotted { return Value { kind: k_dotted, n: 0, f: 0.0, s: "", items: items } }
+            flat = make([]Value, 0)
+            for i in 0..(items.len - 1) { flat.push(items[i]) }
+            for x in last.items { flat.push(x) }
+            return Value { kind: last.kind, n: 0, f: 0.0, s: "", items: flat }
+        }
+        if c == 46 && ends_token(peek_next(p)) {
+            if items.len == 0 || dotted { panic("read: unexpected dot") }
+            dotted = true
+            p.at = p.at + 1
+        } else {
+            if dotted { after_dot = after_dot + 1 }
+            items.push(read_value(p, depth + 1))
+        }
+    }
+}
+
+prefixed(p: *Source, name: string, depth: int) -> Value {
+    inner = read_value(p, depth + 1)
+    if inner.kind == k_end { panic("read: unexpected end-of-file") }
+    return list([symbol(name), inner])
+}
+
+// The next thing in the text, or the end of it
+read_value(p: *Source, depth: int) -> Value {
+    skip_blank(p, depth)
+    c = peek(p)
+    if c < 0 { return atom(k_end) }
+    if c == 40 || c == 91 {
+        p.at = p.at + 1
+        return read_list(p, if c == 40 { 41 } else { 93 }, depth)
+    }
+    if c == 41 || c == 93 { panic("read: unexpected close") }
+    if c == 34 { return text(read_text(p)) }
+    if c == 123 || c == 125 {
+        p.at = p.at + 1
+        return symbol(if c == 123 { "{" } else { "}" })
+    }
+    if c == 39 {
+        p.at = p.at + 1
+        return prefixed(p, "quote", depth)
+    }
+    if c == 96 {
+        p.at = p.at + 1
+        return prefixed(p, "quasiquote", depth)
+    }
+    if c == 44 {
+        p.at = p.at + 1
+        if peek(p) == 64 {
+            p.at = p.at + 1
+            return prefixed(p, "unquote-splicing", depth)
+        }
+        return prefixed(p, "unquote", depth)
+    }
+    if c == 35 {
+        next = peek_next(p)
+        if next == 40 {
+            // a vector
+            p.at = p.at + 2
+            _gone = read_list(p, 41, depth)
+            return atom(k_other)
+        }
+        if next == 92 {
+            // a character
+            p.at = p.at + 2
+            _first = take(p)
+            while !ends_token(peek(p)) { p.at = p.at + 1 }
+            return atom(k_other)
+        }
+        if next == 39 || next == 96 || next == 44 {
+            p.at = p.at + 2
+            if peek(p) == 64 { p.at = p.at + 1 }
+            _gone = prefixed(p, "syntax", depth)
+            return atom(k_other)
+        }
+        p.at = p.at + 1
+        name, _ = read_word(p)
+        if name == "" { panic("read: invalid sharp-sign prefix") }
+        if name == "t" || name == "T" || name == "true" { return flag(true) }
+        if name == "f" || name == "F" || name == "false" { return flag(false) }
+        return atom(k_other)
+    }
+    word, quoted = read_word(p)
+    if quoted { return symbol(word) }
+    kind = number_kind(word)
+    if kind == 1 {
+        n, err = string.to_long(word)
+        if err != "" { return atom(k_other) }
+        return whole(n)
+    }
+    if kind == 2 {
+        // 1. is 1.0
+        f, err = string.to_float(if string.ends_with(word, ".") == 1 { "${word}0" } else { word })
+        if err != "" { return atom(k_other) }
+        return real(f)
+    }
+    if kind == 3 || word == "+inf.0" || word == "-inf.0" || word == "+nan.0" || word == "-nan.0" { return atom(k_other) }
+    return symbol(word)
+}
+
+// ---- decode
+
+// What some text holds, and whether it is of a revision newer than the
+// schema's, which the store has to tell from damage
+decoded(schema: Schema, codes: int[]) -> (Entry[], bool) {
+    nothing = make([]Entry, 0)
+    if codes.len > limit { panic("decode: oversized settings") }
+    src = Source { codes: codes, at: 0 }
+    datum = read_value(&src, 0)
+    tagged = (datum.kind == k_list || datum.kind == k_dotted) && datum.items.len > 0 && datum.items[0].kind == k_symbol && datum.items[0].s == "moi-settings"
+    revision = 0
+    payload = datum
+    if tagged {
+        if datum.kind != k_list || datum.items.len != 3 || datum.items[1].kind != k_whole || datum.items[1].n <= 0 || datum.items[1].n > 1152921504606846975 {
+            panic("decode: invalid settings header")
+        }
+        payload = datum.items[2]
+        // a revision past an int is past any schema's
+        if datum.items[1].n > 2147483647 { revision = 2147483647 } else { revision = datum.items[1].n as int }
+    }
+    if datum.kind == k_end { panic("decode: expected exactly one datum") }
+    after = read_value(&src, 0)
+    if after.kind != k_end { panic("decode: expected exactly one datum") }
+    if revision > schema.revision { return nothing, true }
+    if revision == schema.revision { return checked_datum(schema, payload), false }
+    if !schema.migrates { panic("decode: migration required") }
+    let migrated: Entry[] = call(schema.migrate, revision, payload)
+    return checked(schema, migrated), false
+}
+
+// The entries some kept text holds, each asked of its rule, and brought up
+// from an older revision by the schema's migration. Text that is damaged, or
+// of a newer revision, panics.
+decode(schema: Schema, kept: string) -> Entry[] {
+    codes, ok = codes_of(string.bytes(kept))
+    if !ok { panic("decode: text is not UTF-8") }
+    entries, newer = decoded(schema, codes)
+    if newer { panic("decode: newer settings revision") }
+    return entries
+}
+
+// ---- the store: moi/files' snapshot
+
+upper(c: int) -> int { return if c >= 97 && c <= 122 { c - 32 } else { c } }
+
+// A plain name on every system moi runs on
+component(name: string) -> bool {
+    n = string_length(name)
+    if n == 0 { return false }
+    last = string_char_at(name, n - 1)
+    if last == 46 || last == 32 { return false }
+    base = strbuilder.new(n)
+    i = 0
+    while i < n && string_char_at(name, i) != 46 {
+        strbuilder.append_byte(base, upper(string_char_at(name, i)))
+        i = i + 1
+    }
+    b = strbuilder.finish(base)
+    if b == "CON" || b == "PRN" || b == "AUX" || b == "NUL" || b == "CONIN$" || b == "CONOUT$" { return false }
+    if string_length(b) == 4 && (string.starts_with(b, "COM") == 1 || string.starts_with(b, "LPT") == 1) && string_char_at(b, 3) >= 48 && string_char_at(b, 3) <= 57 { return false }
+    for k in 0..n {
+        c = string_char_at(name, k)
+        // \ : * ? " < > |
+        if c < 32 || c == 92 || c == 58 || c == 42 || c == 63 || c == 34 || c == 60 || c == 62 || c == 124 { return false }
+    }
+    return true
+}
+
+// The path of a name under a root
+resolve(root: string, name: string) -> string {
+    path = root
+    n = string_length(name)
+    start = 0
+    for i in 0..(n + 1) {
+        if i == n || string_char_at(name, i) == 47 {
+            part = string_substring(name, start, i)
+            if !component(part) { panic("resolve: invalid relative path ${name}") }
+            path = "${path}/${part}"
+            if fs_is_symlink(path) == 1 { panic("resolve: linked path ${name}") }
+            start = i + 1
+        }
+    }
+    return path
+}
+
+parent_of(path: string) -> string {
+    i = string_length(path) - 1
+    while i > 0 && string_char_at(path, i) != 47 { i = i - 1 }
+    return string_substring(path, 0, i)
+}
+
+// write-bytes!: all of it in a file beside, which then takes the name
+write_bytes(root: string, name: string, data: byte[]) {
+    path = resolve(root, name)
+    temporary = "${parent_of(path)}/.moi-${string.to_lower(hex(os.getpid()))}-${string.to_lower(hex(math_random_int(0, 1073741823)))}.tmp"
+    err = fs.write_binary(temporary, data)
+    if err != "" {
+        fs.delete(temporary)
+        panic("write-bytes!: ${err}")
+    }
+    if fs.rename(temporary, path) != "" {
+        fs.delete(temporary)
+        panic("move!: could not replace file ${temporary} ${path}")
+    }
+}
+
+const copy_none = 0
+const copy_good = 1
+const copy_invalid = 2
+const copy_newer = 3
+
+// One copy as it is on disk: which of those it is, what it holds and its
+// bytes
+struct Copy { status: int, entries: Entry[], data: byte[] }
+
+load_copy(schema: Schema, root: string, name: string) -> Copy {
+    nothing = make([]Entry, 0)
+    file = resolve(root, name)
+    if fs.exists(file) != 1 { return Copy { status: copy_none, entries: nothing, data: [] } }
+    data, err = fs.read_bytes(file)
+    if err != "" { panic("read-snapshot: ${string.concat(err, "")}") }
+    if data.len > limit { panic("read-snapshot: snapshot exceeds 1 MiB ${name}") }
+    // Chez's utf8->string drops a byte order mark, and the text is then not
+    // the bytes
+    if data.len >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF { return Copy { status: copy_invalid, entries: nothing, data: data } }
+    codes, ok = codes_of(data)
+    if !ok { return Copy { status: copy_invalid, entries: nothing, data: data } }
+    status = copy_invalid
+    entries = nothing
+    try {
+        got, newer = decoded(schema, codes)
+        entries = got
+        status = if newer { copy_newer } else { copy_good }
+    } catch reason {
+        status = copy_invalid
+    }
+    return Copy { status: status, entries: entries, data: data }
+}
+
+// The file, or the one before it where the file is not good, and which
+snapshot(schema: Schema, root: string, name: string) -> (Copy, string) {
+    current = load_copy(schema, root, name)
+    if current.status == copy_newer { panic("settings: upgrade required, newer settings preserved") }
+    if current.status == copy_good { return current, "current" }
+    previous = load_copy(schema, root, "${name}.prev")
+    if previous.status == copy_newer { panic("settings: upgrade required, newer settings preserved") }
+    if previous.status == copy_good { return previous, "previous" }
+    if current.status != copy_none || previous.status != copy_none { panic("read-snapshot: no valid copy, originals preserved ${name}") }
+    return current, "missing"
+}
+
+// What is kept under a root by a name, and where it was: "current" the file,
+// "previous" the one before it (name.prev) because the file is damaged, or
+// "missing", with the defaults, where there is neither. Nothing is written.
+// It panics where a file is there and neither is good, and where one is of a
+// newer revision.
+restore(schema: Schema, root: string, name: string) -> (Entry[], string) {
+    found, origin = snapshot(schema, root, name)
+    if origin == "missing" { return defaults(schema), origin }
+    return found.entries, origin
+}
+
+// his save!: the entries kept under a root by a name, the file that was there
+// and was good kept as name.prev first. It panics as restore does, and then
+// nothing has been written.
+save(schema: Schema, root: string, name: string, data: Entry[]) {
+    kept = encode(schema, data)
+    bytes = string.bytes(kept)
+    if bytes.len > limit { panic("write-snapshot!: snapshot exceeds 1 MiB ${name}") }
+    codes, ok = codes_of(bytes)
+    if !ok { panic("decode: text is not UTF-8") }
+    _validated, newer = decoded(schema, codes)
+    if newer { panic("settings: upgrade required, newer settings preserved") }
+    found, origin = snapshot(schema, root, name)
+    if origin == "current" { write_bytes(root, "${name}.prev", found.data) }
+    write_bytes(root, name, bytes)
+}

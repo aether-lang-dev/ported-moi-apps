@@ -1,0 +1,135 @@
+// moi_playback -- a file loaded, played, paused, sought and closed, how far
+// it is and how long, how loud and how fast, and the size of its picture:
+// moi-playback's words, over packages/moi_mpv.
+//
+//   if moi_playback.load_file("song.m4a") { ... }
+//   ... moi_playback.status() == "paused" ...      // it is loaded: play it
+//   moi_playback.play()
+//   moi_playback.seek(30.0)
+//   moi_playback.close()
+//
+// status() is one of his six: "empty", "loading", "paused", "playing",
+// "ended" and "failed". A file starts paused, as his does.
+//
+// From moi-playback 0.6.0, whose Scheme is a layer over a native player that
+// a provider gives it: on macOS and Linux that provider is moi-mpv, which is
+// not MIT and was not read, so here it is packages/moi_mpv, written afresh
+// on libmpv. What is his is the words, what they check of what they are
+// given, and what they give. Where libmpv is not found load_file gives
+// false, and why() says what to install.
+//
+// Not here: the system's pickers (choose!, selection, choose-directory!,
+// directory-selection), which an app has from moi/documents; his video! and
+// fullscreen!, which draw in and resize a window, and are the runtime's to
+// do with moi_mpv.frame; brightness!, kept as a number and applied by
+// nobody; and Android's document provider, which is never there.
+//
+// Copyright (c) 2026 Mohammadreza Hajianpour, for what is translated from
+// moi-playback. MIT: see LICENSE beside this.
+
+import moi_mpv
+import std.string (string_length, string_index_of)
+
+exports ( quiet, why, load_file, load_asset, play, pause, close, seek, volume, speed,
+          position, duration, status, video_width, video_height, brightness, light,
+          document_provider )
+
+var opened = false
+var silent = false
+var brightness_level = 0.5
+
+// Nothing is to be heard: said before the first file is loaded
+quiet() { silent = true }
+
+why() -> string { return moi_mpv.why() }
+
+ready() -> bool {
+    if !opened {
+        opened = moi_mpv.open(silent)
+        if opened { moi_mpv.frames(true) }
+    }
+    return opened
+}
+
+// A path, or a selected document: true when it is taken to be loaded, which
+// is finished later, when status() is no longer "loading"
+load_file(path: string) -> bool {
+    if string_length(path) == 0 { panic("playback: invalid source") }
+    if !ready() { return false }
+    // one that was playing leaves the player going: the next starts paused
+    moi_mpv.pause()
+    return moi_mpv.load(path)
+}
+
+// One of the app's own files, by its name under the directory given: no
+// leading dot or slash in any part of it, no backslash and no colon
+load_asset(dir: string, name: string) -> bool {
+    n = string_length(name)
+    if n == 0 || string_index_of(name, "\\") >= 0 || string_index_of(name, ":") >= 0 ||
+       string_index_of(name, "/") == 0 || string_index_of(name, ".") == 0 ||
+       string_index_of(name, "/.") >= 0 || string_index_of(name, "//") >= 0 {
+        panic("load-asset!: expected relative asset name ${name}")
+    }
+    return load_file("${dir}/${name}")
+}
+
+play() -> bool { return opened && moi_mpv.play() }
+pause() -> bool { return opened && moi_mpv.pause() }
+
+// The file let go of: status() is "empty" again
+close() { if opened { moi_mpv.stop() } }
+
+seek(seconds: float) -> bool {
+    if seconds < 0.0 || seconds > 2147483.0 { panic("playback: invalid value ${seconds}") }
+    return opened && moi_mpv.seek(seconds)
+}
+
+volume(level: float) -> bool {
+    if level < 0.0 || level > 1.0 { panic("playback: invalid value ${level}") }
+    if !opened { return false }
+    moi_mpv.set_volume(level)
+    return true
+}
+
+speed(rate: float) -> bool {
+    if rate < 0.5 || rate > 2.0 { panic("playback: invalid value ${rate}") }
+    return opened && moi_mpv.set_speed(rate)
+}
+
+position() -> float {
+    if !opened { return 0.0 }
+    p = moi_mpv.position()
+    if p < 0.0 { return 0.0 }
+    return p
+}
+
+duration() -> float {
+    if !opened { return 0.0 }
+    d = moi_mpv.duration()
+    if d < 0.0 { return 0.0 }
+    return d
+}
+
+status() -> string {
+    if !opened { return "empty" }
+    s = moi_mpv.status()
+    if s == 1 { return "loading" }
+    if s == 2 { return "paused" }
+    if s == 3 { return "playing" }
+    if s == 4 { return "ended" }
+    if s == 5 { return "failed" }
+    return "empty"
+}
+
+// The picture's own size, 0 by 0 for music
+video_width() -> int { if !opened { return 0 }  return moi_mpv.video_width() }
+video_height() -> int { if !opened { return 0 }  return moi_mpv.video_height() }
+
+brightness(level: float) {
+    if level < 0.0 || level > 1.0 { panic("brightness!: expected a level from zero to one") }
+    brightness_level = level
+}
+light() -> float { return brightness_level }
+
+// Whether a folder is chosen by a grant and not by a path: on Android only
+document_provider() -> bool { return false }

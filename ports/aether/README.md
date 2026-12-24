@@ -188,6 +188,26 @@ being a `Part`.
 | `packages/moi_i18n` | `moi-i18n` 0.6.0 | all of it: a message in the reader's language or the nearest that has it, which way the language is written and a list turned to suit, the form a count takes, and numbers and dates in the language's digits | nothing; a catalog is one list of text, three at a time, and a fraction to be written is a float where his is exact |
 | `packages/moi_database` | moi's own `moi/database` and `moi/private/sqlite`, in part, on Aether's `contrib.sqlite` | a file opened and brought up to date by the migrations it has not had, statements with values bound to them, rows as vectors, and a transaction, one inside another a savepoint | blobs, `define-entity` and what is made of it, `last-insert-id`, and his refusal of a linked path |
 
+Sona's five are here before Sona is (`sona/README.md`); each has a
+`check.sh` of its own, since no port yet uses them.
+
+| Module | From | What it is | Not in it |
+|---|---|---|---|
+| `packages/moi_settings` | `moi-settings` 0.4.0 | a schema of fields with defaults and rules, a revision and a migration; the text of some settings; a file saved with the one before it kept as `.prev`, and restored from either. Written by his Scheme and by this, 48 files are the same byte for byte | `open`, `get`, `set!` and `snapshot`, and the save done off the thread; numbers Scheme reads and Sona does not write (`1/2`, `#x1F`, more than 64 bits). It could sit on Aether's `std.recoverable`, which no release has yet |
+| `packages/moi_metadata` | `moi-metadata` 0.5.0 | a folder's entries, with a version of each; a file's title, artist, album and length; its cover as pixels. His native code for macOS and Linux, unchanged, behind an Aether module | Windows and Android; a bitmap of the cover, which is the runtime's to make. Linux is not tried |
+| `packages/moi_icons` | `moi-icons` 0.5.0 | his 32 icons and where each is | `draw` draws nothing yet: the runtime has no word for an SVG in a box ([GAPS.md](GAPS.md)) |
+| `packages/moi_playback` | `moi-playback` 0.6.0 | a file loaded, played, paused, sought and closed, how far and how long, volume, speed, the picture's size, over `moi_mpv` | the pickers, which are `moi/documents`'; `video!` and `fullscreen!`, which are a window's; Android's documents |
+| `packages/moi_mpv` | written afresh on libmpv, for what Sona uses of `moi-mpv` 6.0.0, which is not MIT: see below | one mpv player: load, play, pause, seek, the end of a file, volume, mute, speed, tags, audio and subtitle tracks, keys for mpv's own bindings, the video as RGBA frames in memory, and OpenSubtitles' hash of a file | `rounded-video!`, `player-action` and the rest of what is a window's or a document provider's; all else of theirs, which was not looked at |
+
+`moi-mpv` is "All rights reserved". Its source was not opened, read, copied
+or translated: of the package only its README and the names in its
+`moi-editor.json` were looked at. `packages/moi_mpv` is written from
+libmpv's own public headers, `mpv/client.h` and `mpv/render.h` of mpv 0.42.0.
+libmpv is not linked: the module's C finds it when the program runs, and
+where there is none says what to install. Its `check.sh`, and
+`moi_playback`'s, play moi's test media to no speaker (`ao=null`) and no
+window.
+
 `moi-swatches` and `moi-spectrum` are "All rights reserved". Their source
 was not read, copied or translated; moi's own tools fetch and load them, to
 run his Palette for the check and to tell the translator which of the app's
@@ -481,6 +501,7 @@ the picture.
 | [`hello`](hello/) | `examples/hello.moi`, with `examples/demo/model.moi` | translated, no fixups, its painters too; 16 elements as his, what each paints and what is logged, at first and after each of 44 steps: the three themes, taps and the timer after them, the robot dragged, held and let go, a long press, the battery's timer, Motion with no accelerometer and its timer, and Tab, Enter and Escape round all four controls |
 | [`folio`](folio/) | `examples/folio` (`main.moi`, `folio/`: `model`, `view`, `messages`) | translated, no fixups, its card's painter too, with one package and moi's SQLite library; some 20 to 60 elements as his, and what each card paints, at first and after each of 190 steps in seven runs: a link followed when the notebook has opened, and six not taken; folders, search with accents, an emoji and Persian, a note typed, moved by the sheet, saved, left with the dialog; Persian and back, everywhere; the edge dragged back; the draft's timer, pause and stop; a list scrolled; Tab and Enter; a notebook kept with a note open, one whose place is gone, one of a later version and a file that is none. What is in the two SQLite files is the same after every step |
 | [`daybreak`](daybreak/) | `examples/daybreak` (`main.moi`, `day/`: `model`, `store`, `view`, `agenda`, `sheets`, `editor`, `sky`, `art`) | translated, no fixups, its painters too, with two packages; some 40 elements as his, and what each paints, at first and after each of 117 steps in four runs: tasks done, starred, added with a date, a category and a time refused and then taken, edited, deleted, brought back by Undo or not in time, sorted, filtered, cleared; the calendar; day and night; the timers; the sound; the wheel, a long press, a sheet dragged away, Escape and Tab; a file of version 1, one that is broken with its backup good, and both broken. The files are his byte for byte |
+| [`sona`](sona/) | `examples/sona` (`main.moi`, and the 22 files of `sona/`) | **not ported yet**: the translator stops on it, and there is nothing to check. Its five packages are here, each with a check of its own, the player among them written afresh on libmpv. [Where it stands](sona/README.md) |
 
 Daybreak's model was held to his in moi's Chez as well: some half a million
 events made at random, 1,500 lists of them at a time, each followed by all
@@ -504,6 +525,8 @@ test: `port.sh` holds the port to the app, not to his tests.
 MIT: nothing is copied or translated from them. Palette, which uses the last
 two, is ported all the same, its own code being MIT: what it uses of them is
 written afresh in `packages/moi_swatches`, from what the running app shows
-and not from their source (The packages, above). `moi-tapsell` wraps a
+and not from their source (The packages, above). `moi-mpv` was not read:
+`packages/moi_mpv` is our own binding to libmpv, from libmpv's public
+headers, for Sona, which is not ported yet. `moi-tapsell` wraps a
 proprietary SDK. See [GAPS.md](GAPS.md) for what the ports find missing in
 Aether, aether-ui and ae3d.

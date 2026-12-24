@@ -51,6 +51,15 @@ That is all of it. The translator and the check need Moi itself, which
 None of them has a hand-written part or a patch over the translator's
 output.
 
+Not ported yet: [`sona`](ports/aether/sona/), Moi's
+[`examples/sona`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/sona),
+a music and video player and the largest of the apps. The translator stops
+on it. Its packages are ported, each with a check of its own, and its player
+is written afresh on libmpv, since Moi's `moi-mpv` is not MIT and was not
+read: [where it stands](ports/aether/sona/README.md). Those checks want
+`mpv` installed for its libmpv, and say so where it is not; `port.sh` does
+not need it.
+
 ## Running a port
 
 ```sh

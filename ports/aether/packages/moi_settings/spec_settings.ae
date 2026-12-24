@@ -1,0 +1,347 @@
+// spec_settings -- moi_settings held to what moi-settings does, with Sona's
+// preferences (upstream/examples/sona/sona/settings.moi) and the cases of
+// its own test (upstream/examples/sona/tests/settings.moi).
+//
+//   spec_settings <an empty directory to keep files in>
+//
+// A line for each check, then "spec_settings: ok, N checks", or
+// "spec_settings: FAILED" and exit 1. What it saves under <directory>/cross/
+// is there to be compared with what moi's own Chez writes for the same
+// values.
+//
+// Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE beside this file.
+
+import moi_settings
+import moi_settings (Value, Entry, Schema)
+import std.bytes
+import std.fs
+import std.fs (dir_list_count, dir_list_get, dir_list_free)
+import std.os (args_count, args_get, exit)
+import std.string
+
+var checks = 0
+var failures = 0
+
+check(what: string, ok: bool) {
+    checks = checks + 1
+    if ok {
+        println("ok    ${what}")
+    } else {
+        failures = failures + 1
+        println("FAIL  ${what}")
+    }
+}
+
+// Sona's (entries likes gain day pinned folder)
+entries(likes: Value, gain: Value, day: Value, pinned: Value, folder: Value) -> Entry[] {
+    return moi_settings.entries(["likes", "gain", "day", "pinned", "folder"], [likes, gain, day, pinned, folder])
+}
+
+sona_fields() -> Schema {
+    return moi_settings.defsettings([
+        moi_settings.field_with("likes", moi_settings.texts([]), moi_settings.list_of_text()),
+        moi_settings.field_with("gain", moi_settings.real(0.72), moi_settings.real_between(0.0, 1.0)),
+        moi_settings.field("day", moi_settings.flag(false)),
+        moi_settings.field("pinned", moi_settings.flag(false)),
+        moi_settings.field_with("folder", moi_settings.absent(), moi_settings.maybe_text())])
+}
+
+// Sona's preferences: the favourite and volume pair it kept at first, and the
+// five it kept after, are both revision 0
+preferences() -> Schema {
+    return moi_settings.versioned(sona_fields(), 1, |revision: int, payload: Value| {
+        if revision != 0 || !moi_settings.is_list(payload) || (payload.items.len != 2 && payload.items.len != 5) {
+            panic("settings: Invalid Sona settings")
+        }
+        v = payload.items
+        if v.len == 2 { return entries(v[0], v[1], moi_settings.absent(), moi_settings.absent(), moi_settings.absent()) }
+        return entries(v[0], v[1], v[2], v[3], v[4])
+    })
+}
+
+// The same fields with closures for rules, as his are functions
+closure_fields() -> Schema {
+    return moi_settings.defsettings([
+        moi_settings.field_with("likes", moi_settings.texts([]), moi_settings.satisfies(|v: Value| {
+            if !moi_settings.is_list(v) { return false }
+            for x in v.items { if !moi_settings.is_text(x) { return false } }
+            return true
+        })),
+        moi_settings.field_with("gain", moi_settings.real(0.72), moi_settings.satisfies(|v: Value| {
+            return moi_settings.is_number(v) && 0.0 <= v.f && v.f <= 1.0
+        })),
+        moi_settings.field("day", moi_settings.flag(false)),
+        moi_settings.field("pinned", moi_settings.flag(false)),
+        moi_settings.field_with("folder", moi_settings.absent(), moi_settings.satisfies(|v: Value| {
+            return !moi_settings.is_true(v) || moi_settings.is_text(v)
+        }))])
+}
+
+// Why decode panics, or "" where it does not
+decode_fails(schema: Schema, kept: string) -> string {
+    why = ""
+    try {
+        _got = moi_settings.decode(schema, kept)
+    } catch reason {
+        why = reason
+    }
+    return why
+}
+
+encode_fails(schema: Schema, data: Entry[]) -> string {
+    why = ""
+    try {
+        _got = moi_settings.encode(schema, data)
+    } catch reason {
+        why = reason
+    }
+    return why
+}
+
+restore_fails(schema: Schema, root: string, name: string) -> string {
+    why = ""
+    try {
+        _got, _origin = moi_settings.restore(schema, root, name)
+    } catch reason {
+        why = reason
+    }
+    return why
+}
+
+save_fails(schema: Schema, root: string, name: string, data: Entry[]) -> string {
+    why = ""
+    try {
+        moi_settings.save(schema, root, name, data)
+    } catch reason {
+        why = reason
+    }
+    return why
+}
+
+slurp(path: string) -> string {
+    data, err = fs.read_bytes(path)
+    if err != "" { return "<no file>" }
+    return bytes.string_from_slice(data)
+}
+
+spit(path: string, kept: string) {
+    if fs.write_binary(path, string.bytes(kept)) != "" { panic("spec: cannot write ${path}") }
+}
+
+fresh(base: string, name: string) -> string {
+    dir = "${base}/${name}"
+    if fs.mkdir_p(dir) != "" { panic("spec: cannot make ${dir}") }
+    return dir
+}
+
+// Only these files are in a directory
+only(dir: string, names: string[]) -> bool {
+    found, err = fs.list_dir(dir)
+    if err != "" { return false }
+    count = dir_list_count(found)
+    ok = count == names.len
+    for n in names {
+        there = false
+        for i in 0..count { if dir_list_get(found, i) == n { there = true } }
+        if !there { ok = false }
+    }
+    dir_list_free(found)
+    return ok
+}
+
+main() {
+    if args_count() < 2 {
+        println("usage: spec_settings <an empty directory>")
+        exit(2)
+    }
+    base = args_get(1)
+    s = preferences()
+    absent = moi_settings.absent()
+    file = "settings.scm"
+
+    // ---- defaults
+    d = moi_settings.defaults(s)
+    check("defaults: five, in the order of the fields", d.len == 5 && d[0].key == "likes" && d[1].key == "gain" && d[2].key == "day" && d[3].key == "pinned" && d[4].key == "folder")
+    check("defaults: () 0.72 #f #f #f", moi_settings.same_entries(d, entries(moi_settings.texts([]), moi_settings.real(0.72), absent, absent, absent)))
+    check("defaults: encoded", moi_settings.encode(s, d) == "(moi-settings 1 ((likes) (gain . 0.72) (day . #f) (pinned . #f) (folder . #f)))")
+    check("defsettings is revision 1, versioned what it is given", moi_settings.revision_of(sona_fields()) == 1 && moi_settings.revision_of(moi_settings.versioned(sona_fields(), 3, |revision: int, payload: Value| { return moi_settings.defaults(sona_fields()) })) == 3)
+
+    // ---- encode and decode
+    state = entries(moi_settings.texts(["hello"]), moi_settings.real(0.72), absent, moi_settings.flag(true), moi_settings.text("Music"))
+    kept = moi_settings.encode(s, state)
+    check("encode: what Chez writes", kept == "(moi-settings 1 ((likes \"hello\") (gain . 0.72) (day . #f) (pinned . #t) (folder . \"Music\")))")
+    check("Sona 1: decode of encode is the settings", moi_settings.same_entries(moi_settings.decode(s, kept), state))
+    check("Sona 2: \"(() .7)\" is the first format, gain 0.7", moi_settings.same_entries(moi_settings.decode(s, "(() .7)"), entries(moi_settings.texts([]), moi_settings.real(0.7), absent, absent, absent)))
+    check("Sona 3: ((\"hello\") .72 #f #t \"Music\") is the second format", moi_settings.same_entries(moi_settings.decode(s, "((\"hello\") .72 #f #t \"Music\")"), state))
+    check("Sona 4: (moi-settings 2 ()) is newer, and raises", decode_fails(s, "(moi-settings 2 ())") == "decode: newer settings revision")
+    check("Sona 7a: \"(() .7) junk\" raises", decode_fails(s, "(() .7) junk") == "decode: expected exactly one datum")
+    check("Sona 7b: \"((\" raises", decode_fails(s, "((") == "read: unexpected end-of-file")
+    check("Sona 7c: \"((1) .8)\" raises", decode_fails(s, "((1) .8)") == "settings: invalid preference likes")
+    check("Sona 7d: \"(() 2)\" raises", decode_fails(s, "(() 2)") == "settings: invalid preference gain")
+    check("Sona 7e: \"(() .4 #t #t 88)\" raises", decode_fails(s, "(() .4 #t #t 88)") == "settings: invalid preference folder")
+    check("Sona 7f: \"(() .5 1 #t #f)\" raises", decode_fails(s, "(() .5 1 #t #f)") == "settings: invalid preference day")
+    check("legacy: a list of three is neither format", decode_fails(s, "(() .5 #f)") == "settings: Invalid Sona settings")
+    check("legacy: gain 1 and 0 are whole, and written so", moi_settings.encode(s, moi_settings.decode(s, "((\"a\" \"b\") 1)")) == "(moi-settings 1 ((likes \"a\" \"b\") (gain . 1) (day . #f) (pinned . #f) (folder . #f)))" &&
+        moi_settings.encode(s, moi_settings.decode(s, "(() 0 #t #f \"x\")")) == "(moi-settings 1 ((likes) (gain . 0) (day . #t) (pinned . #f) (folder . \"x\")))")
+
+    // ---- decode: his other errors
+    check("decode: nothing is no datum", decode_fails(s, "") == "decode: expected exactly one datum" && decode_fails(s, "  ; nothing\n") == "decode: expected exactly one datum")
+    check("decode: a header needs a positive whole revision", decode_fails(s, "(moi-settings 0 ())") == "decode: invalid settings header" && decode_fails(s, "(moi-settings 1.0 ())") == "decode: invalid settings header" &&
+        decode_fails(s, "(moi-settings 1)") == "decode: invalid settings header" && decode_fails(s, "(moi-settings . 1)") == "decode: invalid settings header")
+    check("decode: an entry for each field", decode_fails(s, "(moi-settings 1 ((likes) (gain . 0.5)))") == "settings: expected one entry for each declared field" &&
+        decode_fails(s, "(moi-settings 1 (likes 1 2 3 4))") == "settings: expected one entry for each declared field")
+    check("decode: a field left out", decode_fails(s, "(moi-settings 1 ((likes) (gain . 0.5) (day . #f) (pinned . #f) (other . #f)))") == "settings: missing preference folder")
+    check("decode: the order in the text is not the order given", moi_settings.same_entries(moi_settings.decode(s, " (moi-settings 1 ((folder . \"Music\") (pinned . #t) (day . #f) [gain . 7.2e-1] (likes . (\"hello\"))))\n"), state))
+    check("decode: with no migration an older revision is refused", decode_fails(sona_fields(), "(() .7)") == "decode: migration required")
+    check("decode: a migration is given the revision", decode_fails(moi_settings.versioned(sona_fields(), 3, |revision: int, payload: Value| {
+        if revision > 0 { panic("migrating ${revision}") }
+        return moi_settings.defaults(sona_fields())
+    }), "(moi-settings 2 ())") == "migrating 2")
+    check("decode: not plain data", decode_fails(s, "(moi-settings 1 ((likes) (gain . 1/2) (day . #f) (pinned . #f) (folder . #f)))") == "settings: expected plain preference data" &&
+        decode_fails(s, "(moi-settings 1 ((likes \"a\" . \"b\") (gain . 0.5) (day . #f) (pinned . #f) (folder . #f)))") == "settings: expected plain preference data" &&
+        decode_fails(s, "(moi-settings 1 ((likes) (gain . +inf.0) (day . #f) (pinned . #f) (folder . #f)))") == "settings: expected plain preference data")
+
+    // ---- encode: asked of the rules
+    check("encode: a value its rule refuses", encode_fails(s, moi_settings.with(state, "gain", moi_settings.real(1.5))) == "settings: invalid preference gain" &&
+        encode_fails(s, moi_settings.with(state, "folder", moi_settings.flag(true))) == "settings: invalid preference folder")
+    check("encode: an entry for each field", encode_fails(s, [moi_settings.entry("likes", moi_settings.texts([]))]) == "settings: expected one entry for each declared field")
+    check("encode: a field left out", encode_fails(s, [state[0], state[1], state[2], state[3], moi_settings.entry("other", absent)]) == "settings: missing preference folder")
+    check("encode: any order, written in the fields'", moi_settings.encode(s, [state[4], state[3], state[2], state[1], state[0]]) == kept)
+
+    // ---- closures for rules do as the rule values do
+    c = moi_settings.versioned(closure_fields(), 1, |revision: int, payload: Value| { return moi_settings.defaults(closure_fields()) })
+    check("closures: encode and decode", moi_settings.encode(c, state) == kept && moi_settings.same_entries(moi_settings.decode(c, kept), state))
+    check("closures: refuse what the rules refuse", encode_fails(c, moi_settings.with(state, "gain", moi_settings.real(1.5))) == "settings: invalid preference gain" &&
+        encode_fails(c, moi_settings.with(state, "likes", moi_settings.list([moi_settings.whole(1)]))) == "settings: invalid preference likes" &&
+        encode_fails(c, moi_settings.with(state, "folder", moi_settings.flag(true))) == "settings: invalid preference folder")
+
+    // ---- schemas
+    why = ""
+    try {
+        _bad = moi_settings.field_with("gain", moi_settings.real(2.0), moi_settings.real_between(0.0, 1.0))
+    } catch reason { why = reason }
+    check("field: a default its rule refuses", why == "settings: invalid preference gain")
+    why = ""
+    try {
+        _twice = moi_settings.defsettings([moi_settings.field("a", absent), moi_settings.field("a", absent)])
+    } catch reason { why = reason }
+    check("defsettings: a key twice", why == "defsettings: duplicate preference")
+    themes = moi_settings.defsettings([moi_settings.field_with("theme", moi_settings.symbol("system"), moi_settings.one_of(["light", "dark", "system"])), moi_settings.field("language", moi_settings.text("en")), moi_settings.field("size", moi_settings.whole(14))])
+    check("his README's: symbols, text and numbers by their defaults", moi_settings.encode(themes, moi_settings.with(moi_settings.defaults(themes), "theme", moi_settings.symbol("dark"))) == "(moi-settings 1 ((theme . dark) (language . \"en\") (size . 14)))" &&
+        encode_fails(themes, moi_settings.with(moi_settings.defaults(themes), "theme", moi_settings.symbol("blue"))) == "settings: invalid preference theme" &&
+        encode_fails(themes, moi_settings.with(moi_settings.defaults(themes), "language", moi_settings.symbol("en"))) == "settings: invalid preference language" &&
+        moi_settings.encode(themes, moi_settings.with(moi_settings.defaults(themes), "size", moi_settings.real(12.5))) == "(moi-settings 1 ((theme . system) (language . \"en\") (size . 12.5)))")
+
+    // ---- numbers and text as Chez writes them
+    check("write: fractions", moi_settings.write(moi_settings.real(0.72)) == "0.72" && moi_settings.write(moi_settings.real(0.5)) == "0.5" && moi_settings.write(moi_settings.real(1.0)) == "1.0" &&
+        moi_settings.write(moi_settings.real(0.0)) == "0.0" && moi_settings.write(moi_settings.real(0.1 + 0.2)) == "0.30000000000000004" && moi_settings.write(moi_settings.real(1e10)) == "1e10" &&
+        moi_settings.write(moi_settings.real(1000000000.0)) == "1000000000.0" && moi_settings.write(moi_settings.real(0.001)) == "0.001" && moi_settings.write(moi_settings.real(0.0001)) == "1e-4" &&
+        moi_settings.write(moi_settings.real(-12.5)) == "-12.5" && moi_settings.write(moi_settings.real(1.5e22)) == "1.5e22")
+    check("write: text", moi_settings.write(moi_settings.text("a \"b\" \\ é\n\t")) == "\"a \\\"b\\\" \\\\ é\\n\\t\"")
+
+    // ---- the store
+    root = fresh(base, "store")
+    got, origin = moi_settings.restore(s, root, file)
+    check("restore: missing, with the defaults, and nothing written", origin == "missing" && moi_settings.same_entries(got, d) && only(root, []))
+
+    moi_settings.save(s, root, file, state)
+    check("save: the file is the text, and there is no other", slurp("${root}/${file}") == kept && only(root, [file]))
+    got, origin = moi_settings.restore(s, root, file)
+    check("restore: current", origin == "current" && moi_settings.same_entries(got, state))
+
+    second = entries(moi_settings.texts(["hello", "again"]), moi_settings.real(0.5), moi_settings.flag(true), absent, absent)
+    moi_settings.save(s, root, file, second)
+    check("save twice: .prev holds the earlier one", slurp("${root}/${file}") == moi_settings.encode(s, second) && slurp("${root}/${file}.prev") == kept && only(root, [file, "${file}.prev"]))
+    third = moi_settings.with(second, "gain", moi_settings.real(1.0))
+    moi_settings.save(s, root, file, third)
+    check("save a third time: .prev holds the second", slurp("${root}/${file}") == moi_settings.encode(s, third) && slurp("${root}/${file}.prev") == moi_settings.encode(s, second) && only(root, [file, "${file}.prev"]))
+
+    // a damaged primary with a good .prev
+    spit("${root}/${file}", "((damaged")
+    got, origin = moi_settings.restore(s, root, file)
+    check("restore: a damaged file and a good .prev is previous", origin == "previous" && moi_settings.same_entries(got, second))
+    check("restore: and both are as they were", slurp("${root}/${file}") == "((damaged" && slurp("${root}/${file}.prev") == moi_settings.encode(s, second) && only(root, [file, "${file}.prev"]))
+    moi_settings.save(s, root, file, state)
+    check("save over a damaged file: written, and .prev left", slurp("${root}/${file}") == kept && slurp("${root}/${file}.prev") == moi_settings.encode(s, second) && only(root, [file, "${file}.prev"]))
+
+    // both damaged
+    spit("${root}/${file}", "(() 2)")
+    spit("${root}/${file}.prev", "junk junk")
+    check("restore: both damaged raises", restore_fails(s, root, file) == "read-snapshot: no valid copy, originals preserved ${file}")
+    check("save: both damaged raises too", save_fails(s, root, file, state) == "read-snapshot: no valid copy, originals preserved ${file}")
+    check("both damaged: both are as they were", slurp("${root}/${file}") == "(() 2)" && slurp("${root}/${file}.prev") == "junk junk" && only(root, [file, "${file}.prev"]))
+
+    // a damaged file alone, and a .prev alone
+    alone = fresh(base, "alone")
+    spit("${alone}/${file}", "((")
+    check("restore: a damaged file and no .prev raises", restore_fails(s, alone, file) == "read-snapshot: no valid copy, originals preserved ${file}" && slurp("${alone}/${file}") == "((" && only(alone, [file]))
+    before = fresh(base, "before")
+    spit("${before}/${file}.prev", kept)
+    got, origin = moi_settings.restore(s, before, file)
+    check("restore: no file and a good .prev is previous", origin == "previous" && moi_settings.same_entries(got, state) && only(before, ["${file}.prev"]))
+    moi_settings.save(s, before, file, second)
+    check("save with only a .prev: written, and .prev left", slurp("${before}/${file}") == moi_settings.encode(s, second) && slurp("${before}/${file}.prev") == kept)
+
+    // the legacy formats, as files
+    legacy = fresh(base, "legacy")
+    spit("${legacy}/${file}", "((\"hello\") .72 #f #t \"Music\")")
+    got, origin = moi_settings.restore(s, legacy, file)
+    check("restore: a file in the second format is current, and not rewritten", origin == "current" && moi_settings.same_entries(got, state) && slurp("${legacy}/${file}") == "((\"hello\") .72 #f #t \"Music\")" && only(legacy, [file]))
+    moi_settings.save(s, legacy, file, state)
+    check("save over it: the old format is .prev", slurp("${legacy}/${file}") == kept && slurp("${legacy}/${file}.prev") == "((\"hello\") .72 #f #t \"Music\")")
+
+    // a newer revision is not damage
+    newer = fresh(base, "newer")
+    spit("${newer}/${file}", "(moi-settings 2 ((likes)))")
+    spit("${newer}/${file}.prev", kept)
+    check("restore: a newer file raises, for all the good .prev", restore_fails(s, newer, file) == "settings: upgrade required, newer settings preserved")
+    check("save: a newer file raises", save_fails(s, newer, file, state) == "settings: upgrade required, newer settings preserved")
+    check("newer: both are as they were", slurp("${newer}/${file}") == "(moi-settings 2 ((likes)))" && slurp("${newer}/${file}.prev") == kept && only(newer, [file, "${file}.prev"]))
+    spit("${newer}/${file}", "((")
+    spit("${newer}/${file}.prev", "(moi-settings 2 ((likes)))")
+    check("restore: a damaged file and a newer .prev raises the same", restore_fails(s, newer, file) == "settings: upgrade required, newer settings preserved")
+
+    // bytes that are no text
+    bytes = fresh(base, "bytes")
+    if fs.write_binary("${bytes}/${file}", [40 as byte, 255 as byte, 41 as byte]) != "" { panic("spec: cannot write") }
+    check("restore: a file that is not UTF-8 is damaged", restore_fails(s, bytes, file) == "read-snapshot: no valid copy, originals preserved ${file}")
+    spit("${bytes}/${file}", "\xEF\xBB\xBF${kept}")
+    check("restore: so is one with a byte order mark, as in moi", restore_fails(s, bytes, file) == "read-snapshot: no valid copy, originals preserved ${file}")
+
+    // names
+    check("a name that is no plain name is refused", restore_fails(s, root, "../settings.scm") == "resolve: invalid relative path ../settings.scm" &&
+        restore_fails(s, root, "a:b") == "resolve: invalid relative path a:b" && restore_fails(s, root, "") == "resolve: invalid relative path " &&
+        save_fails(s, root, "nul.scm", state) == "resolve: invalid relative path nul.scm")
+    linked = fresh(base, "linked")
+    if fs.symlink("${root}/${file}", "${linked}/${file}") != "" { panic("spec: cannot link") }
+    check("a name that is a link is refused", restore_fails(s, linked, file) == "resolve: linked path ${file}" && save_fails(s, linked, file, state) == "resolve: linked path ${file}")
+    under = fresh(base, "under")
+    if fs.mkdir_p("${under}/sub") != "" { panic("spec: cannot make") }
+    moi_settings.save(s, under, "sub/${file}", state)
+    check("a name in a directory under the root", slurp("${under}/sub/${file}") == kept && only("${under}/sub", [file]))
+
+    // ---- to be compared with moi's own
+    gains = [moi_settings.whole(0), moi_settings.real(0.5), moi_settings.real(0.72), moi_settings.whole(1), moi_settings.real(0.0), moi_settings.real(1.0), moi_settings.real(0.1), moi_settings.real(0.30000000000000004)]
+    likes = [moi_settings.texts([]), moi_settings.texts(["/Users/me/My Music/a \"b\" c\\d é.m4a"]), moi_settings.texts(["one.mp3", "two words.flac", "日本語/ñ.ogg", "tab\there\nline"])]
+    n = 0
+    for g in 0..gains.len {
+        for l in 0..likes.len {
+            cross = fresh(base, "cross/${n}")
+            day = moi_settings.flag(n % 2 == 1)
+            pinned = moi_settings.flag((n / 2) % 2 == 1)
+            folder = if n % 3 == 0 { absent } else if n % 3 == 1 { moi_settings.text("/Users/me/Music") } else { moi_settings.text("/Volumes/Big Disk/Müsik \"live\"\\x") }
+            // twice, so that there is a .prev to compare too
+            moi_settings.save(s, cross, file, entries(likes[(l + 1) % likes.len], gains[(g + 1) % gains.len], pinned, day, folder))
+            moi_settings.save(s, cross, file, entries(likes[l], gains[g], day, pinned, folder))
+            n = n + 1
+        }
+    }
+    check("${n} sets of values saved under cross/", n == 24)
+
+    if failures > 0 {
+        println("spec_settings: FAILED, ${failures} of ${checks} checks")
+        exit(1)
+    }
+    println("spec_settings: ok, ${checks} checks")
+}

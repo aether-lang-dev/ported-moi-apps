@@ -1,0 +1,191 @@
+// spec_mpv -- moi_mpv held to real files: Sona's own test media, played by
+// libmpv to no speaker (ao=null) and no window (frames drawn in memory).
+//
+//   spec_mpv <directory of 0.m4a 1.m4a 2.m4a 3.m4a 4.mp4>
+//
+// A line for each check, then "spec_mpv: ok, N checks", or "spec_mpv: FAILED"
+// and exit 1. On a machine with no libmpv: "spec_mpv: skipped, <why>", exit 0.
+//
+// Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE at the root of this tree.
+
+import moi_mpv
+import std.os (args_count, args_get)
+
+var checks = 0
+var failures = 0
+
+check(what: string, ok: bool) {
+    checks = checks + 1
+    if ok {
+        println("ok    ${what}")
+    } else {
+        failures = failures + 1
+        println("FAIL  ${what}")
+    }
+}
+
+near(a: float, b: float, by: float) -> bool {
+    d = a - b
+    if d < 0.0 { d = 0.0 - d }
+    return d <= by
+}
+
+// Milliseconds since a clock_ns()
+since(start: long) -> int { return ((clock_ns() - start) / 1000000) as int }
+
+// The video drawn as it comes, as an app would: libmpv's video waits a while
+// for a frame that nobody takes
+draw() {
+    w = moi_mpv.video_width()
+    h = moi_mpv.video_height()
+    if w > 0 && h > 0 && moi_mpv.frame_fresh() { moi_mpv.frame(w, h) }
+}
+
+// Until the player is in that state, for so many milliseconds at most
+until_state(want: int, ms: int) -> bool {
+    start = clock_ns()
+    while since(start) < ms {
+        if moi_mpv.status() == want { return true }
+        draw()
+        sleep(10)
+    }
+    return moi_mpv.status() == want
+}
+
+// Until its position is that, to within by
+until_at(want: float, by: float, ms: int) -> bool {
+    start = clock_ns()
+    while since(start) < ms {
+        moi_mpv.pump()
+        if near(moi_mpv.position(), want, by) { return true }
+        draw()
+        sleep(10)
+    }
+    return false
+}
+
+wait(ms: int) {
+    start = clock_ns()
+    while since(start) < ms {
+        moi_mpv.pump()
+        draw()
+        sleep(10)
+    }
+}
+
+a_file(dir: string, name: string, video: bool) {
+    path = "${dir}/${name}"
+    check("${name}: load", moi_mpv.load(path))
+    check("${name}: loaded, and paused", until_state(2, 5000))
+    length = moi_mpv.duration()
+    println("      duration ${length}")
+    println("      title [${moi_mpv.meta("title")}] artist [${moi_mpv.meta("artist")}] album [${moi_mpv.meta("album")}]")
+    w = moi_mpv.video_width()
+    h = moi_mpv.video_height()
+    println("      video ${w} x ${h}")
+    n = moi_mpv.track_count()
+    i = 0
+    while i < n {
+        println("      track ${i}: ${moi_mpv.track_kind(i)} ${moi_mpv.track_id(i)} [${moi_mpv.track_title(i)}]")
+        i = i + 1
+    }
+    println("      audio track ${moi_mpv.audio_track()}, subtitle track ${moi_mpv.subtitle_track()}")
+    println("      movie hash [${moi_mpv.movie_hash(path)}]")
+    check("${name}: a duration", length > 0.5)
+    check("${name}: a track", n > 0)
+    if video { check("${name}: a video size", w > 0 && h > 0) } else { check("${name}: no video", w == 0 && h == 0) }
+
+    before = moi_mpv.position()
+    check("${name}: play", moi_mpv.play() && until_state(3, 2000))
+    wait(500)
+    after = moi_mpv.position()
+    println("      position ${before} -> ${after}")
+    check("${name}: position advanced", after > before + 0.2)
+
+    half = length / 2.0
+    check("${name}: seek", moi_mpv.seek(half))
+    check("${name}: position near half, ${half}", until_at(half + 0.2, 0.4, 3000))
+
+    check("${name}: pause", moi_mpv.pause() && until_state(2, 2000))
+    wait(100)
+    held = moi_mpv.position()
+    wait(300)
+    still = moi_mpv.position()
+    println("      paused at ${held}, then ${still}")
+    check("${name}: position stops", near(held, still, 0.001))
+
+    if video {
+        // a frame of the paused film, at its own size
+        tries = 0
+        pixels = moi_mpv.frame(w, h)
+        while pixels == null && tries < 200 {
+            sleep(10)
+            moi_mpv.pump()
+            pixels = moi_mpv.frame(w, h)
+            tries = tries + 1
+        }
+        check("${name}: a frame, ${w} x ${h}", pixels != null)
+        check("${name}: that frame taken, none is fresh", !moi_mpv.frame_fresh())
+        if pixels != null {
+            lit = moi_mpv.frame_lit(pixels, w, h)
+            println("      frame checksum ${moi_mpv.frame_sum(pixels, w, h)}, not black: ${lit}")
+            check("${name}: the frame is not black", lit)
+        }
+    }
+}
+
+main() {
+    if !moi_mpv.available() {
+        println("spec_mpv: skipped, ${moi_mpv.why()}")
+        exit(0)
+    }
+    dir = "."
+    if args_count() > 1 { dir = args_get(1) }
+
+    check("frames asked for", moi_mpv.frames(true))
+    check("open, quiet", moi_mpv.open(true))
+    if failures > 0 {
+        println("spec_mpv: FAILED, ${moi_mpv.why()}")
+        exit(1)
+    }
+    check("empty to begin with", moi_mpv.status() == 0)
+
+    a_file(dir, "0.m4a", false)
+    a_file(dir, "1.m4a", false)
+    a_file(dir, "2.m4a", false)
+    a_file(dir, "3.m4a", false)
+    a_file(dir, "4.mp4", true)
+
+    // volume, mute and speed, none of it heard
+    moi_mpv.set_volume(0.5)
+    check("volume", near(moi_mpv.level(), 0.5, 0.001))
+    moi_mpv.set_muted(true)
+    check("muted", moi_mpv.muted())
+    moi_mpv.set_muted(false)
+    check("speed", moi_mpv.set_speed(2.0) && near(moi_mpv.rate(), 2.0, 0.001))
+    moi_mpv.set_speed(1.0)
+
+    // to the end of a short one
+    check("0.m4a: load again", moi_mpv.load("${dir}/0.m4a") && until_state(2, 5000))
+    length = moi_mpv.duration()
+    check("0.m4a: seek to near its end", moi_mpv.seek(length - 0.4))
+    moi_mpv.play()
+    check("0.m4a: ended", until_state(4, 5000))
+
+    // a file there is not
+    check("missing: load", moi_mpv.load("${dir}/there-is-no-such-file.m4a"))
+    check("missing: failed", until_state(5, 5000))
+    println("      why: ${moi_mpv.why()}")
+
+    check("movie hash of no file is empty", moi_mpv.movie_hash("${dir}/there-is-no-such-file.m4a") == "")
+
+    moi_mpv.close()
+    check("closed: empty", moi_mpv.status() == 0)
+
+    if failures > 0 {
+        println("spec_mpv: FAILED, ${failures} of ${checks} checks")
+        exit(1)
+    }
+    println("spec_mpv: ok, ${checks} checks")
+}

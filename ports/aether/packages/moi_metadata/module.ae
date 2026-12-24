@@ -1,0 +1,165 @@
+// moi_metadata -- a media file's tags and cover, and a folder's entries, read
+// with no player: moi-metadata 0.5.0 in Aether.
+//
+//   entries = moi_metadata.directory_entries(folder, true)     // Entry[]?
+//   match entries { some(list) -> { for e in list { println(e.name) } }  none -> {} }
+//   tags = moi_metadata.media_tags(file)                       // Tags?
+//   pixels = moi_metadata.cover_rgba(file, 120)                // byte[]?, 120*120*4 of RGBA
+//   moi_metadata.display_name("/music/late summer.mp4")        // late summer.mp4
+//
+// The reading is his own native code, unchanged, in native/ (AVFoundation and
+// ImageIO on macOS, MediaInfo and GdkPixbuf on Linux), so the tags, the order
+// of a folder's entries, a file's version and a cover's every byte are what
+// moi's own host gives for the same file. Only what his Scheme does around
+// it is translated here, and its buffer handling is native/metadata_glue.c.
+//
+// His directory-entries gives #f for a folder that cannot be read, media-tags
+// #f for what is no media file and cover-rgba #f where there is no cover:
+// here none. An entry's version is "" for a folder, where his is #f, and ""
+// when not asked for. His seconds is the exact milliseconds over 1000;
+// Tags.millis is that whole number, and seconds the float of it. His
+// display-name gives #f for an Android content:// URI no provider answers,
+// which on a desktop is every one: here "". cover-art, a moi bitmap of
+// cover_rgba's bytes, is for whoever draws to make. An error he raises is a
+// panic here. Windows and Android are not ported.
+//
+// Bind what directory_entries or cover_rgba gives before unwrapping it
+// (found = f(...), then found! or a match): in Aether 0.1020.0 f(...)! on the
+// call itself reads the slice after it is freed.
+//
+// ae build brings the native code and its libraries by the lines below. A
+// build that runs the C compiler itself adds, on macOS,
+//   native/metadata-macos.m native/metadata_glue.c -fobjc-arc
+//   -framework AVFoundation -framework CoreMedia -framework ImageIO
+//   -framework CoreGraphics -framework Foundation
+// and on Linux (not built or run by anyone yet)
+//   native/metadata-linux.c native/metadata_glue.c
+//   $(pkg-config --cflags --libs libmediainfo gdk-pixbuf-2.0)
+//
+// Translated from moi-metadata (src/moi-metadata.sls), Copyright (c) 2026
+// Mohammadreza Hajianpour. Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE beside this file.
+
+when target.platform == "macos" {
+    @source("native/metadata-macos.m")
+    @cflags("-fobjc-arc")
+    @link("-framework AVFoundation -framework CoreMedia -framework ImageIO -framework CoreGraphics -framework Foundation")
+} else when target.platform == "linux" {
+    @source("native/metadata-linux.c")
+    @pkg_config("libmediainfo gdk-pixbuf-2.0")
+}
+@source("native/metadata_glue.c")
+
+import std.string (string_length, string_char_at, string_substring)
+
+exports ( Entry, Tags, display_name, directory_entries, media_tags, cover_rgba )
+
+// One child of a folder: a folder or a regular file, nothing else. A file's
+// version changes when the file does (its device, inode, modification time
+// and size), and is compared, not read.
+struct Entry { dir: bool, path: string, name: string, version: string }
+
+// seconds is 0 where the length is unknown
+struct Tags { title: string, artist: string, album: string, seconds: float, millis: long }
+
+// A string from C is the query's own block, and is copied where it is taken
+extern moimeta_c_directory(path: string, versioned: int) -> ptr
+extern moimeta_c_tags(path: string) -> ptr
+extern moimeta_c_count(query: ptr) -> int
+extern moimeta_c_field(query: ptr, i: int) -> string
+extern moimeta_c_free(query: ptr)
+extern moimeta_c_cover(path: string, side: int, out: byte[]) -> int
+
+// A path there is something to ask about: not empty, and no NUL in it
+sound(path: string) -> bool {
+    n = string_length(path)
+    if n == 0 { return false }
+    for i in 0..n { if string_char_at(path, i) == 0 { return false } }
+    return true
+}
+
+// The last part of a path, what follows its last /: "" for one that ends in
+// one. "" too for a content:// URI, which only Android's providers name.
+display_name(path: string) -> string {
+    n = string_length(path)
+    if n == 0 { panic("display-name: expected a file path or content URI") }
+    if n >= 10 && string_substring(path, 0, 10) == "content://" { return "" }
+    from = 0
+    for i in 0..n { if string_char_at(path, i) == 47 { from = i + 1 } }
+    return string_substring(path, from, n)
+}
+
+// The folders and regular files in a folder, one level, in the order the
+// system gives them: none when it cannot be read. Versioned, each file has
+// its version.
+directory_entries(path: string, versioned: bool) -> Entry[]? {
+    if !sound(path) { panic("metadata: invalid source") }
+    q = moimeta_c_directory(path, if versioned { 1 } else { 0 })
+    if q == null { return none }
+    each = if versioned { 4 } else { 3 }
+    // The last field is the empty one that ends the list
+    count = (moimeta_c_count(q) - 1) / each
+    out = make([]Entry, 0)
+    for i in 0..count {
+        at = i * each
+        out.push(Entry {
+            dir: moimeta_c_field(q, at) == "d",
+            path: moimeta_c_field(q, at + 1),
+            name: moimeta_c_field(q, at + 2),
+            version: if versioned { moimeta_c_field(q, at + 3) } else { "" }
+        })
+    }
+    moimeta_c_free(q)
+    return out
+}
+
+// The milliseconds as he reads them: a whole number above 0, else 0
+whole(text: string) -> long {
+    n = string_length(text)
+    if n == 0 { return 0 }
+    let v: long = 0
+    i = 0
+    while i < n {
+        c = string_char_at(text, i)
+        if c < 48 || c > 57 { break }
+        v = v * 10 + ((c - 48) as long)
+        i = i + 1
+    }
+    if i == 0 { return 0 }
+    // "2000.000" is a whole number too
+    if i < n {
+        if string_char_at(text, i) != 46 || i + 1 == n { return 0 }
+        for j in (i + 1)..n { if string_char_at(text, j) != 48 { return 0 } }
+    }
+    return v
+}
+
+// A file's title, artist, album and length: none for what is no media file,
+// "" for a tag it does not have
+media_tags(path: string) -> Tags? {
+    if !sound(path) { panic("metadata: invalid source") }
+    q = moimeta_c_tags(path)
+    if q == null { return none }
+    if moimeta_c_count(q) != 4 {
+        moimeta_c_free(q)
+        return none
+    }
+    ms = whole(moimeta_c_field(q, 3))
+    tags = Tags {
+        title: moimeta_c_field(q, 0), artist: moimeta_c_field(q, 1), album: moimeta_c_field(q, 2),
+        seconds: (ms as float) / 1000.0, millis: ms
+    }
+    moimeta_c_free(q)
+    return tags
+}
+
+// The cover a file carries (a JPEG or a PNG), scaled into a square: side *
+// side * 4 bytes of RGBA, rows from the top. none where it has none.
+cover_rgba(path: string, side: int) -> byte[]? {
+    if !sound(path) || side < 1 || side > 1024 {
+        panic("cover-art: expected a file selection and a square size from 1 to 1024")
+    }
+    pixels = make([]byte, side * side * 4)
+    if moimeta_c_cover(path, side, pixels) == 0 { return none }
+    return pixels
+}

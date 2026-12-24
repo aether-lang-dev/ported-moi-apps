@@ -30,7 +30,9 @@
 
 (define soft #f)   ; when set, a failure gives #f to it and the translator goes on
 (define (try thunk) (call/cc (lambda (k) (fluid-let ([soft k]) (thunk)))))
-(define (fail . xs) (when soft (soft #f)) (display "aether: " (current-error-port))
+(define (fail . xs)
+  (when (and soft (getenv "AETHER_SURVEY")) (display "aether: " (current-error-port)) (for-each (lambda (x) (display x (current-error-port))) xs) (newline (current-error-port)))
+  (when soft (soft #f)) (display "aether: " (current-error-port))
   (for-each (lambda (x) (display x (current-error-port))) xs)
   (when at-work (display (format " (in ~a)" at-work) (current-error-port)))
   (newline (current-error-port)) (exit 1))
@@ -50,7 +52,36 @@
     (let loop ([fp 0] [acc '()])
       (let-values ([(x next) (get-datum/annotations p sfd fp)])
         (if (eof-object? x) (reverse acc)
-            (loop next (cons (strip (application-form x text)) acc)))))))
+            (loop next (cons (normal (strip (application-form x text))) acc)))))))
+;; (defn name "what it is for" [a] ...) is (defn name [a] ...) here; and one
+;; that is written for two counts of arguments, (defn name case ([a] (name a
+;; #f)) ([a b] ...)), is the longer, the shorter kept to be written out where
+;; it is called
+(define shorter (make-hashtable symbol-hash eq?))    ; a name -> ((params body) ...)
+(define (normal x)
+  (cond
+    [(and (pair? x) (eq? (car x) 'library)) (map normal x)]
+    [(and (pair? x) (memq (car x) '(defn defview)) (pair? (cdr x)) (pair? (cddr x)) (string? (caddr x)) (pair? (cdddr x)))
+     (normal (cons (car x) (cons (cadr x) (cdddr x))))]
+    [(and (pair? x) (eq? (car x) 'defn) (pair? (cddr x)) (eq? (caddr x) 'case))
+     (let* ([arms (list-sort (lambda (a b) (< (length (car a)) (length (car b)))) (cdddr x))]
+            [longest (car (last-pair arms))])
+       (hashtable-set! shorter (cadr x) (list-head arms (- (length arms) 1)))
+       (cons 'defn (cons (cadr x) longest)))]
+    [else x]))
+;; A call with the fewer arguments: what the shorter says it is
+(define (lengthened x)
+  (cond
+    [(not (pair? x)) x]
+    [(eq? (car x) 'quote) x]
+    [(and (symbol? (car x)) (list? x) (hashtable-ref shorter (car x) #f))
+     => (lambda (arms)
+          (let ([arm (find (lambda (a) (= (length (car a)) (length (cdr x)))) arms)] [args (map lengthened (cdr x))])
+            (if (and arm (= 2 (length arm)) (pair? (cadr arm)) (eq? (car (cadr arm)) (car x)))
+                (cons (car x) (map (lambda (a) (cond [(memq a (car arm)) => (lambda (m) (list-ref args (- (length (car arm)) (length m))))] [else a])) (cdr (cadr arm))))
+                (cons (car x) args))))]
+    [(list? x) (map lengthened x)]
+    [else x]))
 (define (read-all path) (call-with-input-file path (lambda (p) (let loop ([acc '()]) (let ([x (read p)]) (if (eof-object? x) (reverse acc) (loop (cons x acc))))))))
 
 ;; ---- expanding, as moi expands ----
@@ -768,13 +799,13 @@
 
 ;; A body, with the names in scope around it
 (define (expand-body params body)
-  (let ([x (plain (expand `(lambda ,params (moi-form ,body ())) env))])
+  (let ([x (lengthened (plain (expand `(lambda ,params (moi-form ,body ())) env)))])
     (unless (and (pair? x) (eq? (car x) 'lambda)) (fail "unexpected expansion: " x))
     (fluid-let ([around (cadr x)]) (body-of (cddr x)))))
 ;; A view's body as moi's defview leaves it: the key its first element
 ;; takes is the view's name
 (define (expand-view form)
-  (let ([x (plain (expand `(moi-form ,form ()) env))] [name (cadr form)] [params (caddr form)])
+  (let ([x (lengthened (plain (expand `(moi-form ,form ()) env)))] [name (cadr form)] [params (caddr form)])
     (let ([found (let find ([x x])
                    (cond [(not (pair? x)) #f]
                          [(and (eq? (car x) 'lambda) (pair? (cddr x)) (pair? (caddr x)) (eq? (car (caddr x)) 'let)
@@ -2950,6 +2981,17 @@
 ;; Each form is expanded, simplified and then given to moi itself, in the
 ;; order the app has them, so each sees the records and macros before it.
 (define (prepare! x)
+  (if (getenv "AETHER_SURVEY")
+      ;; what can not be made ready yet, said for each form and gone on from
+      (let ([why (call/cc (lambda (k)
+                   (fluid-let ([soft (lambda (v) (k 'failed))])
+                     (guard (c [else (k (call-with-string-output-port (lambda (p) (display-condition c p))))])
+                       (prepare-form! x) #f))))])
+        (when why
+          (display (format "survey: ~s: ~a\n" (and (pair? x) (pair? (cdr x)) (list (car x) (cadr x))) why) (current-error-port))
+          (guard (c [else (void)]) (eval `(define ,(cadr x) #f) env))))
+      (prepare-form! x)))
+(define (prepare-form! x)
   (define head (and (pair? x) (car x)))
   (define name (and (pair? x) (pair? (cdr x)) (cadr x)))
   (define (called-here n) (cond [(assq n renamed) => cdr] [else n]))
@@ -3026,6 +3068,7 @@
     ;; a view: its name is all the forms after it want.
     (guard (c [(and (memq head '(defview defmemo defn defevent def)) (who-condition? c) (equal? (condition-who c) "foreign-procedure"))
                (eval `(define ,name #f) env)])
+      (when (getenv "AETHER_TRACE") (display "  eval\n" (current-error-port)))
       (eval `(moi-form ,x ()) env))))
 
 ;; The app's own libraries, from its imports: (open tasks/card) is
@@ -3113,11 +3156,28 @@
                               (make-env! (car files) (cdr (cadddr lib)))
                               (set! renamed (car renames))
                               (for-each prepare! (cddddr lib))
+                              ;; its records' defaults, which a library after it may leave to them
+                              (guard (c [else (void)]) (invoke-library (cadr lib)))
                               (name-places! (cadr lib) #f)
                               (set! renamed '())
                               (let ([forms (cons (car renames) (cddddr lib))])
                                 (cons forms (each (cdr files) (cdr renames)))))))]
-           [run (or (find (lambda (x) (and (pair? x) (memq (car x) '(view/run view/run-viewport view/run-sized)))) forms) (fail "no (view/run ...), (view/run-viewport ...) or (view/run-sized ...)"))]
+           [run (or (find (lambda (x) (and (pair? x) (memq (car x) '(view/run view/run-viewport view/run-sized)))) forms)
+                    ;; (-> (deck-new) run-sona), where a library's (defn run-sona [initial] ...
+                    ;; (view/run-viewport initial update view)) runs it: that, of what it is given
+                    (exists (lambda (lib)
+                              (exists (lambda (f)
+                                        (and (pair? f) (eq? (car f) 'defn) (= 1 (length (caddr f)))
+                                             (let ([last (car (last-pair f))])
+                                               (and (pair? last) (memq (car last) '(view/run view/run-viewport view/run-sized)) (eq? (cadr last) (car (caddr f)))
+                                                    (exists (lambda (x)
+                                                              (cond [(and (list? x) (= 3 (length x)) (eq? (car x) '->) (eq? (caddr x) (cadr f))) (cons (car last) (cons (cadr x) (cddr last)))]
+                                                                    [(and (list? x) (= 2 (length x)) (eq? (car x) (cadr f))) (cons (car last) (cons (cadr x) (cddr last)))]
+                                                                    [else #f]))
+                                                            (cdr forms))))))
+                                      (cdr lib)))
+                            libraries)
+                    (fail "no (view/run ...), (view/run-viewport ...) or (view/run-sized ...)"))]
            [path (string-append dir "/" module ".ae")])
       (make-env! source (cdar forms))
       ;; a record's defaults are in its library, once it has run
@@ -3125,6 +3185,26 @@
                   (guard (c [(and (who-condition? c) (equal? (condition-who c) "foreign-procedure")) (void)])
                     (invoke-library (cadr (car (read-moi file)))))) files)
       (for-each prepare! (cdr forms))
+      ;; of the words the app calls, moi's and Scheme's, those this file never names
+      (when (getenv "AETHER_SURVEY")
+        (let ([text (call-with-input-file "tools/aether.ss" get-string-all)] [seen (make-hashtable equal-hash equal?)])
+          (define (names? n)
+            (let* ([w (symbol->string n)] [k (string-length w)])
+              (let find ([i 0]) (and (<= (+ i k) (string-length text))
+                                     (or (and (string=? (substring text i (+ i k)) w)
+                                              (or (= i 0) (memv (string-ref text (- i 1)) (string->list " ('\"[")))
+                                              (or (= (+ i k) (string-length text)) (memv (string-ref text (+ i k)) (string->list " )]\""))))
+                                         (find (+ i 1)))))))
+          (define (walk x)
+            (cond [(not (pair? x)) (void)]
+                  [(eq? (car x) 'quote) (void)]
+                  [(and (eq? (car x) 'lib) (pair? (cdr x)) (symbol? (cadr x)) (null? (cddr x))) (hashtable-update! seen (list 'moi (cadr x)) (lambda (n) (+ n 1)) 0)]
+                  [else (when (and (symbol? (car x)) (list? x) (not (hashtable-ref kinds (car x) #f)) (not (hashtable-ref accessors (car x) #f)) (not (hashtable-ref structs (car x) #f)))
+                          (hashtable-update! seen (list 'scheme (car x)) (lambda (n) (+ n 1)) 0))
+                        (let each ([x x]) (when (pair? x) (walk (car x)) (each (cdr x))))]))
+          (vector-for-each (lambda (b) (walk b)) (hashtable-values bodies))
+          (vector-for-each (lambda (k) (unless (names? (cadr k)) (display (format "survey: unknown ~a word ~a, ~a times\n" (car k) (cadr k) (hashtable-ref seen k 0)) (current-error-port))))
+                           (vector-sort (lambda (a b) (string<? (format "~a" a) (format "~a" b))) (hashtable-keys seen)))))
       ;; the model's type is its first value's; the view is given the model,
       ;; and update the model and a message
       (for-each (lambda (name) (when (eq? (hashtable-ref kinds name #f) 'def)

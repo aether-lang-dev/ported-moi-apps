@@ -1,0 +1,77 @@
+// moi_icons -- thirty-two icons for navigation, actions and playback, each
+// drawn about a point at a size, in one colour: moi-icons 0.5.0 in Aether.
+//
+//   moi_icons.draw("heart", x, y, 28.0, 0xe55673)       // in a painter
+//   moi_icons.pulse("heart", x, y, 28.0, 0xe55673, t)   // t from 0 to 1
+//   moi_icons.path("heart")                             // packages/moi-icons/heart.svg
+//
+// An icon is named by text where moi names it by a symbol. Its picture is
+// his SVG, a white mask 28 by 28, in icons/ beside this, unchanged; path
+// gives the name moi's canvas knows it by, "packages/moi-icons/heart.svg",
+// which is what an app hands to (canvas/svg path box tint), and so what is
+// written down for the check when an app draws one itself. Whoever draws
+// finds the file for that name in icons/.
+//
+// All of moi-icons is here. An error it raises is a panic here.
+//
+// Two things wait on moi_ui.ae, and each is one function below, marked
+// WAITING: a word that draws an SVG tinted in a box, without which draw and
+// pulse draw nothing; and the display's scale, taken as 1.
+//
+// Unlike most packages this one knows moi_ui.ae, since it paints.
+//
+// Translated from moi-icons (src/moi-icons.sls, src/moi-icons/catalog.sls),
+// Copyright (c) 2026 Mohammadreza Hajianpour. Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE beside this file.
+
+import moi_ui (*)
+import std.math (math_sin)
+
+exports ( names, path, draw, pulse )
+
+const ICONS[] = ["add", "back", "calendar", "check", "close", "edit", "expand", "filled", "film", "folder",
+                 "forward", "heart", "home", "menu", "music", "next", "one", "pause", "play", "playlist",
+                 "previous", "queue", "repeat", "save", "search", "shrink", "shuffle", "silent", "sound",
+                 "star", "tracks", "trash"]
+
+// The icons there are
+names() -> string[] { return ICONS }
+
+// The name moi's canvas knows an icon's SVG by
+path(kind: string) -> string {
+    for name in ICONS { if name == kind { return "packages/moi-icons/${kind}.svg" } }
+    panic("path: unknown icon ${kind}")
+    return ""
+}
+
+// WAITING on moi_ui.ae for (canvas/svg path box tint): when it has
+// canvas_svg(name: string, box: Bounds, c: long), this body is
+//     canvas_svg(name, box, tint)
+svg_word(name: string, box: Bounds, tint: long) {
+}
+
+// WAITING on moi_ui.ae for (canvas/display-scale): the pixels of the display
+// to one of the window's, 1 with no window
+display_scale() -> float { return 1.0 }
+
+// An icon about x, y, as wide and as high as size, in one colour: the size is
+// first made a whole number of the display's pixels, and at least one. It is
+// a package's painting, which the check does not write down.
+draw(kind: string, x: float, y: float, size: float, tint: long) {
+    // not above 0, or no number at all, or without end
+    if !(size > 0.0) || size - size != 0.0 { panic("draw: expected a positive icon size ${size}") }
+    dpi = display_scale()
+    pixels = iround(dpi * size)
+    if pixels < 1 { pixels = 1 }
+    s = (pixels as float) / dpi
+    name = path(kind)
+    package_painting(true)
+    svg_word(name, bounds(x - 0.5 * s, y - 0.5 * s, s, s), tint)
+    package_painting(false)
+}
+
+// The icon a fifth larger at the middle of progress, 0 to 1, and its own
+// size at either end
+pulse(kind: string, x: float, y: float, size: float, tint: long, progress: float) {
+    draw(kind, x, y, size * (1.0 + 0.2 * math_sin(3.141592653589793 * fclamp(progress, 0.0, 1.0))), tint)
+}

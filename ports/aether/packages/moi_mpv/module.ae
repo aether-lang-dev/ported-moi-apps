@@ -1,0 +1,156 @@
+// moi_mpv -- one mpv player: a file loaded, played, paused and sought, its
+// tracks and its tags, and its video as frames in memory. What an app uses of
+// moi-mpv, on libmpv.
+//
+//   if !moi_mpv.open(false) { println(moi_mpv.why()) }
+//   moi_mpv.frames(true)                       // before load, for the video
+//   moi_mpv.load("film.mp4")
+//   ... moi_mpv.status() == 2 ...               // paused: it is loaded
+//   moi_mpv.play()
+//   pixels = moi_mpv.frame(640, 360)           // RGBA, or null
+//   moi_mpv.close()
+//
+// status() is 0 empty, 1 loading, 2 paused, 3 playing, 4 ended, 5 failed. A
+// file starts paused, and stays loaded when it has played to its end.
+//
+// libmpv is found when the program runs, not when it is built: on a machine
+// without it available() is false, why() says what to install, and every
+// other call does nothing and gives false, 0 or "". mpv never opens a window
+// of its own here, and open(true), or MOI_MPV_QUIET=1, plays to no speaker.
+//
+// Written afresh from libmpv's public API alone, the headers mpv 0.42.0
+// installs (mpv/client.h, mpv/render.h): moi-mpv is "All rights reserved",
+// and its source was not read. The C is mpv_shim.c, beside this; ae build
+// compiles it in. A build that runs aetherc and the C compiler itself adds
+// that file to the compile (and -ldl on Linux), and nothing of mpv's.
+//
+// Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE at the root of this tree.
+
+@source("mpv_shim.c")
+
+exports ( available, why, open, close, load, play, pause, seek, stop, status, pump,
+          position, duration, video_width, video_height,
+          set_volume, level, set_muted, muted, set_speed, rate, meta,
+          track_count, track_kind, track_id, track_title, audio_track, subtitle_track,
+          select_audio, select_subtitle, attach_subtitle, key, set_bindings,
+          frames, frame, frame_fresh, frame_sum, frame_lit, movie_hash )
+
+// A string from C is C's own buffer, and is copied where it is taken
+extern moimpv_c_available() -> int
+extern moimpv_c_why() -> string
+extern moimpv_c_open(quiet: int) -> int
+extern moimpv_c_close()
+extern moimpv_c_pump()
+extern moimpv_c_state() -> int
+extern moimpv_c_load(path: string) -> int
+extern moimpv_c_play() -> int
+extern moimpv_c_pause() -> int
+extern moimpv_c_seek(seconds: float) -> int
+extern moimpv_c_stop()
+extern moimpv_c_position() -> float
+extern moimpv_c_duration() -> float
+extern moimpv_c_video_width() -> int
+extern moimpv_c_video_height() -> int
+extern moimpv_c_set_volume(level: float)
+extern moimpv_c_level() -> float
+extern moimpv_c_set_muted(on: int)
+extern moimpv_c_muted() -> int
+extern moimpv_c_set_speed(rate: float) -> int
+extern moimpv_c_rate() -> float
+extern moimpv_c_meta(key: string) -> string
+extern moimpv_c_track_count() -> int
+extern moimpv_c_track_kind(i: int) -> string
+extern moimpv_c_track_id(i: int) -> int
+extern moimpv_c_track_title(i: int) -> string
+extern moimpv_c_audio_track() -> int
+extern moimpv_c_subtitle_track() -> int
+extern moimpv_c_select_audio(id: int) -> int
+extern moimpv_c_select_subtitle(id: int) -> int
+extern moimpv_c_attach_subtitle(path: string) -> int
+extern moimpv_c_key(name: string) -> int
+extern moimpv_c_set_bindings(on: int) -> int
+extern moimpv_c_frames(on: int) -> int
+extern moimpv_c_frame(w: int, h: int) -> ptr
+extern moimpv_c_frame_fresh() -> int
+extern moimpv_c_pixels_sum(data: ptr, w: int, h: int) -> int
+extern moimpv_c_pixels_lit(data: ptr, w: int, h: int) -> int
+extern moimpv_c_movie_hash(path: string) -> string
+
+flag(on: bool) -> int { if on { return 1 } return 0 }
+
+// libmpv is there to be used; and where it is not, or a player could not be
+// made or a file not played, why
+available() -> bool { return moimpv_c_available() != 0 }
+why() -> string { return moimpv_c_why() }
+
+// The player, made once. Quiet, it plays to no speaker, and shows nothing
+// unless frames are asked for.
+open(quiet: bool) -> bool { return moimpv_c_open(flag(quiet)) != 0 }
+close() { moimpv_c_close() }
+
+load(path: string) -> bool { return moimpv_c_load(path) != 0 }
+play() -> bool { return moimpv_c_play() != 0 }
+pause() -> bool { return moimpv_c_pause() != 0 }
+// To that many seconds from the start, exactly
+seek(seconds: float) -> bool { return moimpv_c_seek(seconds) != 0 }
+stop() { moimpv_c_stop() }
+
+// 0 empty, 1 loading, 2 paused, 3 playing, 4 ended, 5 failed: what libmpv has
+// said since last asked is taken first, as pump() does alone
+status() -> int { return moimpv_c_state() }
+pump() { moimpv_c_pump() }
+
+// Seconds; and the video as it is to be shown, 0 by 0 where there is none
+position() -> float { return moimpv_c_position() }
+duration() -> float { return moimpv_c_duration() }
+video_width() -> int { return moimpv_c_video_width() }
+video_height() -> int { return moimpv_c_video_height() }
+
+// Volume from 0 to 1, and speed as a multiple of the file's own
+set_volume(level: float) { moimpv_c_set_volume(level) }
+level() -> float { return moimpv_c_level() }
+set_muted(on: bool) { moimpv_c_set_muted(flag(on)) }
+muted() -> bool { return moimpv_c_muted() != 0 }
+set_speed(rate: float) -> bool { return moimpv_c_set_speed(rate) != 0 }
+rate() -> float { return moimpv_c_rate() }
+
+// A tag of the file's: title, artist, album. "" where it has none.
+meta(key: string) -> string { return moimpv_c_meta(key) }
+
+// The file's tracks, in mpv's order. A kind is "audio", "video" or "sub"; an
+// id is what select_audio and select_subtitle take, each kind counting from 1;
+// a title is the track's, else its language, else "".
+track_count() -> int { return moimpv_c_track_count() }
+track_kind(i: int) -> string { return moimpv_c_track_kind(i) }
+track_id(i: int) -> int { return moimpv_c_track_id(i) }
+track_title(i: int) -> string { return moimpv_c_track_title(i) }
+// The id of the one being played, -1 for none
+audio_track() -> int { return moimpv_c_audio_track() }
+subtitle_track() -> int { return moimpv_c_subtitle_track() }
+select_audio(id: int) -> bool { return moimpv_c_select_audio(id) != 0 }
+// -1 for no subtitles
+select_subtitle(id: int) -> bool { return moimpv_c_select_subtitle(id) != 0 }
+// A file of subtitles, added as a track and chosen
+attach_subtitle(path: string) -> bool { return moimpv_c_attach_subtitle(path) != 0 }
+
+// A key as mpv names it ("SPACE", "RIGHT", "f"), given to mpv's own bindings,
+// which are off until set_bindings(true)
+key(name: string) -> bool { return moimpv_c_key(name) != 0 }
+set_bindings(on: bool) -> bool { return moimpv_c_set_bindings(flag(on)) != 0 }
+
+// The video as frames, drawn by libmpv in memory with no window and no GPU:
+// asked for before load. frame gives the one there is now, scaled into w by h
+// with its shape kept, as w * h * 4 bytes of RGBA that are the module's, and
+// are written over by the next call; null where there is none. frame_fresh is
+// true when there is one not yet taken.
+frames(on: bool) -> bool { return moimpv_c_frames(flag(on)) != 0 }
+frame(w: int, h: int) -> ptr { return moimpv_c_frame(w, h) }
+frame_fresh() -> bool { return moimpv_c_frame_fresh() != 0 }
+// For a check: a sum of a frame's bytes, and whether it is other than black
+frame_sum(pixels: ptr, w: int, h: int) -> int { return moimpv_c_pixels_sum(pixels, w, h) }
+frame_lit(pixels: ptr, w: int, h: int) -> bool { return moimpv_c_pixels_lit(pixels, w, h) != 0 }
+
+// The OpenSubtitles hash of a file, 16 hex digits: "" for one under 128 KiB
+// or that cannot be read. Nothing of libmpv's.
+movie_hash(path: string) -> string { return moimpv_c_movie_hash(path) }

@@ -1,0 +1,195 @@
+// spec_metadata -- moi_metadata held to real files: Sona's own test media.
+//
+//   spec_metadata <directory of 0.m4a .. 5.mp4> <a text file> [moi's cover.mp3]
+//
+// It prints what it reads (a folder's entries with and without versions, each
+// file's tags, each cover's SHA-256 at 120 pixels), with a line for each
+// check: the lengths against what moi's own Sona fixtures say of these files
+// (upstream/examples/sona/tests/fixtures/catalog.moi), and the rest what
+// moi-metadata's own probe asks (upstream/tests/services/metadata.ss), then
+// "spec_metadata: ok, N checks", or "spec_metadata: FAILED" and exit 1.
+//
+// Copyright (c) 2026 Paul Hammant.
+// MIT: see LICENSE at the root of this tree.
+
+import moi_metadata
+import moi_metadata (Entry, Tags)
+import std.os (args_count, args_get)
+import std.cryptography
+
+var checks = 0
+var failures = 0
+
+check(what: string, ok: bool) {
+    checks = checks + 1
+    if ok {
+        println("ok    ${what}")
+    } else {
+        failures = failures + 1
+        println("FAIL  ${what}")
+    }
+}
+
+sum(pixels: byte[]) -> string {
+    hex, err = cryptography.sha256_hex(pixels)
+    if err != "" { return "?" }
+    return hex
+}
+
+listing(folder: string, versioned: bool) -> int {
+    found = moi_metadata.directory_entries(folder, versioned)
+    match found {
+        some(entries) -> {
+            for e in entries {
+                kind = if e.dir { "d" } else { "f" }
+                println("  ${kind} ${e.name} | ${e.path} | ${e.version}")
+            }
+            return entries.len
+        }
+        none -> { println("  (none)") }
+    }
+    return -1
+}
+
+// A file's tags printed, and held to what is known of it: Sona's test media
+// carry no title, artist or album and no cover (ffprobe says so too), and
+// Sona's fixtures give each one's length in whole seconds
+track(folder: string, name: string, seconds: int) {
+    found = moi_metadata.media_tags("${folder}/${name}")
+    match found {
+        some(t) -> {
+            println("  ${name}: '${t.title}' | '${t.artist}' | '${t.album}' | ${t.millis} ms")
+            check("${name} has no title, artist or album", t.title == "" && t.artist == "" && t.album == "")
+            check("${name} lasts ${seconds} s", ((t.seconds + 0.5) as int) == seconds && t.seconds == (t.millis as float) / 1000.0)
+        }
+        none -> { check("${name} has tags", false) }
+    }
+}
+
+cover(folder: string, name: string) {
+    found = moi_metadata.cover_rgba("${folder}/${name}", 120)
+    match found {
+        some(pixels) -> {
+            println("  ${name}: cover ${pixels.len} bytes sha256 ${sum(pixels)}")
+            check("${name} has no cover", false)
+        }
+        none -> {
+            println("  ${name}: no cover")
+            check("${name} has no cover", true)
+        }
+    }
+}
+
+// moi's own probe file, an MP3 with a JPEG in it: what its probe asks of it
+probe(file: string) {
+    found = moi_metadata.media_tags(file)
+    match found {
+        some(t) -> {
+            println("  cover.mp3: '${t.title}' | '${t.artist}' | '${t.album}' | ${t.millis} ms")
+            check("cover.mp3 has its four tags", true)
+        }
+        none -> { check("cover.mp3 has its four tags", false) }
+    }
+    art = moi_metadata.cover_rgba(file, 120)
+    match art {
+        some(pixels) -> {
+            println("  cover.mp3: cover ${pixels.len} bytes sha256 ${sum(pixels)}")
+            check("cover.mp3 has a cover of 120 * 120 * 4 bytes", pixels.len == 57600)
+        }
+        none -> { check("cover.mp3 has a cover", false) }
+    }
+    small = moi_metadata.cover_rgba(file, 96)
+    check("and one of 96 * 96 * 4", small != none && (small!).len == 36864)
+    one = moi_metadata.cover_rgba(file, 1)
+    check("a cover of one pixel is four bytes", one != none && (one!).len == 4)
+    twice = moi_metadata.cover_rgba(file, 120)
+    check("a cover read twice is the same bytes", art != none && twice != none && sum(art!) == sum(twice!))
+    check("a file is no folder", moi_metadata.directory_entries(file, false) == none)
+}
+
+main() {
+    if args_count() < 3 {
+        println("usage: spec_metadata <media directory> <a text file>")
+        exit(2)
+    }
+    media = args_get(1)
+    text = args_get(2)
+
+    println("== entries of ${media}, versioned")
+    n = listing(media, true)
+    println("== entries, not versioned")
+    m = listing(media, false)
+    check("the folder has the six files and art/, either way", n == 7 && m == 7)
+
+    // Bound, then unwrapped: f()! on a call that gives a slice reads it freed
+    // (Aether 0.1020.0)
+    first = moi_metadata.directory_entries(media, true)
+    second = moi_metadata.directory_entries(media, false)
+    third = moi_metadata.directory_entries(media, true)
+    versioned = first!
+    plain = second!
+    again = third!
+    same = versioned.len == plain.len && versioned.len == again.len
+    shaped = true
+    if same {
+        for i in 0..versioned.len {
+            v = versioned[i]
+            p = plain[i]
+            if v.dir != p.dir || v.path != p.path || v.name != p.name || p.version != "" { same = false }
+            if v.version != again[i].version { same = false }
+            if v.dir && v.version != "" { shaped = false }
+            if !v.dir && v.version == "" { shaped = false }
+            want = "${media}/${v.name}"
+            if v.path != want { shaped = false }
+        }
+    }
+    check("versioned and not agree, and a second listing gives the same versions", same)
+    check("a file has a version and a folder none, and a path is the folder's and the name", shaped)
+
+    println("== tags")
+    track(media, "0.m4a", 71)
+    track(media, "1.m4a", 64)
+    track(media, "2.m4a", 62)
+    track(media, "3.m4a", 69)
+    track(media, "4.mp4", 20)
+    track(media, "5.mp4", 20)
+
+    println("== covers, 120 pixels")
+    cover(media, "0.m4a")
+    cover(media, "1.m4a")
+    cover(media, "2.m4a")
+    cover(media, "3.m4a")
+    cover(media, "4.mp4")
+    cover(media, "5.mp4")
+
+    if args_count() > 3 {
+        println("== moi's probe file")
+        probe(args_get(3))
+    }
+
+    println("== what is not there, and what is no media")
+    check("a missing file has no tags", moi_metadata.media_tags("${media}/missing.m4a") == none)
+    check("a missing file has no cover", moi_metadata.cover_rgba("${media}/missing.m4a", 120) == none)
+    check("a missing folder has no entries", moi_metadata.directory_entries("${media}/missing", true) == none)
+    check("a file is no folder", moi_metadata.directory_entries("${media}/0.m4a", false) == none)
+    check("a folder has no tags", moi_metadata.media_tags(media) == none)
+    described = moi_metadata.media_tags(text)
+    match described {
+        some(t) -> { println("  text file: '${t.title}' | '${t.artist}' | '${t.album}' | ${t.millis} ms") }
+        none -> { println("  text file: no tags") }
+    }
+    check("a text file has no cover", moi_metadata.cover_rgba(text, 120) == none)
+    check("a content:// URI has no entries", moi_metadata.directory_entries("content://org.moi.missing/12", true) == none)
+    check("nor a cover", moi_metadata.cover_rgba("content://org.moi.missing/12", 32) == none)
+
+    println("== names")
+    check("display_name is the last part", moi_metadata.display_name("media/late summer.mp4") == "late summer.mp4")
+    check("of a bare name, the name", moi_metadata.display_name("cover.mp3") == "cover.mp3")
+    check("of a content:// URI, nothing", moi_metadata.display_name("content://org.moi.missing/12") == "")
+
+    if failures > 0 {
+        println("spec_metadata: FAILED, ${failures} of ${checks}")
+        exit(1)
+    }
+    println("spec_metadata: ok, ${checks} checks")
+}
