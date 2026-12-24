@@ -1,4 +1,4 @@
-# moi itself, checked out by ports/aether/port.sh as a worktree of main
+# moi itself, checked out by port.sh as a worktree of the upstream branch
 /upstream/
 **/build/
 .DS_Store

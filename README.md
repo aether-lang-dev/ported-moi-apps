@@ -1,117 +1,138 @@
-# Moi's apps, ported to Aether
+# Moi's apps in Aether
 
-Fourteen of the example apps from [Moi](https://github.com/moi-meta/moi), ported
-to [Aether](https://github.com/aether-lang-dev/aether) and drawn in an
-[aether-ui](https://github.com/aether-lang-dev/aether-ui) window.
+Fourteen apps in [Aether](https://github.com/aether-lang-dev/aether), their
+views drawn by AeVG in an
+[aether-ui](https://github.com/aether-lang-dev/aether-ui) window. Each is a
+port of one of the example apps of Mohammadreza Hajianpour's Moi.
 
-Moi is Mohammadreza Hajianpour's reactive UI toolkit in Chez Scheme, and it
-is where everything here is ported from. Its sources are not in this branch.
-They are on the `main` branch, which mirrors Moi upstream:
+This page is about the Aether side. What Moi is, and what each app is for,
+is in Moi's own pages on the [`upstream` branch](https://github.com/aether-lang-dev/ported-moi-apps/tree/upstream) of this
+repository: [Moi's README](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/README.md) and
+[its examples](https://github.com/aether-lang-dev/ported-moi-apps/tree/upstream/examples).
 
-- [Moi's README, on `main`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/README.md)
-- [Moi's example apps, on `main`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples), the Chez Scheme the ports are made from
-- [Moi upstream](https://github.com/moi-meta/moi)
+## The apps
 
-The ports are not written by hand. A translator reads each Moi app and
-writes Aether, and every port is then checked against the original app
-running in Moi's own host.
+Each has a README of its own with the port's source, how to run it and how
+it was checked. "Screenshots" is how many pictures of the running port that
+README shows.
+
+| Port | Screenshots | What it uses of Aether and aether-ui | Steps checked | Moi's own page or source |
+|---|---|---|---|---|
+| [`minimal`](minimal/) | 1 | the runtime alone: a model, an update, a view | 3 | [`examples/minimal.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/minimal.moi) |
+| [`signals`](signals/) | 1 | a signal as a module `var`, a computed value as a function | 3 | [`examples/signals.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/signals.moi) |
+| [`tasks`](tasks/) | 1 | keyed cards that keep their state when the order changes | 4 | [`examples/tasks/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/tasks/README.md) |
+| [`list`](list/) | 1 | a lazy column: 10,000 rows, only those in view built | 4 | [`examples/list.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/list.moi) |
+| [`form`](form/) | 1 | a text field, validation, a timer | 9 | [`examples/form.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/form.moi) |
+| [`reading`](reading/) | 1 | two themes, switch, radios, slider, progress, all by keyboard | 19 | [`examples/reading.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/reading.moi) |
+| [`relay`](relay/) | 1 | two worker threads feeding one inbox, with cancel | 7 | [`examples/relay/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/relay/README.md) |
+| [`characters`](characters/) | 1 | `std.unicode`'s graphemes, counted on a worker | 17 | [`examples/characters/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/characters/README.md) |
+| [`tally`](tally/) | 1 | file dialogs, a second window, `moi_csv`, `moi_datetime`, `moi_pdf` | 71 | [`examples/tally/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/tally/README.md) |
+| [`daybreak`](daybreak/) | 1 | AeVG painters, sheets, a calendar, kept files, `moi_forms`, `moi_sound` | 117 | [`examples/daybreak/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/daybreak/README.md) |
+| [`palette`](palette/) | 1 | the clipboard, and `moi_swatches`, written afresh | 48 | [`examples/palette/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/palette/README.md) |
+| [`hello`](hello/) | 1 | a canvas, drag, three themes, timers | 44 | [`examples/hello.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/hello.moi) |
+| [`folio`](folio/) | 1 | `contrib.sqlite` on a worker, a navigation stack, English and Persian by `moi_i18n` | 190 | [`examples/folio/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/folio/README.md) |
+| [`sona`](sona/) | 1 | audio and video through libmpv, a wide window, `moi_settings`, `moi_metadata`, `moi_icons`, `moi_playback`, `moi_mpv` | 461 | [`examples/sona/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/sona/README.md) |
+
+Every port is `<app>/<app>.ae`, written by a translator from Moi's source and
+not by hand. Sona is the one exception in part: about 500 of its 3,300 lines
+are hand-written, in [`sona/hand.ae`](sona/hand.ae).
+
+## Running it
+
+From the root of this repository:
+
+```sh
+./port.sh tasks        # translate, build, and check against Moi
+tasks/build/tasks    # open the window
+```
+
+`port.sh` needs:
+
+- `ae` on the `PATH`, and aether-ui at `~/scm/aether-ui` or where
+  `AETHER_UI_ROOT` says. [`pins`](pins) names the versions the ports were
+  last checked with, and `port.sh --pin` makes those here the ones.
+- A checkout of Moi, for the translator and for the check. `port.sh` makes
+  one the first time, as a git worktree of the `upstream` branch in `upstream/`
+  at the root, or uses the one `MOI_ROOT` names. Moi's own needs (its pinned
+  Chez Scheme, `cmake`, `ninja`) are in
+  [Moi's README](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/README.md).
+- The `sqlite3` command, for Folio's and Sona's checks.
+
+Run one `port.sh` at a time: Moi's build directory is shared by all of them.
+To play anything Sona needs libmpv where it runs (`brew install mpv`, or
+`MOI_MPV_LIB`); without it Sona says so and carries on.
+
+Three apps keep files, each where Moi's own does, in the user's preferences
+directory, unless told otherwise:
+
+| App | Keeps | Elsewhere with |
+|---|---|---|
+| Daybreak | its tasks | `DAYBREAK_DATA`, a directory |
+| Folio | its notebook, `data/folio.db` | `FOLIO_STORE`, a name |
+| Sona | settings, the library's index, subtitles | `SONA_STORE`, a name |
+
+So far the ports have been built and checked on macOS on Apple silicon only.
 
 ## What is here
 
 | Where | What |
 |---|---|
-| [`ports/aether/`](ports/aether/) | The ports, the runtime they share, and the script that builds and checks them |
-| [`ports/aether/README.md`](ports/aether/README.md) | The full write-up: how the translator works, how a port is checked, and what the check does not cover |
-| [`ports/aether/GAPS.md`](ports/aether/GAPS.md) | What the ports found missing in Aether, aether-ui and ae3d, and what has since been fixed |
-| [`ports/aether/packages/`](ports/aether/packages/) | Seven of Moi's packages in Aether, for the apps that use them: CSV, dates, PDF, form rules, sound, swatches and translation; and Moi's own SQLite library |
-| [`tools/aether.ss`](tools/aether.ss) | The translator. It runs inside Moi's own Chez Scheme and uses Moi's reader and macros |
-| [`tools/aether/`](tools/aether/) | What the check gives Moi's side in place of a window, dialogs and sound |
+| `<app>/` | A port: `<app>.ae`, its README and picture, and `port.inc`, which names Moi's source and the steps of the check |
+| [`moi_ui.ae`](moi_ui.ae) | The runtime every port imports: layout, elements, input, timers, workers, navigation, painters, over aether-ui and AeVG |
+| [`moi_theme.ae`](moi_theme.ae) | Moi's themes as Aether constants, generated from Moi's |
+| [`packages/`](packages/) | Moi's packages the apps use, as Aether modules: [what each has, and their licences](packages/README.md) |
+| [`port.sh`](port.sh) | Translate, build and check one port |
+| [`shot.sh`](shot.sh) | Make a port's picture, through aether-ui's test driver |
+| [`GAPS.md`](GAPS.md) | What the ports found missing in Aether, aether-ui and ae3d, and what has since been fixed |
+| [`tools/aether.ss`](tools/aether.ss), [`tools/aether/`](tools/aether/) | The translator, in Scheme: it runs inside Moi's own Chez and uses Moi's reader and macros. With it, what the check gives Moi's side in place of a window, dialogs, sound and a player |
+| [`TRANSLATOR.md`](TRANSLATOR.md) | How the translator makes Aether of a Moi app, and [how to run it](TRANSLATOR.md#running-the-translator), which takes both branches |
+| [`CHECK.md`](CHECK.md) | How a port is held to Moi's app, and what that does not cover |
 
-That is all of it. The translator and the check need Moi itself, which
-`port.sh` checks out beside them the first time it runs.
+## The packages
 
-## The apps
-
-| Port | Moi's source | What it shows |
+| Module | What it is | Used by |
 |---|---|---|
-| [`minimal`](ports/aether/minimal/) | [`examples/minimal.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/minimal.moi) | A counter |
-| [`signals`](ports/aether/signals/) | [`examples/signals.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/signals.moi) | Signals and computed values |
-| [`tasks`](ports/aether/tasks/) | [`examples/tasks`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/tasks) | A task list: complete, star, reorder, clear |
-| [`list`](ports/aether/list/) | [`examples/list.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/list.moi) | A lazy list of 10,000 rows |
-| [`form`](ports/aether/form/) | [`examples/form.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/form.moi) | A form with validation and a timed save |
-| [`reading`](ports/aether/reading/) | [`examples/reading.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/reading.moi) | Themes, a slider, radios, keyboard control |
-| [`relay`](ports/aether/relay/) | [`examples/relay`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/relay) | Threads and channels, with cancel |
-| [`characters`](ports/aether/characters/) | [`examples/characters`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/characters) | Text typed and counted on a worker, emoji included |
-| [`tally`](ports/aether/tally/) | [`examples/tally`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/tally) | File dialogs, a second window, export as text, CSV and PDF |
-| [`daybreak`](ports/aether/daybreak/) | [`examples/daybreak`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/daybreak) | A full app: tasks with dates, sheets, its own painters, sound, saved files |
-| [`palette`](ports/aether/palette/) | [`examples/palette`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/palette) | Shades of a hue from a package, and the clipboard |
-| [`hello`](ports/aether/hello/) | [`examples/hello.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/hello.moi), with [`examples/demo/model.moi`](https://github.com/aether-lang-dev/ported-moi-apps/blob/main/examples/demo/model.moi) | Moi's demo: a mascot to tap and drag, three themes, battery and motion, all painted by the app |
-| [`folio`](ports/aether/folio/) | [`examples/folio`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/folio) | A notebook: folders and search, pages with a way back, a sheet and a dialog, English and Persian, notes kept in SQLite |
-| [`sona`](ports/aether/sona/) | [`examples/sona`](https://github.com/aether-lang-dev/ported-moi-apps/tree/main/examples/sona) | A music and video player, the largest of the apps: a library scanned from a folder, a queue and playlists, subtitles, day and night, wide and narrow layouts, played by libmpv |
+| [`moi_csv`](packages/moi_csv/) | CSV read strictly and written safely | Tally |
+| [`moi_datetime`](packages/moi_datetime/) | Gregorian and Jalali dates, in English and Persian | Tally |
+| [`moi_pdf`](packages/moi_pdf/) | a PDF of a table, with an embedded font | Tally |
+| [`moi_forms`](packages/moi_forms/) | rules for what is typed in a form | Daybreak |
+| [`moi_sound`](packages/moi_sound/) | a sound loaded and played, on `std.audio` | Daybreak |
+| [`moi_swatches`](packages/moi_swatches/) | a ramp of five shades of a hue; written afresh | Palette |
+| [`moi_i18n`](packages/moi_i18n/) | a catalog of messages, plurals, mirroring | Folio |
+| [`moi_database`](packages/moi_database/) | SQLite on a worker, over `contrib.sqlite` | Folio |
+| [`moi_settings`](packages/moi_settings/) | settings with defaults, rules, revisions and a `.prev` | Sona |
+| [`moi_metadata`](packages/moi_metadata/) | tags and covers of media files | Sona |
+| [`moi_icons`](packages/moi_icons/) | 32 icons as SVG paths | Sona |
+| [`moi_playback`](packages/moi_playback/) | load, play, pause, seek, volume, speed | Sona |
+| [`moi_mpv`](packages/moi_mpv/) | our own binding to libmpv; written afresh | Sona |
 
-None of the first thirteen has a hand-written part or a patch over the
-translator's output. Of Sona some 500 of its 3,300 lines are written again
-by hand ([what, and why](ports/aether/sona/README.md#what-is-written-by-hand));
-the rest is the translator's. Its player is written afresh on libmpv, since
-Moi's `moi-mpv` is not MIT and was not read; to play anything it wants `mpv`
-installed for its libmpv, and says so where it is not. `port.sh` does not
-need it: in the check a player is stood in for on both sides.
-
-## Running a port
-
-```sh
-ports/aether/port.sh tasks        # translate, build, and check against Moi
-ports/aether/tasks/build/tasks    # run it
-```
-
-`port.sh` needs:
-
-- Moi. It is looked for where `MOI_ROOT` says, or else in `upstream/` here,
-  which `port.sh` makes the first time as a git worktree of this
-  repository's `main` branch. It is not part of this branch and git ignores
-  it.
-- Moi's pinned Chez Scheme. Moi's own `./moi` builds it the first time.
-- `cmake` and `ninja`, which Moi's host is built with.
-- `ae` on the `PATH`, and aether-ui at `~/scm/aether-ui` or wherever
-  `AETHER_UI_ROOT` says.
-- For Folio, the `sqlite3` command, by which what is in the two notebooks is
-  compared.
-
-[`ports/aether/pins`](ports/aether/pins) names the Aether, aether-ui and Moi
-versions the ports were last checked with. Run one `port.sh` at a time: Moi's
-build directory is shared by all the ports.
-
-While it runs, `port.sh` links the translator and `ports/` into the Moi
-checkout, because Moi's tools work from the root of its own tree. Daybreak
-reads its pictures, fonts and sound from Moi's `examples/daybreak/assets`, so
-it needs that checkout to run as well as to build.
-
-So far the ports have been built and checked on macOS on Apple silicon only.
+Most are Moi's MIT packages translated by hand, with his notice kept. Two
+are written afresh because the packages they stand for are not MIT and were
+not read: `moi_swatches` and `moi_mpv`. The detail, and the fonts' licences, are in
+[packages/README.md](packages/README.md).
 
 ## How a port is checked
 
-`port.sh` builds the original app into Moi's native host and the port into
-Aether, runs both without a window, and compares them: every element's key,
-role, bounds, state, font size, corner radius and colour, when the app opens
-and again after each step of a script of taps, typing, timers and worker
-results. Where an app saves files, the two sets of files must match byte for
-byte; an SQLite file, which has its writer's version in it, must hold the
-same tables and rows. Where an app paints for itself, what each side draws is
-compared too.
+`port.sh` runs Moi's own app with no window, and the port, through the same
+scripted steps, and compares what each has on screen after every step: each
+element's place, size, state and name, and what each painter draws. Files
+the app writes must be the same byte for byte; a SQLite database is compared
+by what is in it. A port passes only when nothing differs.
 
-What the check does not hold is listed in the
-[write-up](ports/aether/README.md): pixels and fonts, motion, some host
-services, and parts of text editing.
+That is a check of layout and behaviour, not of pixels. What it leaves out,
+app by app, is in [CHECK.md](CHECK.md).
 
 ## Branches
 
-- `aether-port` is this branch: `ports/`, the translator under `tools/`,
-  this README and the licence. None of Moi's own files are in it.
-- `main` mirrors Moi upstream and is never committed to. To follow Moi,
-  update `main`, run the ports again, and record the new commit with
-  `ports/aether/port.sh --pin`. Nothing is merged between the two branches.
+- [`upstream`](https://github.com/aether-lang-dev/ported-moi-apps/tree/upstream) is Moi as its author has it, a mirror of
+  [moi-meta/moi](https://github.com/moi-meta/moi). Nothing of ours is
+  committed to it and nothing is sent back to Moi.
+- `aether-port` is this: the ports, the runtime, the packages and the
+  translator. None of Moi's files are in it.
 
-Nothing is sent back upstream.
+To follow Moi's changes, update `upstream`, run the ports again, and
+`port.sh --pin`. [`TRACKING.md`](TRACKING.md) says which commit of Moi's the
+ports are made from.
 
 ## Licence
 
@@ -120,10 +141,9 @@ everything added here. His copyright notice stays on what is translated from
 his source.
 
 The fonts are under their own licences, each beside its files: Open Sans in
-`ports/aether/fonts/`, and Vazirmatn in `ports/aether/packages/moi_pdf/`.
+[`fonts/`](fonts/), and Vazirmatn in [`packages/moi_pdf/`](packages/moi_pdf/).
 
 Three Moi packages are "all rights reserved" and not MIT: `moi-mpv`,
-`moi-spectrum` and `moi-swatches`. Nothing is copied or translated from them.
-Palette uses the last two; what it needs of them is written afresh in
-`ports/aether/packages/moi_swatches`, from what the running app shows and
-without reading their source.
+`moi-spectrum` and `moi-swatches`. Nothing is copied or translated from them
+and their source was not read. What the apps need of them is written afresh,
+in `packages/moi_swatches` and `packages/moi_mpv`.
