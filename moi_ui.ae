@@ -6007,10 +6007,22 @@ run(title: string) {
         ui.canvas_on_scroll(mu_canvas) callback |dx: float, dy: float| {
             if wheel(mu_px, mu_py, 0.0 - dy / 10.0) { refresh() }
         }
+        // the window made larger or smaller: the canvas is given its room,
+        // and the view is described again in it, as moi's is
+        ui.on_layout(ui.canvas_widget(mu_canvas)) callback |w: int, h: int| { resized(w, h) }
         // the AetherUIDriver, on the port the environment names
         port = os_getenv("AETHER_UI_TEST_PORT")
         if port != null { ui_enable_test_server(string_get_int(port)) }
     }
+}
+
+// The canvas has another size: lay the view out in it and draw it.
+resized(w: int, h: int) {
+    if w < 1 || h < 1 || (w == mu_w && h == mu_h) { return }
+    mu_w = w
+    mu_h = h
+    describe()
+    refresh()
 }
 
 kind_name(k: int) -> string {
