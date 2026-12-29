@@ -4210,6 +4210,12 @@
               (let* ([text (call-with-input-file project get-string-all)] [what "\"version\": \""] [n (string-length what)]
                      [at (let find ([i 0]) (cond [(> (+ i n) (string-length text)) #f] [(string=? (substring text i (+ i n)) what) (+ i n)] [else (find (+ i 1))]))])
                 (when at (line 1 "version(" (str (substring text at (let end ([j at]) (if (char=? (string-ref text j) #\") j (end (+ j 1)))))) ")")))))
+          ;; the scheme of the links that open the app, where moi.json names one
+          (let ([project (string-append (path-parent source) "/moi.json")])
+            (when (file-exists? project)
+              (let* ([text (call-with-input-file project get-string-all)] [what "\"linkScheme\": \""] [n (string-length what)]
+                     [at (let find ([i 0]) (cond [(> (+ i n) (string-length text)) #f] [(string=? (substring text i (+ i n)) what) (+ i n)] [else (find (+ i 1))]))])
+                (when at (line 1 "link_scheme(" (str (substring text at (let end ([j at]) (if (char=? (string-ref text j) #\") j (end (+ j 1)))))) ")")))))
                     (for-each (lambda (name) (line 1 "app_" (snake name) " = " (snake name) "_value()"))
                     (apply append
                       (map (lambda (part)

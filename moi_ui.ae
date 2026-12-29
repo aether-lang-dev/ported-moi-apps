@@ -100,7 +100,7 @@ exports (
     nav_handle, nav_gesture, nav_snapshot, nav_restore, nav_link_parts, nav_transition, same_nav, nav_tabs, nav_host,
     modal_layer, modal_page, modal_panel, safe_content, loading_status, loaded_content, sheet_panel, chip, search_field, text_area,
     accessible_name, measured_column, revised, open_root, perform_in, flush_work,
-    checking, check_note, paint_note, num, seconds_now, on_clock, chance, version, app_version, platform_name, request_quit,
+    checking, check_note, paint_note, num, seconds_now, on_clock, chance, version, link_scheme, app_version, platform_name, request_quit,
     pair_part, rest_part, is_filled, is_number, is_word, ints_part, ints_of, maybe_ints_part, ints_or_none, maybe_texts_part, texts_or_none,
     maybe_float_part, float_or_none, maybe_list_part, parts_or_none, part_or_none, first_text, key_head, shown, message_text,
     text_index, text_before, lower_case, fround, is_file, inset_sides, perform_work,
@@ -5941,6 +5941,13 @@ chance(n: int) -> int {
     return math_random_int(0, n - 1)
 }
 
+// moi.json's linkScheme: the scheme of the links that open the app, which the
+// program is told as it starts. The system is told of it where the app is
+// packaged (aether-ui's docs/guide/app-links.md); a link then comes to
+// on_open_link in run, as the app starts or while it runs.
+var mu_link_scheme = ""
+link_scheme(text: string) { mu_link_scheme = text }
+
 // (build/app-version): what moi.json says, which the program is told as it starts
 var mu_version = ""
 version(text: string) { mu_version = text }
@@ -6748,6 +6755,14 @@ run(title: string) {
     }
     describe()
     mu_opened = true
+    // a link of the app's own scheme, whether it starts the app or comes while it runs
+    if mu_link_scheme != "" {
+        ui.on_open_link(mu_link_scheme) callback |link: string| { tell(msg_s("open-url", link)); refresh() }
+    }
+    // moi's pause and resume: the app put aside (a phone gone to another
+    // app, a desktop's windows all minimised or hidden) and taken up again
+    ui.on_app_pause() callback { tell(msg("pause")); refresh() }
+    ui.on_app_resume() callback { tell(msg("resume")); refresh() }
     ui.window(mu_title, mu_w, mu_h) {
         rn = vg_px(mu_w, mu_h)
         mu_scene = vg.node_scene(rn)
@@ -6770,6 +6785,8 @@ run(title: string) {
         ui.on_layout(ui.canvas_widget(mu_canvas)) callback |w: int, h: int| { resized(w, h) }
         if mu_least_w > 0 { ui.window_min_size(0, mu_least_w, mu_least_h) }
         ui.on_file_drop() callback |paths: ptr, n: int| { files_dropped(paths, n) }
+        // moi's stop: the window has closed, and the app ends after this
+        ui.window_on_close(0) callback { tell(msg("stop")) }
         // the AetherUIDriver, on the port the environment names
         port = os_getenv("AETHER_UI_TEST_PORT")
         if port != null { ui_enable_test_server(string_get_int(port)) }

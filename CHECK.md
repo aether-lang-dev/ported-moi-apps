@@ -257,10 +257,13 @@ What that does not hold:
   `clipboard_write` answers; moi's headless host never fails, and no step of
   the check has it fail.
 - The app being put aside, taken up again and ended, in a window: moi says
-  `pause`, `resume` and `stop`, and the port, having nobody to tell it,
-  none of them. In the check they are steps, and Folio's answers to them
-  are compared. A link that opens the app is a step there too; in a window
-  the port takes one only as it starts, after `--open`.
+  `pause`, `resume` and `stop`, and the port says them when aether-ui's
+  `on_app_pause`, `on_app_resume` and `window_on_close` run. In the check
+  they are steps, and Folio's answers to them are compared. A link that
+  opens the app is a step there too; in a window it comes by
+  `on_open_link`, or after `--open`. A real minimise, and a link sent by
+  the system to a packaged app, were not tried: only aether-ui's test
+  driver, with no window on screen.
 - A list scrolled by more than the check scrolls one: a measured lazy
   column keeps the row at the top where it was when its rows become others,
   as his does, by asking each row its key, which it does of lists of up to

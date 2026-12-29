@@ -927,6 +927,7 @@ book_of(p: Part) -> Book {
 }
 
 main() {
+    link_scheme("moi-folio")
     app_folders = folders_value()
     app_initial = initial_value()
     app_catalog = catalog_value()

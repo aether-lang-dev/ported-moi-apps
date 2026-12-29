@@ -91,7 +91,7 @@ A step that begins `&` is what Moi's host tells an app: `&pause`, `&resume`, `&s
 
 Not covered here, beside what is in [the ports' README](../CHECK.md):
 
-- In a window the port is never told that it is put aside or ended, nor handed a link while it runs: aether-ui has no word for any of the three ([GAPS.md](../GAPS.md)). So there a change is kept by its timer, a third of a second after it is made, and not once more as the window closes; and a link is taken only as the program starts, after `--open`. In the check all three are steps, and are the same from both.
+- In a window the port is told that it is put aside, taken up again and closed, and is handed a link of its scheme (`moi-folio`) as it starts or while it runs, by aether-ui's `on_app_pause`, `on_app_resume`, `window_on_close` and `on_open_link`. These were tried through aether-ui's test driver with no window on screen: a link opened its note, and a pause and a close each wrote the draft at once. They were not tried with a real minimise, or with a link from the system, which comes only to a packaged app that has registered the scheme (aether-ui's `docs/guide/app-links.md`); `--open` still takes one as the program starts. In the check all are steps, and are the same from both.
 - A save that fails, and a draft that can not be written: nothing in the check makes SQLite fail once the notebook is open. A notebook that can not be opened at all is in it, twice.
 - `FOLIO_STORE` naming what is no name. Both refuse it; the check has one name for every run.
 - Upper case of anything but A to Z, which a card's folder is written in: Aether's library has no word for it, and Folio's three folders need none.
