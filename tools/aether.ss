@@ -3987,9 +3987,7 @@
       (append (map (lambda (m) (if (calls? (string-append (car m) ".")) (string-append "import " (cdr m) "\n") ""))
                    '(("strbuilder" . "std.strbuilder") ("math" . "std.math") ("moi_forms" . "moi_forms") ("moi_sound" . "moi_sound") ("moi_csv" . "moi_csv") ("moi_datetime" . "moi_datetime") ("moi_pdf" . "moi_pdf") ("moi_swatches" . "moi_swatches")
                      ("moi_i18n" . "moi_i18n") ("moi_database" . "moi_database")
-                     ("moi_playback" . "moi_playback") ("moi_mpv" . "moi_mpv") ("moi_metadata" . "moi_metadata") ("moi_settings" . "moi_settings") ("moi_icons" . "moi_icons")
-                     ;; aether-ui's build.sh links SQLite where a file in the program's own directory imports it
-                     ("moi_database" . "contrib.sqlite")))
+                     ("moi_playback" . "moi_playback") ("moi_mpv" . "moi_mpv") ("moi_metadata" . "moi_metadata") ("moi_settings" . "moi_settings") ("moi_icons" . "moi_icons")))
               (list text)))))
 (define (translate dir)
   (let* ([config (read-all (string-append dir "/port.inc"))]

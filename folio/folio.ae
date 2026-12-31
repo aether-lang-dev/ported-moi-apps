@@ -16,7 +16,6 @@ import moi_theme (space, type_size, radius)
 import std.os (os_getenv)
 import moi_i18n
 import moi_database
-import contrib.sqlite
 
 struct Book { path: Part, items: Part[], index: Part[], overlay: string?, warning: string?, pending: string?, link: Msg?, locale: string }
 

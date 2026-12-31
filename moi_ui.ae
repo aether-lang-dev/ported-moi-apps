@@ -2082,14 +2082,21 @@ has_text(xs: string[], x: string) -> bool {
 screen_box() -> Bounds { return Bounds { x: 0.0, y: 0.0, width: mu_w as float, height: mu_h as float } }
 
 // (canvas/safe-area): the part of the window clear of the system's bars and
-// a camera's cutout. A desktop window has neither, and this port has no
-// other: all of it.
+// a camera's cutout: all of it. A desktop window has neither, and on a phone
+// aether-ui lays the window's body, which the canvas fills, inside them.
 safe_box() -> Bounds { return screen_box() }
 
 // (canvas/insets category): system-bars, cutout, gestures or keyboard.
-// aether-ui does not say how far a phone's keyboard comes up, so none is
-// supported, which is what moi says where his host has none.
-insets(category: string) -> Insets { return Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0, supported: false } }
+// The keyboard is how much of the canvas's foot a phone's covers, as
+// aether-ui says. The canvas is clear of the others already, so they are
+// none of it. On a desktop none is supported, which is what moi says where
+// his host has none.
+insets(category: string) -> Insets {
+    let foot: float = 0.0
+    phone = platform() == "ios" || platform() == "android"
+    if category == "keyboard" && mu_windowed { foot = ui.keyboard_inset() as float }
+    return Insets { left: 0.0, top: 0.0, right: 0.0, bottom: foot, supported: phone || foot > 0.0 }
+}
 
 // (view/system-bars! dark-status? dark-navigation?): whether a phone's
 // status and navigation bars have dark icons. Nothing is done: moi's own
@@ -5560,15 +5567,17 @@ validation_error(_ctx: ptr, wrong: string?) -> int {
 }
 
 // (system/high-contrast?) and (system/text-scale): what the user has asked of
-// the system. aether-ui has no word for either (GAPS.md), so it is what the
-// environment says, MOI_CONTRAST=1 and MOI_TEXT_SCALE=1.5, or no and 1.
+// the system, as aether-ui says. What the environment says comes first,
+// MOI_CONTRAST=1 and MOI_TEXT_SCALE=1.5; with no window, as in the check,
+// it is that alone, or no and 1, and not this machine's settings.
 high_contrast() -> bool {
     told = os_getenv("MOI_CONTRAST")
-    return told != null && told != "" && told != "0"
+    if told == null || told == "" { return mu_windowed && ui.high_contrast() == 1 }
+    return told != "0"
 }
 text_scale() -> float {
     told = os_getenv("MOI_TEXT_SCALE")
-    if told == null || told == "" { return 1.0 }
+    if told == null || told == "" { return if mu_windowed { ui.text_scale() } else { 1.0 } }
     f = string_get_float(told)
     return if f > 0.0 { f } else { 1.0 }
 }
@@ -6763,6 +6772,11 @@ run(title: string) {
     // app, a desktop's windows all minimised or hidden) and taken up again
     ui.on_app_pause() callback { tell(msg("pause")); refresh() }
     ui.on_app_resume() callback { tell(msg("resume")); refresh() }
+    // the user has changed what they ask of the system (contrast, the size
+    // of type, motion): moi's system-changed; and a phone turned, or its
+    // keyboard come up or gone, which moi's view sees by asking again
+    ui.on_accessibility_change() callback { tell(msg("system-changed")); describe(); refresh() }
+    ui.on_insets_change() callback { describe(); refresh() }
     ui.window(mu_title, mu_w, mu_h) {
         rn = vg_px(mu_w, mu_h)
         mu_scene = vg.node_scene(rn)

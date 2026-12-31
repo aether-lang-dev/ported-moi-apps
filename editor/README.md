@@ -76,7 +76,7 @@ editor/build/editor
 
 The first translates Moi's source, builds it and checks it; the second opens the window. To build it without the check, which is the slow part, `./port.sh --skipTests editor`: the port is then built and not held to Moi's. What `port.sh` needs is in [the ports' README](../README.md#running-it).
 
-Type in the fields. An email with no @ is told so, and the button at its end empties it. `MOI_CONTRAST=1` and `MOI_TEXT_SCALE=1.5` before the second command are the High contrast theme and type half as large again: aether-ui has no word for what the user has asked of the system, so the port is told.
+Type in the fields. An email with no @ is told so, and the button at its end empties it. `MOI_CONTRAST=1` and `MOI_TEXT_SCALE=1.5` before the second command are the High contrast theme and type half as large again, whatever the system says; without them the port asks the system.
 
 ## How it is checked
 
@@ -84,7 +84,7 @@ Type in the fields. An email with no @ is told so, and the button at its end emp
 
 Not covered here:
 
-- What the user has asked of the system. Moi asks macOS whether contrast is increased and how large type is; the check does not ask this machine, and tells both sides the same, by `MOI_CONTRAST` and `MOI_TEXT_SCALE` ([`tools/aether/system.sls`](../tools/aether/system.sls) for Moi's). In a window the port has only those two variables ([GAPS.md](../GAPS.md)).
+- What the user has asked of the system. Moi asks macOS whether contrast is increased and how large type is; the check does not ask this machine, and tells both sides the same, by `MOI_CONTRAST` and `MOI_TEXT_SCALE` ([`tools/aether/system.sls`](../tools/aether/system.sls) for Moi's). In a window the port asks the system too, by aether-ui's `high_contrast` and `text_scale`, and follows a change while it runs; aether-ui gives 1 for the size of type on macOS, which has no such setting there.
 - The keyboard a field asks for. `email` and `number` choose a phone's keyboard in Moi and change nothing on a desktop; only `password` shows, as dots, in the check and in a window.
 - Where the caret is, selecting, pasting and composing: the port types at the end of what is there ([the ports' README](../CHECK.md)).
 - The first line of the note, which is Persian, Latin and digits together: in a window it is drawn a run at a time and not put in reading order, so it does not read as Moi's does. The check has no window and compares the text itself.

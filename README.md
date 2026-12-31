@@ -127,6 +127,8 @@ to Moi's app.
   `AETHER_HOME` to name its tree as well: aether-ui's `build.sh` compiles
   with `aetherc`, which reads the standard library of `AETHER_HOME` first,
   and that of an older Aether has not what a newer one's has.
+- aether-ui's own submodule, `ae2d`, which AeVG draws with: `git submodule
+  update --init` in aether-ui's checkout, if `deps/ae2d` is empty.
 - A checkout of Moi, for the translator and for the check. `port.sh` makes
   one the first time, as a git worktree of the `upstream` branch in `upstream/`
   at the root, or uses the one `MOI_ROOT` names. Moi's own needs (its pinned

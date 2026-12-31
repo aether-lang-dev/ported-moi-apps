@@ -47,7 +47,6 @@ import moi_mpv
 import moi_metadata
 import moi_settings
 import moi_icons
-import contrib.sqlite
 
 struct Group { key: string, name: string, items: Track[] }
 

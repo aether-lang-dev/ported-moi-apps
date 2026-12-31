@@ -242,8 +242,11 @@ What that does not hold:
   check leaves out and the port has not got. In a window the port says there
   is no camera. See [camera/README.md](camera/README.md) and
   [GAPS.md](GAPS.md).
-- What the user has asked of the system in a window: the port knows it only
-  by `MOI_CONTRAST` and `MOI_TEXT_SCALE`, where his asks the system.
+- What the user has asked of the system in a window: the port asks
+  aether-ui's `high_contrast` and `text_scale`, and is told
+  `system-changed` when they change, unless `MOI_CONTRAST` or
+  `MOI_TEXT_SCALE` says. Tried through aether-ui's driver, not by changing
+  a system's settings. macOS has no size of type to ask for there.
 - A hint by a control (`tooltip`): shown in a window, and not held to moi's. A panel of the
   theme's glass finish, as Themes's card is: drawn solid, the runtime's own
   surfaces not being blurred yet, though what an app's painter asks for
@@ -276,7 +279,9 @@ What that does not hold:
   direction, but a line of two scripts is not reordered. No window, no
   check.
 - The host. `insets` says none is supported and the safe part of the window
-  is all of it, as on a desktop. `system_bars` does nothing; his does
+  is all of it, as on a desktop; on a phone the keyboard's is aether-ui's
+  `keyboard_inset`, tried through its driver and not on a phone.
+  `system_bars` does nothing; his does
   nothing but on Android. `keep_awake` asks aether-ui's `keep_screen_on`, and
   says what that answers; his lets the display sleep while another app is in
   front, this does not. The check opens no window, so it sees only that the
