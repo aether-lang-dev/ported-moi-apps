@@ -146,10 +146,6 @@ NATIVE=""
 # the packages here that the port imports
 for PACKAGE in $(sed -n 's/^import \(moi_[a-z0-9]*\)$/\1/p' "$PORT/$MODULE.ae" | sort -u); do
     ln -sfn "../packages/$PACKAGE" "$PORT/$PACKAGE"
-    # one that makes elements imports moi_ui.ae, which Aether looks for beside it
-    if grep -q '^import moi_ui' "$HERE/packages/$PACKAGE/module.ae"; then
-        ln -sf ../../moi_ui.ae ../../moi_theme.ae "$HERE/packages/$PACKAGE/"
-    fi
     # and a package another is over is looked for beside that one too
     for OTHER in $(sed -n 's/^import \(moi_[a-z0-9]*\)$/\1/p' "$HERE/packages/$PACKAGE/module.ae"); do
         [ "$OTHER" = moi_ui ] || [ ! -d "$HERE/packages/$OTHER" ] || ln -sfn "../$OTHER" "$HERE/packages/$PACKAGE/$OTHER"
@@ -182,7 +178,10 @@ if grep -n 'untranslated:' "$PORT/$MODULE.ae"; then
     echo "port.sh: forms left untranslated (above): teach tools/aether.ss, or patch them" >&2; exit 1
 fi
 
-# 6. build, with the AetherUIDriver: the drive scripts play the app through it
+# 6. build, with the AetherUIDriver: the drive scripts play the app through it.
+# A package that makes elements imports moi_ui, which is beside the port and
+# not beside the package, so the port's directory is named as one to look in
+export AETHER_LIB_DIR="$PORT${AETHER_LIB_DIR:+:$AETHER_LIB_DIR}"
 mkdir -p "$PORT/build"
 (cd "$UI_ROOT" && AETHER_UI_OPT="${AETHER_UI_OPT:-}${NATIVE:+ -O0$NATIVE}" AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" >/dev/null 2>&1) || {
     (cd "$UI_ROOT" && AETHER_UI_OPT="${AETHER_UI_OPT:-}${NATIVE:+ -O0$NATIVE}" AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" 2>&1 | grep -v '^hint:' | grep -B2 -A6 'error' >&2) || true
