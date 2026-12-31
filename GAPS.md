@@ -2,7 +2,7 @@
 
 Translating moi's apps finds what Aether, its standard library, aether-ui
 (AeVG with it) and ae3d have no short way to say. This lists only what is
-open as of Aether 0.1054.0 and aether-ui `56928c93`: each gap with the app
+open as of Aether 0.1055.0 and aether-ui `56928c93`: each gap with the app
 that found it, what the port does instead, and where it stands. What was
 found and has since been fixed, and what turned out to be no gap, is in this
 file's history in git.
@@ -11,14 +11,14 @@ file's history in git.
 
 | Gap | Found by | What the port did | Status |
 |---|---|---|---|
-| A program's function named `daylight` or `timezone`, which are variables of C's `<time.h>`, compiles in Aether and not in C ("redefinition of 'daylight' as different kind of symbol"). The compiler keeps a list of the C library's names to keep clear of (`codegen.c`), and `time`, `printf` and `malloc` are in it; these two are not | `sona`, whose `daylight?` is one, on 0.1020.0 | the translator writes `daylight_`, as it does for Aether's own words | Open: still so on 0.1054.0, not sent upstream |
+| A program's function named `daylight` or `timezone`, which are variables of C's `<time.h>`, compiles in Aether and not in C ("redefinition of 'daylight' as different kind of symbol"). The compiler keeps a list of the C library's names to keep clear of (`codegen.c`), and `time`, `printf` and `malloc` are in it; these two are not | `sona`, whose `daylight?` is one, on 0.1020.0 | the translator writes `daylight_`, as it does for Aether's own words | Open: still so on 0.1055.0, not sent upstream |
 
 ## Aether, the standard library and contrib
 
 | Gap | Found by | What the port did | Status |
 |---|---|---|---|
 | Nothing writes a PDF | `tally`, on 0.1010.0 | `packages/moi_pdf`, translated from moi-pdf (MIT, its font OFL): one table in one font | Open: a candidate for `contrib`, not sent upstream |
-| No upper case but of A to Z: `std.string`'s `to_upper` knows those, and `std.unicode` has `lower` and `casefold` and no `upper`. Scheme's `string-upcase` is all of Unicode's | `folio`, which writes a note's folder in capitals on its card, on 0.1020.0 | `to_upper` as it is: Folio's three folders are plain letters | Open: still so on 0.1054.0, not sent upstream, not sent upstream |
+| No upper case but of A to Z: `std.string`'s `to_upper` knows those, and `std.unicode` has `lower` and `casefold` and no `upper`. Scheme's `string-upcase` is all of Unicode's | `folio`, which writes a note's folder in capitals on its card, on 0.1020.0 | `to_upper` as it is: Folio's three folders are plain letters | Open: still so on 0.1055.0, not sent upstream, not sent upstream |
 | Nothing for an app's messages in more than one language: no catalog, no word for which way a language is written, none for the form a count takes or for a number in a language's own digits | `folio`, on 0.1020.0 | `packages/moi_i18n`, translated from moi-i18n (MIT) | Open: a candidate for `contrib`, not sent upstream |
 | `contrib.sqlite` has no word for how long a busy file is waited for (`sqlite3_busy_timeout`), which moi's host sets to a quarter of a second, and none for a transaction or a savepoint | `folio`, on 0.1020.0 | `PRAGMA busy_timeout = 250` through `exec`; `BEGIN IMMEDIATE`, `COMMIT`, `SAVEPOINT` and the rest written out in `packages/moi_database` | Open: its README says a transaction is `exec`; not asked upstream |
 | Nothing keeps a program's settings as named values: a schema with defaults and rules, and a version that is brought up to date. `std.recoverable` keeps a file and the one before it to go back to, and no more | `sona`, by way of moi-settings, on 0.1020.0 | `packages/moi_settings`, translated from moi-settings (MIT), on `std.recoverable` for the file, with a reader and writer of Scheme's text of its own | Partly done: `std.recoverable` (0.1022.0, mended in 0.1024.0) keeps the file and the one before it; named values with defaults, rules and revisions are still the package's |
