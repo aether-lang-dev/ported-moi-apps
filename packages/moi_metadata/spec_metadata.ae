@@ -15,7 +15,7 @@
 import moi_metadata
 import moi_metadata (Entry, Tags)
 import std.os (args_count, args_get)
-import std.cryptography
+import std.cryptography.sha2
 
 var checks = 0
 var failures = 0
@@ -31,9 +31,7 @@ check(what: string, ok: bool) {
 }
 
 sum(pixels: byte[]) -> string {
-    hex, err = cryptography.sha256_hex(pixels)
-    if err != "" { return "?" }
-    return hex
+    return sha2.sha256_hex(pixels)
 }
 
 listing(folder: string, versioned: bool) -> int {

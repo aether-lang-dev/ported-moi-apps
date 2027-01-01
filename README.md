@@ -132,6 +132,10 @@ little over half as much of the processor.
   `AETHER_HOME` to name its tree as well: aether-ui's `build.sh` compiles
   with `aetherc`, which reads the standard library of `AETHER_HOME` first,
   and that of an older Aether has not what a newer one's has.
+- No OpenSSL. Nothing here uses it, but an Aether built where OpenSSL is
+  installed links it into every program, the ports with them. To be without
+  it, build Aether from its source with `make OPENSSL=0 compiler ae stdlib`:
+  all eighteen ports pass their checks on one built so.
 - aether-ui's own submodule, `ae2d`, which AeVG draws with: `git submodule
   update --init` in aether-ui's checkout, if `deps/ae2d` is empty.
 - A checkout of Moi, for the translator and for the check. `port.sh` makes
@@ -160,6 +164,50 @@ Folio needs an Aether newer than 0.1057.0: one with
 [aether-lang-dev/aether#4334](https://github.com/aether-lang-dev/aether/pull/4334),
 which says which way a language is written. The other ports do not.
 
+## Was it worth doing?
+
+The aim was to help complete Aether, aether-ui and ae3d, by making them carry
+apps that somebody else designed. What that gave, and what it cost:
+
+**For**
+
+- **It found what was missing by needing it.** Aether gained `std.csv`,
+  `std.recoverable`, `std.time.jalali` and `time.local_offset` from this work;
+  plurals, numbers and the direction of writing are in an
+  [open pull request](https://github.com/aether-lang-dev/aether/pull/4334).
+  aether-ui gained an app's own title bar, text in any script, rules for
+  forms, contrast checks, motion that can change its mind, icons, and faster
+  drawing of what has not changed.
+- **It found faults that small examples had not,** in the compiler, in AeVG's
+  handling of memory and in the ports themselves. Moi's own tests, done last,
+  still found three in the ports.
+- **There is an answer to compare with.** Moi's app runs beside each port, so
+  "right" is not a matter of opinion.
+- **The apps are real.** Sona, a media player, is the size at which slow
+  drawing and awkward code begin to show.
+- **It can be run again.** The translator makes most of each port, so a new
+  Aether, aether-ui or Moi is tried by running a script.
+
+**Against**
+
+- **The ports show that Aether can do this, not how best to do it.** The code
+  follows Moi's shape, and most of it was written by a translator. Somebody
+  learning Aether should start with aether-ui's own examples.
+- **They go round aether-ui's widgets.** All is drawn on one canvas by
+  `moi_ui.ae`, over 7,000 lines that do again much of what aether-ui does. So
+  the widgets were tried less than AeVG was, and a screen reader is told of
+  an empty canvas ([a proposal for that](DESIGN-snapshot.md)).
+- **ae3d gained nothing.** None of Moi's apps is in three dimensions.
+- **It is a lot to keep.** There is a translator in Scheme, a runtime, thirteen
+  packages and a check that needs all of Moi's own tools. Each release of
+  Aether or aether-ui means running it all again.
+- **It has been built and checked on one kind of machine,** macOS on Apple
+  silicon. Nothing here is known of Linux or Windows.
+- **Agreeing with Moi has limits.** Places, states and behaviour are compared
+  and pixels are not; where Moi has a fault, a port that agrees has it too.
+- **Some of it is still only here.** PDF, media tags, playback and settings
+  would be of use in Aether, and have not been offered to it.
+
 ## What is here
 
 | Where | What |
@@ -173,6 +221,7 @@ which says which way a language is written. The other ports do not.
 | [`GAPS.md`](GAPS.md) | What the ports find missing in Aether, aether-ui and ae3d, as of the versions in `pins`; what was found and since fixed is in its history |
 | [`tools/aether.ss`](tools/aether.ss), [`tools/aether/`](tools/aether/) | The translator, in Scheme: it runs inside Moi's own Chez and uses Moi's reader and macros. With it, what the check gives Moi's side in place of a window, dialogs, sound and a player |
 | [`TRANSLATOR.md`](TRANSLATOR.md) | How the translator makes Aether of a Moi app, and [how to run it](TRANSLATOR.md#running-the-translator), which takes both branches |
+| [`DESIGN-snapshot.md`](DESIGN-snapshot.md) | A proposal, not built: what is on screen as a list that a screen reader, tests and an inspector can read |
 | [`CHECK.md`](CHECK.md) | How a port is held to Moi's app, and what that does not cover |
 
 ## The packages
