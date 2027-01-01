@@ -2,7 +2,7 @@
 
 Translating moi's apps finds what Aether, its standard library, aether-ui
 (AeVG with it) and ae3d have no short way to say. This lists only what is
-open as of Aether 0.1055.0 and aether-ui `56928c93`: each gap with the app
+open as of Aether 0.1055.0 and aether-ui `181f7a78`: each gap with the app
 that found it, what the port does instead, and where it stands. What was
 found and has since been fixed, and what turned out to be no gap, is in this
 file's history in git.
@@ -30,7 +30,7 @@ file's history in git.
 
 | Gap | Found by | What the port did | Status |
 |---|---|---|---|
-| Nothing is kept from one frame to the next: a view is painted by `vg.scene_clear` and every shape sent again, each path as text and each run of glyphs by `text_path_in`, all of it parsed again. moi's host keeps its scene | `daybreak`, whose moving sky takes nearly all of a processor, on aether-ui `59611574` | painted again only when something looks other than it did | Open: asked of the aether-ui session on 2026-12-23; `e72effa2` keeps the points of a path drawn again unchanged, which halved it |
+| A picture drawn turned is worked out again pixel by pixel in each frame it moves (`pixmap_turned` in ae2d) | `daybreak`, whose balloon rocks a little all the time, on aether-ui `181f7a78` | the sky moves only with `MOI_MOTION=1`. An element that looks as it did is kept (`vg.kept`), which took the moving sky from about 45% of a processor core to 31%, headless on an Apple silicon Mac; the turned balloon is over half of what is left | Open: told to the aether-ui session on 2027-01-01 |
 | Two weights of a font where moi's themes have four: a face is opened by `vg.font_open`, and nothing chooses a weight of it | every port, on aether-ui `59611574` | a file for each weight, where `fonts/` has it; medium is regular and semibold bold where it has not | Open: by design, the aether-ui session says, `font_open` reading one face of a file, so a weight is a file |
 | No accelerometer or gyroscope, though aether-ui has iOS and Android backends. moi has `(moi/accelerometer)`, `(moi/gyroscope)` and `(moi/close-sensor)` | `hello`, whose Motion tab shows three axes, on aether-ui `1f0b9706` | `accelerometer` gives nothing, as moi's does on a desktop: the tab says No accelerometer, and the code that draws the readings is translated and never run | Open: found by reading the source, not sent upstream |
 | Text drawn as a font's paths has only the letters that font has, each where the one before it ends: a script the font lacks is boxes, and Arabic letters would not be joined or run right to left | `folio`, whose interface is in Persian too, on aether-ui `74f300a0` | a run of such a script is drawn by the system's own text (`vg.text_sized`), as emoji are, in the colour it is given; a line of two scripts is not reordered | Open: seen in a picture of the port, not sent upstream |

@@ -193,9 +193,12 @@ What that does not hold:
   has the values an app is animated by go by his curves: the balloon, birds
   and stars move, the balloon turning a little as his does, the colours
   fade. Nothing in the check is of that. It is not how the port runs because
-  a paint is the whole view sent to AeVG again ([GAPS.md](GAPS.md)):
-  Daybreak with its sky moving takes half a processor, measured on an Apple
-  silicon Mac with aether-ui `e72effa2`. Characters' line that is too long
+  of what it costs: Daybreak with its sky moving takes 31% of a processor
+  core, measured headless on an Apple silicon Mac with aether-ui
+  `181f7a78`, over half of it for the balloon, drawn turned
+  ([GAPS.md](GAPS.md)). What looks as it did is kept and not made again;
+  the pictures with and without that were the same, byte for byte, in 414
+  views of the eighteen ports. Characters' line that is too long
   for its room stays at its start for the same reason, and `MOI_MARQUEE=1`
   has it go by.
 - Memory, for long. AeVG kept some of all it painted, 660 MB after a hundred
