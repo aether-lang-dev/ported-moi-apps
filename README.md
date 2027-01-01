@@ -164,7 +164,6 @@ So far the ports have been built and checked on macOS on Apple silicon only.
 | `<app>/` | A port: `<app>.ae`, its README and picture, and `port.inc`, which names Moi's source and the steps of the check |
 | [`moi_ui.ae`](moi_ui.ae) | The runtime every port imports: layout, elements, input, timers, workers, navigation, painters, over aether-ui and AeVG |
 | [`moi_theme.ae`](moi_theme.ae) | Moi's themes as Aether constants, generated from Moi's |
-| [`donated/`](donated/) | what is offered to aether-ui, in the form it asked for: icons as paths, cases for text in several scripts, how a lazy list behaves |
 | [`packages/`](packages/) | Moi's packages the apps use, as Aether modules: [what each has, and their licences](packages/README.md) |
 | [`port.sh`](port.sh) | Translate, build and check one port |
 | [`shot.sh`](shot.sh) | Make a port's picture, through aether-ui's test driver |

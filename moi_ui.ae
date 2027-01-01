@@ -3541,131 +3541,28 @@ font_of(h: int) -> ptr {
     return mu_font
 }
 
-// ---- text with emoji in it ----
-// A font's glyphs are drawn as paths, which have one colour: an emoji there
-// is a box. The system's own text draws one in colour (vg.text_sized, on
-// macOS; elsewhere it may be a box still), so a line is drawn in runs, the
-// letters as paths and the emoji by the system, each as wide as it is drawn.
-
-// Whether there may be an emoji, or a letter the fonts here have none for:
-// none is below U+0590, whose first byte is D6
-maybe_emoji(t: string) -> bool {
-    for i in 0..string_length(t) { if (string_char_at(t, i) & 255) >= 214 { return true } }
-    return false
-}
-
-// One cluster of a script Open Sans has no letters for, Hebrew, Arabic and on
-// to the scripts of Asia: the system's own text draws it, joined and in its
-// own direction, in the colour it is given
-is_other_script(g: string) -> bool {
-    n = string_length(g)
-    if n < 2 { return false }
-    b0 = string_char_at(g, 0) & 255
-    b1 = string_char_at(g, 1) & 255
-    if b0 >= 214 && b0 <= 223 { return b0 > 214 || b1 >= 144 }     // U+0590 to U+07FF
-    if n < 3 { return false }
-    cp = ((b0 & 15) << 12) | ((b1 & 63) << 6) | (string_char_at(g, 2) & 63)
-    if b0 >= 224 && b0 <= 239 {
-        if cp >= 0x0800 && cp <= 0x1DFF { return true }
-        if cp >= 0x2E80 && cp <= 0xD7FF { return true }
-        if cp >= 0xF900 && cp <= 0xFDFF { return true }
-        if cp >= 0xFE70 && cp <= 0xFEFE { return true }
-    }
-    return false
-}
-
-// One cluster: its first character is a pictograph, or it asks to be shown as
-// one (U+FE0F), which a keycap and many a symbol do
-is_emoji(g: string) -> bool {
-    n = string_length(g)
-    if n < 3 { return false }
-    b0 = string_char_at(g, 0) & 255
-    b1 = string_char_at(g, 1) & 255
-    b2 = string_char_at(g, 2) & 255
-    if b0 == 240 && b1 >= 159 { return true }                       // U+1F000 and above
-    if b0 == 226 {
-        cp = ((b0 & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63)
-        if cp >= 0x2600 && cp <= 0x27BF { return true }              // signs and dingbats
-        if cp >= 0x2B00 && cp <= 0x2BFF { return true }              // stars and arrows
-        if cp >= 0x2300 && cp <= 0x23FF { return true }              // watches and controls
-    }
-    for i in 0..(n - 2) {
-        if (string_char_at(g, i) & 255) == 239 && (string_char_at(g, i + 1) & 255) == 184 && (string_char_at(g, i + 2) & 255) == 143 { return true }
-    }
-    return false
-}
-
-// The runs of a line, and which of them are emoji
-var run_text: string[] = []
-var run_emoji: bool[] = []
-runs_of(t: string) {
-    run_text = make([]string, 0)
-    run_emoji = make([]bool, 0)
-    n = grapheme_len(t)
-    from = 0
-    kind = false
-    for i in 0..n {
-        g = grapheme_substring(t, i, 1)
-        e = is_emoji(g) || is_other_script(g)
-        // a space between two words of such a script is theirs
-        if g == " " && kind && i + 1 < n && is_other_script(grapheme_substring(t, i + 1, 1)) { e = true }
-        // and so is what joins two of its letters, or keeps them apart (U+200D, U+200C)
-        if kind && (g == "\u{200C}" || g == "\u{200D}") { e = true }
-        if i == 0 { kind = e }
-        if e != kind {
-            run_text.push(grapheme_substring(t, from, i - from))
-            run_emoji.push(kind)
-            from = i
-            kind = e
-        }
-    }
-    if n > from {
-        run_text.push(grapheme_substring(t, from, n - from))
-        run_emoji.push(kind)
-    }
+// ---- a line of text ----
+// What the font has is drawn as paths, and what it has not (an emoji, Persian,
+// Japanese) by the system's own text, which is vg.text_line_in's to sort out.
+// A line of ASCII alone needs no sorting.
+plain(t: string) -> bool {
+    for i in 0..string_length(t) { if (string_char_at(t, i) & 255) >= 128 { return false } }
+    return true
 }
 
 // How wide a line is drawn
 line_width(fh: ptr, t: string, s: float) -> float {
-    if !maybe_emoji(t) { return vg.text_paths_width_in(fh, t, s) }
-    runs_of(t)
-    w = 0.0
-    for i in 0..run_text.len {
-        if run_emoji[i] { w = w + vg.text_width(s, run_text[i]) }
-        else { w = w + vg.text_paths_width_in(fh, run_text[i], s) }
-    }
-    return w
+    if plain(t) { return vg.text_paths_width_in(fh, t, s) }
+    return vg.text_line_width_in(fh, t, s)
 }
 
 // A line drawn from x on the baseline: turned by tf where that is given, and
 // as faint as alpha
 draw_line(rn: ptr, fh: ptr, x: float, base: float, s: float, t: string, c: long, tf: string = "", alpha: float = 1.0) {
-    if !maybe_emoji(t) {
-        p = vg.text_path_in(rn, fh, x, base, s, t)
-        if tf != "" { vg.transform(p, tf) }
-        vg.fill(p, colour(c))
-        if alpha < 1.0 { vg.opacity(p, alpha) }
-        return
-    }
-    runs_of(t)
-    texts = run_text
-    emoji = run_emoji
-    at = x
-    for i in 0..texts.len {
-        if emoji[i] {
-            q = vg.text_sized(rn, at, base, s, texts[i])
-            if is_other_script(texts[i]) { vg.fill(q, colour(c)) }
-            if tf != "" { vg.transform(q, tf) }
-            if alpha < 1.0 { vg.opacity(q, alpha) }
-            at = at + vg.text_width(s, texts[i])
-        } else {
-            q = vg.text_path_in(rn, fh, at, base, s, texts[i])
-            if tf != "" { vg.transform(q, tf) }
-            vg.fill(q, colour(c))
-            if alpha < 1.0 { vg.opacity(q, alpha) }
-            at = at + vg.text_paths_width_in(fh, texts[i], s)
-        }
-    }
+    p = if plain(t) { vg.text_path_in(rn, fh, x, base, s, t) } else { vg.text_line_in(rn, fh, x, base, s, t) }
+    if tf != "" { vg.transform(p, tf) }
+    vg.fill(p, colour(c))
+    if alpha < 1.0 { vg.opacity(p, alpha) }
 }
 
 // Where the app's own files are, from the root of moi's tree
@@ -6344,10 +6241,9 @@ clipboard_read_text() -> string? {
 // ---- the window: moi/window's title bar and its like. Under the check each
 // is noted and taken to be done (tools/aether/window.sls). In a window its
 // least size, its being made small, large, as it was, the whole screen or
-// kept on top are aether-ui's to do, and so is a title bar of the app's own,
-// on macOS. Elsewhere aether-ui draws the window's buttons in such a bar, and
-// an app of moi's draws its own (GAPS.md), so there titlebar says no and Sona
-// draws its heading in the window ----
+// kept on top are aether-ui's to do, and so is a title bar of the app's own.
+// The system's buttons are in it on macOS; elsewhere an app of moi's draws
+// buttons of its own, and the system's are taken away ----
 var mu_maximized = false
 var mu_on_top = false
 // What is asked of the main window before it is open, done when it is
@@ -6368,7 +6264,7 @@ var mu_strip: ui.Widget = ui.NO_WIDGET
 var mu_full = false
 window_titlebar(id: int, height: float, left: float, right: float) -> bool {
     if !checking() {
-        if !mu_windowed || mu_opened || id != 1 || platform_name() != "macos" { return false }
+        if !mu_windowed || mu_opened || id != 1 { return false }
         mu_bar_h = height as int
         mu_bar_left = left as int
         mu_bar_right = right as int
@@ -6866,7 +6762,10 @@ run(title: string) {
         // by the canvas's own room, which is the window's less whatever else
         // is in it: the driver's banner, in a picture taken for a README
         ui.on_layout(ui.canvas_widget(mu_canvas)) callback |w: int, h: int| { titlebar_fitted(w); resized(w, h) }
-        if mu_bar_h > 0 && ui.window_own_titlebar(0, mu_bar_h) == 0 { mu_bar_h = 0 }
+        if mu_bar_h > 0 {
+            if ui.window_own_titlebar(0, mu_bar_h) == 0 { mu_bar_h = 0 }
+            else if platform_name() != "macos" { ui.window_titlebar_buttons(0, 0) }
+        }
         if mu_least_w > 0 { ui.window_min_size(0, mu_least_w, mu_least_h) }
         ui.on_file_drop() callback |paths: ptr, n: int| { files_dropped(paths, n) }
         // moi's stop: the window has closed, and the app ends after this
