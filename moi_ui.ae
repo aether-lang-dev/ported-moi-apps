@@ -6344,9 +6344,10 @@ clipboard_read_text() -> string? {
 // ---- the window: moi/window's title bar and its like. Under the check each
 // is noted and taken to be done (tools/aether/window.sls). In a window its
 // least size, its being made small, large, as it was, the whole screen or
-// kept on top are aether-ui's to do; a title bar of the app's own it has no
-// word for (GAPS.md), so titlebar says no and Sona draws its heading in the
-// window ----
+// kept on top are aether-ui's to do, and so is a title bar of the app's own,
+// on macOS. Elsewhere aether-ui draws the window's buttons in such a bar, and
+// an app of moi's draws its own (GAPS.md), so there titlebar says no and Sona
+// draws its heading in the window ----
 var mu_maximized = false
 var mu_on_top = false
 // What is asked of the main window before it is open, done when it is
@@ -6356,10 +6357,41 @@ var mu_drops = false
 truth(b: bool) -> string { return if b { "true" } else { "false" } }
 // aether-ui's number for a window of moi's: 0 the app's own, else one less
 ui_window(id: int) -> int { return id - 1 }
+// The title bar of the app's own: its height, and how much at its left and
+// right is not for moving the window by. The canvas takes every press, so what
+// it is moved by is a clear strip laid over it, mu_strip.
+var mu_bar_h = 0
+var mu_bar_left = 0
+var mu_bar_right = 0
+var mu_strip: ui.Widget = ui.NO_WIDGET
+// Whether the app has asked for the whole screen, which the window is not at once
+var mu_full = false
 window_titlebar(id: int, height: float, left: float, right: float) -> bool {
-    if !checking() { return false }
+    if !checking() {
+        if !mu_windowed || mu_opened || id != 1 || platform_name() != "macos" { return false }
+        mu_bar_h = height as int
+        mu_bar_left = left as int
+        mu_bar_right = right as int
+        return true
+    }
     check_note("window titlebar ${num(height)} ${num(left)} ${num(right)}")
     return true
+}
+// The strip is made once the window is up, which is when there is something to
+// lay it over. It is as wide as the window leaves it, and hidden in full screen,
+// where there is nothing to move.
+titlebar_fitted(w: int) {
+    if mu_bar_h < 1 { return }
+    if mu_strip == ui.NO_WIDGET {
+        mu_strip = ui.hstack(null, 0)
+        ui.style_height(mu_strip, mu_bar_h)
+        ui.widget_drag_area(mu_strip)
+        ui.overlay(0, mu_strip, "top-start", mu_bar_left, 0)
+    }
+    room = w - mu_bar_left - mu_bar_right
+    hidden = room < 1 || mu_full || ui.window_state(0) == "fullscreen"
+    ui.set_hidden(mu_strip, if hidden { 1 } else { 0 })
+    if !hidden { ui.style_width(mu_strip, room) }
 }
 window_minimum_size(id: int, w: int, h: int) {
     if checking() { check_note("window minimum-size ${w} ${h}") }
@@ -6413,7 +6445,13 @@ window_state(id: int) -> string {
 }
 // (window/fullscreen! id on): the window given the whole screen, or put back
 window_fullscreen(id: int, on: bool) -> bool {
-    if mu_windowed { ui.window_fullscreen(ui_window(id), if on { 1 } else { 0 }) }
+    if mu_windowed {
+        if id == 1 {
+            mu_full = on
+            titlebar_fitted(mu_w)
+        }
+        ui.window_fullscreen(ui_window(id), if on { 1 } else { 0 })
+    }
     return true
 }
 // (canvas/window-size! w h): how large the window is to be, said as the app starts
@@ -6827,7 +6865,8 @@ run(title: string) {
         // and the view is described again in it, as moi's is
         // by the canvas's own room, which is the window's less whatever else
         // is in it: the driver's banner, in a picture taken for a README
-        ui.on_layout(ui.canvas_widget(mu_canvas)) callback |w: int, h: int| { resized(w, h) }
+        ui.on_layout(ui.canvas_widget(mu_canvas)) callback |w: int, h: int| { titlebar_fitted(w); resized(w, h) }
+        if mu_bar_h > 0 && ui.window_own_titlebar(0, mu_bar_h) == 0 { mu_bar_h = 0 }
         if mu_least_w > 0 { ui.window_min_size(0, mu_least_w, mu_least_h) }
         ui.on_file_drop() callback |paths: ptr, n: int| { files_dropped(paths, n) }
         // moi's stop: the window has closed, and the app ends after this
