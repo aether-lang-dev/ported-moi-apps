@@ -63,8 +63,10 @@ beside it, so `port.sh` links `moi_ui.ae` and `moi_theme.ae` there
 
 Aether's library has `std.csv`, `std.time.jalali` and `std.recoverable`
 now, the first two made from these packages, and `moi_csv`, `moi_datetime`
-and `moi_settings` sit on them. It has nothing for a PDF, for a form or for
-a catalog of messages. See [GAPS.md](../GAPS.md).
+and `moi_settings` sit on them. It has nothing for a PDF or for
+a form. For languages it has `std.language`, `std.plural`, `std.number` and
+`std.message`, which do not do all that `moi_i18n` does. See
+[GAPS.md](../GAPS.md).
 
 Daybreak's own files are not copied. Its landscape, balloon and icons were
 drawn for it, and its sound is what `tests/tone.ss` of moi-sound writes, byte
