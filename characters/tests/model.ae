@@ -1,0 +1,46 @@
+// What the character editor makes of what is typed, and when.
+// From moi's examples/characters/tests/model.moi, with the same cases and the
+// same expected values. His looks at the commands an update gives back; the
+// port's update gives them itself, so this looks at what then goes by.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import moi_ui (*)
+import characters
+
+done(result: string[]) -> Msg {
+    return msg_of("worker", [text_part("describe-text"), text_part("done"), texts_part(result)])
+}
+same_page(a: characters.Page, b: characters.Page) -> bool {
+    return a.text == b.text && a.summary == b.summary && a.codes == b.codes && a.ready == b.ready
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "characters") {
+        spec.it("describes a letter and the accent that joins it") callback {
+            initial = characters.initial_value()
+            spec.assert_true(initial.summary != "" && initial.codes != "", "something to read at first")
+            result = characters.describe_text("e\u{301}")
+            spec.assert_str_eq(result[2], "U+0065   U+0301", "both by number")
+            spec.assert_str_eq(characters.describe_text("👋🏽")[1], result[1], "a hand and its skin are one too")
+        }
+        spec.it("waits, describes, and takes no answer to what is gone") callback {
+            result = characters.describe_text("e\u{301}")
+            editing = characters.update(characters.initial_value(), msg_s("edit", "e\u{301}"))
+            spec.assert_false(editing.ready, "not at once")
+            waiting = characters.update(editing, msg_of("timer", [text_part("settle"), float_part(0.18)]))
+            spec.assert_true(same_page(waiting, editing), "the timer changes nothing on the page")
+            cancel_work("describe-text")
+            ready = characters.update(editing, done(result))
+            spec.assert_true(ready.ready, "ready with the answer")
+            spec.assert_str_eq(ready.codes, result[2], "which is shown")
+            cleared = characters.update(ready, msg_s("edit", ""))
+            spec.assert_false(cleared.ready, "emptied")
+            spec.assert_str_eq(cleared.codes, ready.codes, "the last answer stays")
+            spec.assert_true(same_page(characters.update(cleared, done(result)), cleared), "a late answer is not taken")
+        }
+    }
+    return spec.run_summary(fw)
+}

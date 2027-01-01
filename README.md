@@ -164,7 +164,7 @@ which says which way a language is written. The other ports do not.
 
 | Where | What |
 |---|---|
-| `<app>/` | A port: `<app>.ae`, its README and picture, and `port.inc`, which names Moi's source and the steps of the check |
+| `<app>/` | A port: `<app>.ae`, its README and picture, `port.inc`, which names Moi's source and the steps of the check, and in four of them `tests/`, [Moi's own tests in Aether](CHECK.md#his-tests-in-aether) |
 | [`moi_ui.ae`](moi_ui.ae) | The runtime every port imports: layout, elements, input, timers, workers, navigation, painters, over aether-ui and AeVG |
 | [`moi_theme.ae`](moi_theme.ae) | Moi's themes as Aether constants, generated from Moi's |
 | [`packages/`](packages/) | Moi's packages the apps use, as Aether modules: [what each has, and their licences](packages/README.md) |

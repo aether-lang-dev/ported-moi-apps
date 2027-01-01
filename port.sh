@@ -23,7 +23,8 @@
 #      changed what it patches;
 #   5. nothing left untranslated;
 #   6. the app built with aether-ui's build.sh, into <app>/build/;
-#   7. the port's view as it lays it out, line for line what moi's own
+#   7. moi's own tests of the app, those that are in Aether too, <app>/tests/;
+#   8. the port's view as it lays it out, line for line what moi's own
 #      tree gives for the same window: the app, built by moi into its own
 #      host with tools/aether/oracle.sls in place of its (view/run ...),
 #      and run there. That needs cmake and ninja, as any moi build does.
@@ -197,7 +198,29 @@ if [ -n "$SKIP_TESTS" ]; then
     exit 0
 fi
 
-# 7. his layout, and the port's: as the app opens, and after the taps
+# 7. moi's own tests of the app, those that are in Aether too: tests/*.ae, each
+# a program that imports the app. Nothing of the user's is in reach of one.
+SUITES=0
+for SUITE in "$PORT"/tests/*.ae; do
+    [ -f "$SUITE" ] || continue
+    NAME="$(basename "$SUITE" .ae)"
+    BUILT="$APP-moi-test-$NAME"
+    (cd "$UI_ROOT" && AETHER_UI_OPT="${AETHER_UI_OPT:--O0}$NATIVE" ./build.sh "$SUITE" "$BUILT" > "$PORT/build/test-$NAME.log" 2>&1) || {
+        grep -v '^hint:' "$PORT/build/test-$NAME.log" | grep -B2 -A6 'error' >&2 || true
+        echo "port.sh: tests/$NAME.ae did not build" >&2; exit 1; }
+    mv -f "$UI_ROOT/build/$BUILT" "$PORT/build/test-$NAME"
+    rm -f "$UI_ROOT/build/$BUILT.c"
+    HOME_OF_TEST="$(mktemp -d)"
+    (cd "$HOME_OF_TEST" && env AETHER_UI_HEADLESS=1 CFFIXED_USER_HOME="$HOME_OF_TEST" XDG_DATA_HOME="$HOME_OF_TEST" "$PORT/build/test-$NAME" > "$PORT/build/test-$NAME.out" 2>&1) || {
+        cat "$PORT/build/test-$NAME.out" >&2
+        rm -rf "$HOME_OF_TEST"
+        echo "port.sh: tests/$NAME.ae failed" >&2; exit 1; }
+    rm -rf "$HOME_OF_TEST"
+    echo "port.sh: tests/$NAME.ae:$(grep ' passing' "$PORT/build/test-$NAME.out")"
+    SUITES=$((SUITES + 1))
+done
+
+# 8. his layout, and the port's: as the app opens, and after the taps
 # port.inc names, his update given his button's message and the port's its
 TAPS="$(sed -n 's/^(taps\(.*\))$/\1/p' "$PORT/port.inc" | tr -d '"')"
 translator --oracle "ports/aether/$APP"

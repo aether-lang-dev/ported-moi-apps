@@ -1,5 +1,35 @@
 # How a port is held to Moi's app
 
+Two ways: his app and the port run side by side and compared, which is most
+of this file, and his own tests of the app, in Aether.
+
+## His tests, in Aether
+
+Moi's examples have tests of their own, in `examples/<app>/tests`. Those
+ported are in `<app>/tests/`, with his cases and his expected values, and
+`port.sh` runs them before it compares the two apps. So far that is four of
+his 17 files: `characters`, `palette`, `tasks`, and one of `tally`'s two.
+They were written by hand; the translator does not make them.
+
+A test imports the port itself (`import tasks`), so what it calls is the code
+the app runs. Where his mounts a view with `moi/test/screen`, the port's uses
+the runtime's `screen`, which lays a view out with no window and presses it:
+
+```aether
+screen(360, 84) callback { tasks.task_card(task) }
+screen_key("tab")
+m = screen_key("space")            // toggle 42
+m = screen_tap("icon-button#0")    // favorite 42
+```
+
+What is sent goes to the test and not to the app. `screen_again` shows the
+next view in the same screen. There is no word yet for letting an animation
+run on (his `screen/advance!`), for dragging, or for comparing pixels.
+
+Each was seen to fail on a port broken on purpose.
+
+## Side by side
+
 What [`port.sh`](port.sh) compares, step by step, and what it does not
 cover. The ports themselves are in [README.md](README.md); the translator is
 in [TRANSLATOR.md](TRANSLATOR.md).

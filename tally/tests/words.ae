@@ -1,0 +1,20 @@
+// How Tally counts words.
+// From moi's examples/tally/tests/words.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import moi_ui (*)
+import tally
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "word boundaries") {
+        spec.it("nothing") callback { spec.assert_eq(tally.count_words(""), 0, "") }
+        spec.it("spaces") callback { spec.assert_eq(tally.count_words("   "), 0, "") }
+        spec.it("a line's end and a tab") callback { spec.assert_eq(tally.count_words("first\nsecond\tthird"), 3, "") }
+        spec.it("Persian") callback { spec.assert_eq(tally.count_words("سلام دنیا"), 2, "") }
+        spec.it("a mark at the end") callback { spec.assert_eq(tally.count_words("end!"), 1, "") }
+    }
+    return spec.run_summary(fw)
+}

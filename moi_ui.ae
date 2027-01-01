@@ -119,6 +119,8 @@ exports (
     high_contrast, text_scale, scaled_theme, copy_texts, copy_ints, copy_floats, has_char,
     CameraDevice, camera_devices, camera_device_id, camera_device_name, camera_device_position, camera_open, camera_status,
     camera_update, camera_close, camera_width, camera_height, camera_preview, camera_save, root_write_bytes,
+    screen, screen_again, screen_tap, screen_key, screen_type, screen_text, screen_role, screen_focused, screen_selected,
+    screen_checked, screen_enabled, screen_place, screen_keys,
     option_keys, option_labels, option_label, split_view, grid, list_tile, date_picker, time_picker, dropdown,
     toast, snackbar, navigation_bar
 )
@@ -7062,6 +7064,104 @@ finish_work() {
         overdue_work()
         if worker.drain(0) == 0 { sleep(1) }
     }
+}
+
+// ---- a screen in a test: moi/test/screen ----
+// A view laid out with no window, and pressed and typed at as if in one:
+//
+//   screen(320, 60) callback { button("add", "${n}", msg("increment")) }
+//   m = screen_tap("add")          // the message it sends, "increment"
+//   screen_again() callback { button("add", "${n + 1}", msg("increment")) }
+//   screen_text("add")             // 1
+//
+// What is sent goes to the test and not to an app: it gives it to the app's
+// update itself, and shows the view of what comes of it, as moi's tests do.
+// A key says which element, above/key where it is not the only one of that
+// key. One that is not there, or not the only one, ends the test.
+var mu_screen_said: Msg = Msg { tag: "", parts: [] }
+
+screen(w: int, h: int, render: @keep fn) {
+    mu_w = w
+    mu_h = h
+    mu_focus = ""
+    mu_keyed = false
+    mu_offered = make([]string, 0)
+    sc_key = make([]string, 0)
+    sc_pos = make([]float, 0)
+    sc_asked = make([]bool, 0)
+    sc_token = make([]int, 0)
+    md_path = make([]string, 0)
+    md_origin = make([]string, 0)
+    on_message() callback |m: Msg| { mu_screen_said = m }
+    mu_render = box_closure(render)
+    describe()
+}
+
+// The same screen with another view in it, which keeps the keyboard and how
+// far it is scrolled
+screen_again(render: @keep fn) {
+    mu_render = box_closure(render)
+    describe()
+}
+
+// The element of that key
+screen_element(key: string) -> int {
+    h = find_el(key)
+    if h == 0 { panic("screen: no element ${key}") }
+    same = 0
+    for i in mu_order { if els[i - 1].key == els[h - 1].key { same = same + 1 } }
+    if same > 1 && string_index_of(key, "/") < 0 { panic("screen: ${same} elements are ${key}") }
+    return h
+}
+
+// What the last press, key or text sent: no_msg() where it sent nothing
+screen_said() -> Msg {
+    m = mu_screen_said
+    mu_screen_said = no_msg()
+    return m
+}
+
+// A press in the middle of an element, and what it sends
+screen_tap(key: string) -> Msg {
+    b = node_bounds(screen_element(key))
+    mu_screen_said = no_msg()
+    press(b.x + b.width / 2.0, b.y + b.height / 2.0, 0.0)
+    release(b.x + b.width / 2.0, b.y + b.height / 2.0, 0.08)
+    return screen_said()
+}
+
+// A key, "tab", "enter", "space" and so on, to what has the keyboard
+screen_key(name: string) -> Msg {
+    mu_screen_said = no_msg()
+    pressed(name)
+    return screen_said()
+}
+
+// Text typed in what has the keyboard
+screen_type(text: string) -> Msg {
+    mu_screen_said = no_msg()
+    typed(text)
+    return screen_said()
+}
+
+// What an element says, what it is ("button", "field"), and whether it has
+// the keyboard, is selected or ticked, and can be used
+screen_text(key: string) -> string { return els[screen_element(key) - 1].name }
+screen_role(key: string) -> string { return kind_name(els[screen_element(key) - 1].kind) }
+screen_focused(key: string) -> bool { return focused() == screen_element(key) }
+screen_selected(key: string) -> bool { return els[screen_element(key) - 1].selected }
+screen_checked(key: string) -> bool { return els[screen_element(key) - 1].value }
+screen_enabled(key: string) -> bool { return available(screen_element(key)) }
+screen_place(key: string) -> Bounds { return node_bounds(screen_element(key)) }
+
+// The keys of what there is to read and to use, in the order it is read in
+screen_keys() -> string[] {
+    out = make([]string, 0)
+    for h in mu_order {
+        k = els[h - 1].kind
+        if (k == k_label || is_control(k)) && !inert(h) { out.push(els[h - 1].key) }
+    }
+    return out
 }
 
 // The view as laid out in a w by h window, a line an element, as

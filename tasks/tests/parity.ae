@@ -1,0 +1,49 @@
+// A task's card, used by the pointer and by the keyboard. His test also holds
+// the card to one written with positional constructors, which the port has not.
+// From moi's examples/tasks/tests/parity.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import moi_ui (*)
+import tasks
+
+same(m: Msg, tag: string) -> bool { return same_message(m, msg_n(tag, 42)) }
+
+// The card of one task, as his exercise-card has it
+exercise(t: tasks.Task) {
+    screen(360, 84) callback { tasks.task_card(t) }
+    keys = ""
+    for k in screen_keys() { keys = "${keys}${k} " }
+    spec.assert_str_eq(keys, "checkbox#0 text#0 icon-button#0 ", "what is on the card")
+    spec.assert_str_eq(screen_role("checkbox#0"), "checkbox", "")
+    spec.assert_str_eq(screen_role("text#0"), "label", "")
+    spec.assert_str_eq(screen_role("icon-button#0"), "button", "")
+    spec.assert_str_eq(screen_text("checkbox#0"), "Complete Read", "")
+    spec.assert_str_eq(screen_text("text#0"), "Read", "")
+    spec.assert_str_eq(screen_text("icon-button#0"), "Favorite Read", "")
+    spec.assert_true(screen_checked("checkbox#0") == t.completed, "ticked where the task is done")
+    spec.assert_true(screen_selected("icon-button#0") == t.favorite, "chosen where it is a favourite")
+    screen_key("tab")
+    spec.assert_true(screen_focused("checkbox#0"), "Tab goes to the tick")
+    spec.assert_true(same(screen_key("space"), "toggle"), "space ticks it")
+    screen_key("tab")
+    spec.assert_true(same(screen_key("enter"), "favorite"), "Enter on the star")
+    spec.assert_true(same(screen_tap("checkbox#0"), "toggle"), "a press on the tick")
+    spec.assert_true(same(screen_tap("icon-button#0"), "favorite"), "a press on the star")
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "task card") {
+        spec.it("a task not done") callback { exercise(tasks.Task { id: 42, title: "Read", completed: false, favorite: false }) }
+        spec.it("done, and a favourite") callback { exercise(tasks.Task { id: 42, title: "Read", completed: true, favorite: true }) }
+        spec.it("what the two messages do") callback {
+            before = [tasks.Task { id: 42, title: "Read", completed: false, favorite: false }]
+            after = tasks.update(tasks.update(before, msg_n("toggle", 42)), msg_n("favorite", 42))
+            spec.assert_true(after[0].completed && after[0].favorite, "the new one has both")
+            spec.assert_false(before[0].completed || before[0].favorite, "the old one is as it was")
+        }
+    }
+    return spec.run_summary(fw)
+}

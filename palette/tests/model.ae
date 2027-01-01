@@ -1,0 +1,24 @@
+// What Palette does with a pick and a turn of the hue.
+// From moi's examples/palette/tests/model.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import moi_ui (*)
+import palette
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "palette") {
+        spec.it("selection clears clipboard feedback and hue wraps both ways") callback {
+            m = palette.Palette { hue: 0, shade: 5, message_: "Copied" }
+            chosen = palette.select_color(m, msg_n("pick", 4))
+            spec.assert_eq(chosen.shade, 4, "the shade picked")
+            spec.assert_true(chosen.message_ == none, "no message")
+            rotated = palette.select_color(chosen, msg_n("rotate", -15))
+            spec.assert_eq(rotated.hue, 345, "back past nothing")
+            spec.assert_eq(palette.select_color(rotated, msg_n("rotate", 15)).hue, 0, "and on again")
+        }
+    }
+    return spec.run_summary(fw)
+}
