@@ -160,7 +160,7 @@ directory, unless told otherwise:
 | Camera | a directory, `Camera/data`, made as it starts; its photo, were there a camera | nothing of its own: on macOS `CFFIXED_USER_HOME`, a home |
 
 So far the ports have been built and checked on macOS on Apple silicon only.
-Folio needs an Aether newer than 0.1057.0: one with
+Folio needs an Aether newer than 0.1059.0: one with
 [aether-lang-dev/aether#4334](https://github.com/aether-lang-dev/aether/pull/4334),
 which says which way a language is written. The other ports do not.
 
