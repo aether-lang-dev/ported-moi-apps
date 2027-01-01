@@ -156,6 +156,9 @@ directory, unless told otherwise:
 | Camera | a directory, `Camera/data`, made as it starts; its photo, were there a camera | nothing of its own: on macOS `CFFIXED_USER_HOME`, a home |
 
 So far the ports have been built and checked on macOS on Apple silicon only.
+Folio needs an Aether newer than 0.1057.0: one with
+[aether-lang-dev/aether#4334](https://github.com/aether-lang-dev/aether/pull/4334),
+which says which way a language is written. The other ports do not.
 
 ## What is here
 
@@ -182,7 +185,7 @@ So far the ports have been built and checked on macOS on Apple silicon only.
 | [`moi_forms`](packages/moi_forms/) | rules for what is typed in a form | Daybreak |
 | [`moi_sound`](packages/moi_sound/) | a sound loaded and played, on `std.audio` | Daybreak |
 | [`moi_swatches`](packages/moi_swatches/) | a ramp of five shades of a hue; written afresh | Palette |
-| [`moi_i18n`](packages/moi_i18n/) | a catalog of messages, plurals, mirroring | Folio |
+| [`moi_i18n`](packages/moi_i18n/) | a catalog of messages, mirroring, dates, on Aether's `std.language` | Folio |
 | [`moi_database`](packages/moi_database/) | SQLite on a worker, over `contrib.sqlite` | Folio |
 | [`moi_settings`](packages/moi_settings/) | settings with defaults, rules, revisions and a `.prev` | Sona |
 | [`moi_metadata`](packages/moi_metadata/) | tags and covers of media files | Sona |

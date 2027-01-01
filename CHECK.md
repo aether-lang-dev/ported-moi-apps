@@ -280,9 +280,8 @@ What that does not hold:
   knows those, and `std.unicode` folds case but has no upper. Folio writes a
   folder's name so, and its three are plain.
 - A script Open Sans has no letters for, Persian among them: in a window it
-  is drawn by the system's own text, a run at a time, joined and in its own
-  direction, but a line of two scripts is not reordered. No window, no
-  check.
+  is drawn by the system's own text (`vg.text_line_in`), joined and in its
+  own order. No window, no check.
 - The host. `insets` says none is supported and the safe part of the window
   is all of it, as on a desktop; on a phone the keyboard's is aether-ui's
   `keyboard_inset`, tried through its driver and not on a phone.

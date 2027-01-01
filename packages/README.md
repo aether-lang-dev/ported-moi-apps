@@ -23,7 +23,7 @@ being a `Part`.
 | `packages/moi_forms` | `moi-forms` 0.6.0 | all of it: rules for what is typed in a form, the first of a field's that objects, and what is wrong field by field | nothing; a rule is a value that `check` asks, not a function, and two fields of one key are not refused |
 | `packages/moi_sound` | written afresh, for what Daybreak uses of `moi-sound` 0.4.0 | a sound loaded, played at a volume, over itself if it is asked for again, and let go of, on `std.audio` | pitch, pan, looping, fades, groups, and stopping one: `std.audio` has them |
 | `packages/moi_swatches` | written afresh, for what Palette uses of `moi-swatches` 7.0.0 and `moi-spectrum` 5.0.0, which are not MIT: see below | five shades of a hue, a colour as `#RRGGBB`, and a button that is a swatch of one | all else of theirs, which was not looked at |
-| `packages/moi_i18n` | `moi-i18n` 0.6.0 | all of it: a message in the reader's language or the nearest that has it, which way the language is written and a list turned to suit, the form a count takes, and numbers and dates in the language's digits | nothing; a catalog is one list of text, three at a time, and a fraction to be written is a float where his is exact |
+| `packages/moi_i18n` | `moi-i18n` 0.6.0 | a message in the reader's language or the nearest that has it, a list turned to suit the way a language is written, and dates in its digits and order | the form a count takes and numbers, which are Aether's `std.plural` and `std.number`; which way a language is written is asked of `std.language` |
 | `packages/moi_database` | moi's own `moi/database` and `moi/private/sqlite`, in part, on Aether's `contrib.sqlite` | a file opened and brought up to date by the migrations it has not had, statements with values bound to them, rows as vectors, and a transaction, one inside another a savepoint | blobs, `define-entity` and what is made of it, `last-insert-id`, and his refusal of a linked path |
 
 Sona's five each have a `check.sh` of their own beside the port's check,
@@ -64,9 +64,9 @@ beside it, so `port.sh` links `moi_ui.ae` and `moi_theme.ae` there
 Aether's library has `std.csv`, `std.time.jalali` and `std.recoverable`
 now, the first two made from these packages, and `moi_csv`, `moi_datetime`
 and `moi_settings` sit on them. It has nothing for a PDF or for
-a form. For languages it has `std.language`, `std.plural`, `std.number` and
-`std.message`, which do not do all that `moi_i18n` does. See
-[GAPS.md](../GAPS.md).
+a form. For languages it has `std.language`,
+`std.plural`, `std.number` and `std.message`, and `moi_i18n` has what they
+have not: see [GAPS.md](../GAPS.md).
 
 Daybreak's own files are not copied. Its landscape, balloon and icons were
 drawn for it, and its sound is what `tests/tone.ss` of moi-sound writes, byte

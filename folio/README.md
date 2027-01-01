@@ -14,7 +14,7 @@ The port, as it opens on a notebook it has just made.
 | Moi's own notes | [`examples/folio/README.md`](https://github.com/aether-lang-dev/ported-moi-apps/blob/upstream/examples/folio/README.md) |
 | The port | [`folio.ae`](folio.ae), written by [the translator](../tools/aether.ss) and not by hand |
 | What the translator is told | [`port.inc`](port.inc): the source, the window's title, what four of the app's words give (a note is a vector of four, and its Scheme does not say of what), the name its notebook is kept by in the check, and the steps of the check |
-| Packages | Moi's `moi-i18n`, ported to Aether in [`moi_i18n/`](moi_i18n/). What Folio uses of Moi's own `moi/database` is in [`moi_database/`](moi_database/), on Aether's `contrib.sqlite`; its `moi/navigation` is in [the runtime](../moi_ui.ae). |
+| Packages | Moi's `moi-i18n`, ported to Aether in [`moi_i18n/`](../packages/moi_i18n/). What Folio uses of Moi's own `moi/database` is in [`moi_database/`](../packages/moi_database/), on Aether's `contrib.sqlite`; its `moi/navigation` is in [the runtime](../moi_ui.ae). |
 | Checked | 190 steps, the same from both: see below |
 
 ## The view, as blocks
@@ -95,7 +95,7 @@ Not covered here, beside what is in [the ports' README](../CHECK.md):
 - A save that fails, and a draft that can not be written: nothing in the check makes SQLite fail once the notebook is open. A notebook that can not be opened at all is in it, twice.
 - `FOLIO_STORE` naming what is no name. Both refuse it; the check has one name for every run.
 - Upper case of anything but A to Z, which a card's folder is written in: Aether's library has no word for it, and Folio's three folders need none.
-- Persian in a window is drawn by the system's own text, a run at a time, where the rest is drawn in Open Sans; a line of both is not put in the order a reader of Persian would have it. The check has no window.
+- A line with Persian in it is drawn in a window by the system's own text, in the order a reader of Persian would have it, and so a Latin word in it is not in Open Sans. The check has no window.
 - A list too long to ask every row its key (over 2,048 rows): when its rows become others while it is scrolled, the row at the top is taken to be where it was by its number.
 
 ## The picture

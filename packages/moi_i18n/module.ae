@@ -1,33 +1,35 @@
-// moi_i18n -- messages in the reader's language, the way that language is
-// written, and its numbers and dates: moi-i18n 0.6.0 in Aether.
+// moi_i18n -- messages in the reader's language or the nearest that has them,
+// things in the order they are read in, and dates: what moi-i18n 0.6.0 has and
+// Aether's std has not.
 //
 //   c = ["en", "new", "New note", "fa", "new", "یادداشت"]
 //   moi_i18n.translate(c, "fa", "new")        // یادداشت
 //   moi_i18n.direction("fa")                  // rtl
 //   moi_i18n.orient("fa", ["a", "b"])         // b, a
-//   moi_i18n.number_text("fa", 1234567)       // ۱٬۲۳۴٬۵۶۷
+//   moi_i18n.date_text("fa", 2026, 7, 4)      // ۲۰۲۶/۰۷/۰۴
 //
 // A locale is its tag: "en", "fa", "en-GB", "zh_Hant_TW". In moi-i18n it is
 // a symbol or a string, and a catalog a list of a list for each locale,
 // '((en (new . "New note")) (fa ...)); here a catalog is one list of text,
 // three at a time: the locale, the key, the message.
 //
-// All of moi-i18n is here. Its translate puts what else it is given into the
-// message by Scheme's format, which translate_with does for ~a and ~s; its
-// number-text takes an exact fraction and rounds that, where this takes a
-// float. An error it raises is a panic here.
+// moi-i18n's plurals are std.plural here and its numbers std.number, which
+// know more languages and write a few things otherwise: "ar" by itself has the
+// digits 0 to 9 there, and a minus has unseen marks by it. Its translate puts
+// what else it is given into the message by Scheme's format, which
+// translate_with does for ~a and ~s. An error it raises is a panic here.
 //
 // Translated from moi-i18n (src/moi-i18n.sls), Copyright (c) 2026
 // Mohammadreza Hajianpour. Copyright (c) 2026 Paul Hammant.
 // MIT: see LICENSE beside this file.
 
+import std.language
 import std.string
 import std.string (string_length, string_char_at, string_substring, string_to_lower)
 import std.strbuilder
 
 exports (
-    tag, language, direction, orient, locale_chain, translate, translate_with,
-    plural_category, plural, number_text, number_text_places, date_text
+    tag, direction, orient, locale_chain, translate, translate_with, date_text
 )
 
 // A locale's tag: lower case, with - where it has _
@@ -42,17 +44,17 @@ tag(locale: string) -> string {
 }
 
 // The language of a locale: its tag up to the first -
-language(locale: string) -> string {
+language_of(locale: string) -> string {
     s = tag(locale)
     for i in 0..string_length(s) { if string_char_at(s, i) == 45 { return string_substring(s, 0, i) } }
     return s
 }
 
-// "rtl" for Persian, Arabic, Hebrew and Urdu, "ltr" for the rest
+// "rtl" or "ltr", which std.language knows; "ltr" for what is no locale
 direction(locale: string) -> string {
-    l = language(locale)
-    if l == "fa" || l == "ar" || l == "he" || l == "ur" { return "rtl" }
-    return "ltr"
+    parsed, err = language.parse(tag(locale))
+    if err != "" { return "ltr" }
+    return language.direction(parsed as language.Tag)
 }
 
 // The items in the order they are read in: the other way round where the
@@ -150,31 +152,6 @@ translate_with(catalog: string[], locale: string, key: string, args: string[]) -
     return strbuilder.finish(out)
 }
 
-magnitude(n: int) -> int { return if n < 0 { 0 - n } else { n } }
-
-// Which of a language's forms a whole number takes, by Unicode CLDR's rules
-// for counting: zero, one, two, few, many or other
-plural_category(locale: string, count: int) -> string {
-    n = magnitude(count)
-    l = language(locale)
-    if l == "fa" { return if n <= 1 { "one" } else { "other" } }
-    if l == "ar" {
-        if n == 0 { return "zero" }
-        if n == 1 { return "one" }
-        if n == 2 { return "two" }
-        if n % 100 >= 3 && n % 100 <= 10 { return "few" }
-        if n % 100 >= 11 && n % 100 <= 99 { return "many" }
-        return "other"
-    }
-    if l == "zh" || l == "ja" || l == "ko" { return "other" }
-    return if n == 1 { "one" } else { "other" }
-}
-
-// one where the count's form is one, other where it is anything else
-plural(locale: string, count: int, one: string, other: string) -> string {
-    return if plural_category(locale, count) == "one" { one } else { other }
-}
-
 // Text with its 0 to 9 as the language writes them
 digits(lang: string, s: string) -> string {
     zero = 48
@@ -196,36 +173,6 @@ padded(n: long, width: int) -> string {
     return s
 }
 
-// A whole number, its thousands apart, in the language's digits
-number_text(locale: string, n: int) -> string { return number_text_places(locale, n as float, 0) }
-
-// A number with so many places after its point, 0 to 12
-number_text_places(locale: string, n: float, places: int) -> string {
-    if places < 0 || places > 12 { panic("number-text: expected a finite number and 0 to 12 places") }
-    lang = language(locale)
-    arabic = lang == "fa" || lang == "ar"
-    let factor: long = 1
-    for i in 0..places { factor = factor * 10 }
-    v = if n < 0.0 { 0.0 - n } else { n }
-    // to the nearest, a half to the even one, as Scheme's round has it
-    exact = v * (factor as float)
-    let scaled: long = (exact + 0.5) as long
-    if (scaled as float) - exact == 0.5 && scaled % 2 != 0 { scaled = scaled - 1 }
-    whole = "${scaled / factor}"
-    len = string_length(whole)
-    out = strbuilder.new(0)
-    if n < 0.0 && scaled > 0 { strbuilder.append(out, "-") }
-    for i in 0..len {
-        if i > 0 && (len - i) % 3 == 0 { strbuilder.append(out, if arabic { "٬" } else { "," }) }
-        strbuilder.append_byte(out, string_char_at(whole, i))
-    }
-    if places > 0 {
-        strbuilder.append(out, if arabic { "٫" } else { "." })
-        strbuilder.append(out, padded(scaled % factor, places))
-    }
-    return digits(lang, strbuilder.finish(out))
-}
-
 leap(y: int) -> bool { return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) }
 
 // A day of the Gregorian calendar as the locale writes one. No calendar is
@@ -235,7 +182,7 @@ date_text(locale: string, year: int, month: int, day: int) -> string {
     if month == 2 { last = if leap(year) { 29 } else { 28 } }
     if month == 4 || month == 6 || month == 9 || month == 11 { last = 30 }
     if year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > last { panic("date-text: invalid Gregorian date ${year} ${month} ${day}") }
-    lang = language(locale)
+    lang = language_of(locale)
     y = padded(year as long, 4)
     m = padded(month as long, 2)
     d = padded(day as long, 2)
