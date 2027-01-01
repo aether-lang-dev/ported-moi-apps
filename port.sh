@@ -179,12 +179,13 @@ if grep -n 'untranslated:' "$PORT/$MODULE.ae"; then
 fi
 
 # 6. build, with the AetherUIDriver: the drive scripts play the app through it.
+# Not optimised, which is quickest to build; AETHER_UI_OPT=-O2 says otherwise
 # A package that makes elements imports moi_ui, which is beside the port and
 # not beside the package, so the port's directory is named as one to look in
 export AETHER_LIB_DIR="$PORT${AETHER_LIB_DIR:+:$AETHER_LIB_DIR}"
 mkdir -p "$PORT/build"
-(cd "$UI_ROOT" && AETHER_UI_OPT="${AETHER_UI_OPT:-}${NATIVE:+ -O0$NATIVE}" AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" >/dev/null 2>&1) || {
-    (cd "$UI_ROOT" && AETHER_UI_OPT="${AETHER_UI_OPT:-}${NATIVE:+ -O0$NATIVE}" AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" 2>&1 | grep -v '^hint:' | grep -B2 -A6 'error' >&2) || true
+(cd "$UI_ROOT" && AETHER_UI_OPT="${AETHER_UI_OPT:--O0}$NATIVE" AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" >/dev/null 2>&1) || {
+    (cd "$UI_ROOT" && AETHER_UI_OPT="${AETHER_UI_OPT:--O0}$NATIVE" AETHER_UI_WITH_DRIVER=1 ./build.sh "$PORT/$MODULE.ae" "$APP-moi-port" 2>&1 | grep -v '^hint:' | grep -B2 -A6 'error' >&2) || true
     echo "port.sh: the build failed" >&2; exit 1; }
 # a new file, not the old one written over: macOS kills a binary rewritten in place
 rm -f "$PORT/build/$APP"

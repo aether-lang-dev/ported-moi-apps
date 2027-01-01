@@ -3782,10 +3782,7 @@ paint(rn: @keep ptr, h: int) {
     if faint { vg.group_begin(rn, 0.5) }
     version = if h <= mu_versions.len { mu_versions[h - 1] } else { "" }
     if version == "" { paint_own(rn, h) }
-    else {
-        // the scene has the node for as long as it is shown, so it may be put by
-        vg.kept(rn, e.path, version) callback |at: ptr| { paint_own(long_to_ptr(ptr_to_long(at)), h) }
-    }
+    else { vg.kept(rn, e.path, version) callback |at: @keep ptr| { paint_own(at, h) } }
     if faint { vg.group_end(rn, 0.5) }
     if k == k_scroll || k == k_lazy {
         // what is scrolled out of the view is cut off at its edge

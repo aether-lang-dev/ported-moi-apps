@@ -118,6 +118,11 @@ is nearly all of the time a large port takes: Sona builds in seconds and its
 check runs for about three minutes. A port built that way has not been held
 to Moi's app.
 
+A port is built without optimising, which is quickest. To use one rather than
+check it, build it with `AETHER_UI_OPT=-O2 ./port.sh --skipTests daybreak`:
+that takes some ten seconds longer, and Daybreak's moving sky then asks a
+little over half as much of the processor.
+
 `port.sh` needs:
 
 - `ae` on the `PATH`, and aether-ui at `~/scm/aether-ui` or where
