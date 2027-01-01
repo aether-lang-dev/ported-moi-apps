@@ -31,6 +31,8 @@ import ui (enable_test_server as ui_enable_test_server)
 import vg
 import vg.live (vg_px)
 import ui.semantics (*)
+import ui.motion
+import ui.motion (Curve)
 import moi_theme (space, type_size, radius, color, contrast_size)
 import std.fs
 import std.fs (file_exists, dir_exists, dir_list_count, dir_list_free, dir_list_get)
@@ -41,6 +43,7 @@ import std.mem
 import std.mem (ptr_to_long, long_to_ptr)
 import std.os (argv0, os_getenv, now_monotonic_ms, now_unix_ms, platform, args_count, args_get)
 import std.time (local_offset as time_local_offset)
+import std.time.calendar
 import std.io (stderr_write)
 import std.json
 import std.path (dirname)
@@ -848,13 +851,10 @@ scroll_request(_ctx: ptr, by: bool, amount: float, token: int) -> int {
 
 // ---- values that move: motion.sls, and tree.sls's channels ----
 
-// How a value goes to a new place. For a spring, kind is "spring", rate its
-// frequency in radians a second and damping its ratio; for a tween, kind is
-// its easing and rate the seconds it takes.
-struct Curve { kind: string, rate: float, damping: float }
-
-spring(hz: float, damping: float) -> Curve { return Curve { kind: "spring", rate: 2.0 * 3.141592653589793 * hz, damping: damping } }
-tween(seconds: float, easing: string = "ease-in-out") -> Curve { return Curve { kind: easing, rate: seconds, damping: 0.0 } }
+// How a value goes to a new place: aether-ui's Curve (ui.motion, from moi's
+// motion.sls), by moi's names
+spring(hz: float, damping: float) -> Curve { return motion.spring(hz, damping) }
+tween(seconds: float, easing: string = "ease-in-out") -> Curve { return motion.tween(seconds, easing) }
 
 // (tree/animate name goal curve el): a value the element's painter asks for
 // by its name. It is at its goal at once, as it is in moi where motion is
@@ -871,7 +871,7 @@ animated(h: int, name: string) -> float {
     for i in 0..an_h.len {
         if an_h[i] == h && an_name[i] == name {
             t = track_at("${els[h - 1].path} ${name}")
-            return if t < 0 { an_goal[i] } else { tr[t].x }
+            return if t < 0 { an_goal[i] } else { tr[t].at.x }
         }
     }
     panic("animated: unknown channel ${name}")
@@ -888,11 +888,9 @@ var mu_motion = false
 // In a test (screen) time goes by only as the test says, in screen_advance
 var mu_stepped = false
 
-// A value on its way, by the path of its element and its name: where it is,
-// how fast it goes, where to, where from, how fast it set out and how long
-// ago. One that is not moving is at its goal.
-struct Track { key: string, x: float, v: float, goal: float, origin: float, speed: float, elapsed: float, curve: Curve, moving: bool }
-var tr: Track[] = []
+// A value on its way, by the path of its element and its name
+struct Moving { key: string, at: motion.Track }
+var tr: Moving[] = []
 var mu_ticks = 0
 var mu_tick = 0.0
 
@@ -905,28 +903,18 @@ track_at(key: string) -> int {
 // not there before is at its goal.
 retarget() {
     if reduced_motion() {
-        tr = make([]Track, 0)
+        tr = make([]Moving, 0)
         return
     }
-    next = make([]Track, 0)
+    next = make([]Moving, 0)
     going = false
     for i in 0..an_h.len {
         key = "${els[an_h[i] - 1].path} ${an_name[i]}"
         goal = an_goal[i]
-        c = an_curve[i]
-        t = Track { key: key, x: goal, v: 0.0, goal: goal, origin: goal, speed: 0.0, elapsed: 0.0, curve: c, moving: false }
         old = track_at(key)
-        if old >= 0 {
-            was = tr[old]
-            same = was.curve.kind == c.kind && was.curve.rate == c.rate && was.curve.damping == c.damping
-            if was.goal == goal && (same || !was.moving) { t = was }
-            else {
-                v = if c.kind == "spring" { was.v } else { 0.0 }
-                t = Track { key: key, x: was.x, v: v, goal: goal, origin: was.x, speed: v, elapsed: 0.0, curve: c, moving: c.rate > 0.0 }
-            }
-        }
-        if t.moving { going = true }
-        next.push(t)
+        t = if old >= 0 { motion.track_retarget(tr[old].at, goal, an_curve[i]) } else { motion.track_at(goal) }
+        if motion.track_moving(t) == 1 { going = true }
+        next.push(Moving { key: key, at: t })
     }
     tr = next
     if going && mu_ticks == 0 && !mu_stepped {
@@ -939,10 +927,8 @@ retarget() {
 moved_on(dt: float) -> bool {
     going = false
     for i in 0..tr.len {
-        if tr[i].moving {
-            tr[i] = advanced(tr[i], dt)
-            if tr[i].moving { going = true }
-        }
+        tr[i] = Moving { key: tr[i].key, at: motion.track_advance(tr[i].at, dt) }
+        if motion.track_moving(tr[i].at) == 1 { going = true }
     }
     return going
 }
@@ -958,52 +944,6 @@ ticked() {
         mu_ticks = 0
     }
     refresh()
-}
-
-// motion.sls advance: a tween by its easing, a spring by the damped
-// oscillator from where it set out
-advanced(t: Track, dt: float) -> Track {
-    time = t.elapsed + dt
-    rate = t.curve.rate
-    done = Track { key: t.key, x: t.goal, v: 0.0, goal: t.goal, origin: t.goal, speed: 0.0, elapsed: 0.0, curve: t.curve, moving: false }
-    if t.curve.kind != "spring" {
-        if time >= rate { return done }
-        u = time / rate
-        r = 1.0 - u
-        p = u * u * (3.0 - 2.0 * u)
-        slope = 6.0 * u * r
-        if t.curve.kind == "linear" { p = u; slope = 1.0 }
-        else if t.curve.kind == "ease-in" { p = u * u; slope = 2.0 * u }
-        else if t.curve.kind == "ease-out" { p = u * (2.0 - u); slope = 2.0 * r }
-        far = t.goal - t.origin
-        return Track { key: t.key, x: t.origin + p * far, v: slope * far / rate, goal: t.goal, origin: t.origin, speed: t.speed, elapsed: time, curve: t.curve, moving: true }
-    }
-    d = t.curve.damping
-    x = t.origin - t.goal
-    v = t.speed
-    a = rate * d
-    b = rate * math.sqrt(fmagnitude(1.0 - d * d))
-    slow = if d > 1.0 { rate * rate / (a + b) } else { a }
-    if slow * time > 750.0 { return done }
-    c = 0.0
-    s = 0.0
-    if d < 1.0 {
-        e = math.exp(-a * time)
-        c = e * math.cos(b * time)
-        s = e * (math.sin(b * time) / b)
-    } else if d > 1.0 {
-        p = math.exp(-slow * time)
-        q = math.exp(-(a + b) * time)
-        c = 0.5 * (p + q)
-        s = (p - q) / (2.0 * b)
-    } else {
-        c = math.exp(-a * time)
-        s = time * c
-    }
-    off = x * c + (v + a * x) * s
-    speed = v * c - (a * v + rate * rate * x) * s
-    if fmagnitude(off) < 0.0001 && fmagnitude(speed) < 0.001 { return done }
-    return Track { key: t.key, x: t.goal + off, v: speed, goal: t.goal, origin: t.origin, speed: t.speed, elapsed: time, curve: t.curve, moving: true }
 }
 
 // (tree/keyed key el)
@@ -1317,7 +1257,7 @@ struct Pair { a: float, b: float }
 // A curve by the name a theme has for it, or none at all: moi's quick, move
 // and bounce, which are the same in each of its themes
 curve_named(name: string?) -> Curve {
-    if name == none { return Curve { kind: "linear", rate: 0.0, damping: 0.0 } }
+    if name == none { return motion.curve_none() }
     if name! == "quick" { return tween(0.14) }
     if name! == "move" { return tween(0.24) }
     if name! == "bounce" { return spring(3.4, 0.52) }
@@ -2232,38 +2172,16 @@ current_seconds() -> long {
 // A day of the Gregorian calendar, week_day from 0 for Sunday
 struct CivilDate { year: int, month: int, day: int, week_day: int }
 
-// The days from 1970 to a day, and the day that many after: Howard Hinnant's
-// days_from_civil and civil_from_days, which hold for any year
-days_to(year: int, month: int, day: int) -> long {
-    let y: long = year
-    if month <= 2 { y = y - 1 }
-    era = ldiv(y, 400)
-    yoe = y - era * 400
-    doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1
-    return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468
-}
-
 // (date->time-utc (make-date nanosecond second minute hour day month year
 // offset)), as seconds from 1970
 utc_date(nanosecond: int, second: int, minute: int, hour: int, day: int, month: int, year: int, offset: int) -> long {
-    return days_to(year, month, day) * 86400 + hour * 3600 + minute * 60 + second - offset
+    return calendar.from_civil(year, month, day, hour, minute, second).epoch - offset
 }
 
 // (time-utc->date time offset)
 date_at(seconds: long, offset: int) -> CivilDate {
-    days = ldiv(seconds + offset, 86400)
-    z = days + 719468
-    era = ldiv(z, 146097)
-    doe = z - era * 146097
-    yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
-    doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-    mp = (5 * doy + 2) / 153
-    day = (doy - (153 * mp + 2) / 5 + 1) as int
-    month = (if mp < 10 { mp + 3 } else { mp - 9 }) as int
-    year = yoe + era * 400
-    if month <= 2 { year = year + 1 }
-    week = days + 4
-    return CivilDate { year: year as int, month: month, day: day, week_day: (week - ldiv(week, 7) * 7) as int }
+    d = calendar.from_unix(seconds + offset)
+    return CivilDate { year: d.year, month: d.month, day: d.day, week_day: d.wday }
 }
 
 // (current-date): the day it is where this is, by how far from UTC the
@@ -4224,35 +4142,13 @@ marquee(key: string, overflow: float) -> float? {
     for i in 0..mq_key.len {
         if mq_key[i] == k {
             mq_seen[i] = true
-            return marquee_offset(overflow, ((now - mq_from[i]) as float) / 1000.0)
+            return motion.marquee_offset(overflow, ((now - mq_from[i]) as float) / 1000.0, 43.0, 1.45)
         }
     }
     mq_key.push(k)
     mq_from.push(now)
     mq_seen.push(true)
-    return marquee_offset(overflow, 0.0)
-}
-
-// motion.sls marquee-offset: a rest, into a constant reading speed and out
-// of it, a rest at the end, and back
-marquee_offset(width: float, seconds: float) -> float {
-    pause = 1.45
-    ramp = 0.35
-    travel = fmax(1.2, ramp + width / 43.0)
-    half = pause + travel
-    phase = seconds - 2.0 * half * (floor(seconds / (2.0 * half)) as float)
-    back = phase >= half
-    t = phase - pause
-    if back { t = t - half }
-    t = fmax(0.0, t)
-    remaining = travel - t
-    span = travel - ramp
-    distance = t - 0.5 * ramp
-    if t < ramp { distance = t * t / (2.0 * ramp) }
-    else if remaining < ramp { distance = span - remaining * remaining / (2.0 * ramp) }
-    x = width * fclamp(distance / span, 0.0, 1.0)
-    if back { return width - x }
-    return x
+    return 0.0
 }
 
 // The view painted, and painted again each frame for as long as a line in
@@ -5698,25 +5594,12 @@ dropdown(_ctx: ptr, key: string, name: string, keys: string[], labels: string[],
     return c
 }
 
-// controls.sls's calendar: how long a month is, and the day of the week its first is
-month_length(y: int, m: int) -> int {
-    if m == 4 || m == 6 || m == 9 || m == 11 { return 30 }
-    if m == 2 { return if y % 4 == 0 && (y % 100 > 0 || y % 400 == 0) { 29 } else { 28 } }
-    return 31
-}
-month_start(y: int, m: int) -> int {
-    past = y - 1
-    days = 1 + 365 * past + past / 4 - past / 100 + past / 400
-    for i in 1..m { days = days + month_length(y, i) }
-    return imod(days, 7)
-}
-
 // (controls/date-picker key name value change first): a month, a button for
 // each of its days, the one that is the value selected, and a button each
 // way to the months beside it. value is (year month day), and so is what a
 // change carries; first is the day a week starts on, 0 for Sunday.
 date_picker(_ctx: ptr, key: string, name: string, value: int[], change: Msg, first: int = 0) -> int {
-    if value.len != 3 || first < 0 || first > 6 || value[0] < 1 || value[0] > 9999 || value[1] < 1 || value[1] > 12 || value[2] < 1 || value[2] > month_length(value[0], value[1]) {
+    if value.len != 3 || first < 0 || first > 6 || value[0] < 1 || value[0] > 9999 || value[1] < 1 || value[1] > 12 || value[2] < 1 || value[2] > calendar.days_in_month(value[0], value[1]) {
         panic("date-picker: expected (year month day), change procedure and week start 0..6")
     }
     y = value[0]
@@ -5724,8 +5607,8 @@ date_picker(_ctx: ptr, key: string, name: string, value: int[], change: Msg, fir
     d = value[2]
     months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     days = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
-    limit = month_length(y, m)
-    start = imod(month_start(y, m) - first, 7)
+    limit = calendar.days_in_month(y, m)
+    start = imod(calendar.weekday(calendar.from_civil(y, m, 1, 0, 0, 0)) - first, 7)
     if p_wset == 0 { p_wset = 1 }
     if p_hset == 0 {
         p_hset = 2
@@ -5752,7 +5635,7 @@ date_picker(_ctx: ptr, key: string, name: string, value: int[], change: Msg, fir
         p_ftype = "title"
         p_disabled = !there
         p_called = if side == 0 { "Previous month" } else { "Next month" }
-        to = if there { msg_and(change, ints_part([year, month, imin(d, month_length(year, month))])) } else { msg("") }
+        to = if there { msg_and(change, ints_part([year, month, imin(d, calendar.days_in_month(year, month))])) } else { msg("") }
         make_el(head, k_button, ids[side], glyphs[side], 0.0, "", "", false, to)
     }
     p_wset = 1
@@ -7364,7 +7247,7 @@ screen(w: int, h: int, render: @keep fn) {
     mu_h = h
     mu_stepped = true
     mu_motion = true
-    tr = make([]Track, 0)
+    tr = make([]Moving, 0)
     mu_focus = ""
     mu_keyed = false
     mu_offered = make([]string, 0)
