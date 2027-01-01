@@ -1861,6 +1861,9 @@
         (string-append of (if (and sona-ways? (not (symbol? (cadr x))) (not (ends? of "!")) (ends? (or (try (lambda () (type-of (cadr x) locals))) "") "?")) "!" "") "." (snake (caddr x))))))
 ;; A value where a type is wanted: #f where it may be nothing is none, an
 ;; optional goes as it is, '() is no elements
+;; What is asked of a value that may be #f: (member #f '("a")) is #f
+(define (if-there x locals text)
+  (if (and (symbol? x) (optional? x locals)) (string-append "(" (var-name x locals) " != none && " text ")") text))
 (define (value-as x t locals depth)
   (cond [(and (string=? t "float") (integer? x) (exact? x)) (float x)]
         ;; a record where what may be one or another goes, and back; and lists of them
@@ -2185,11 +2188,11 @@
        [(and (eq? (car x) 'char-whitespace?) (symbol? (cadr x))) (string-append "is_space(" (v (cadr x)) ")")]
        ;; one of some texts, or of some characters
        [(and (eq? (car x) 'member) (= 3 (length x)) (pair? (caddr x)) (eq? (car (caddr x)) 'quote) (pair? (cadr (caddr x))) (for-all string? (cadr (caddr x))))
-        (string-append "has_text([" (join (map quoted-text (cadr (caddr x))) ", ") "], " (value-as (cadr x) "string" locals depth) ")")]
+        (if-there (cadr x) locals (string-append "has_text([" (join (map quoted-text (cadr (caddr x))) ", ") "], " (value-as (cadr x) "string" locals depth) ")"))]
        [(and (eq? (car x) 'member) (= 3 (length x)) (pair? (caddr x)) (eq? (car (caddr x)) 'quote) (pair? (cadr (caddr x))) (for-all char? (cadr (caddr x))))
         (let ([a (v (cadr x))]) (join (map (lambda (c) (string-append a " == " (number->string (char->integer c)))) (cadr (caddr x))) " || "))]
        [(and (eq? (car x) 'member) (= 3 (length x)) (equal? (try (lambda () (type-of (caddr x) locals))) "string[]"))
-        (string-append "has_text(" (v (caddr x)) ", " (value-as (cadr x) "string" locals depth) ")")]
+        (if-there (cadr x) locals (string-append "has_text(" (v (caddr x)) ", " (value-as (cadr x) "string" locals depth) ")"))]
        ;; moi/navigation
        [(lib-head? x 'nav/start) (string-append "nav_start([" (join (map v (cdr x)) ", ") "])")]
        [(and (lib-head? x 'nav/restore) (= 4 (length x)) (lambda-of-one? (cadddr x)))
@@ -3796,6 +3799,8 @@
                       (untranslated 1 arm)
                       (begin
                         (line 1 "if " (snake event) ".tag == " (str (symbol->string tag))
+                              ;; a message of more or less than the arm names is another's
+                              (if (null? pattern) "" (string-append " && " (snake event) ".parts.len == " (number->string (length pattern))))
                               ;; a list as long as the arm says
                               (apply string-append
                                 (map (lambda (p place) (if (list-pattern? p) (string-append " && " place ".parts.len == " (number->string (length (cdr p)))) "")) pattern places))
@@ -4187,7 +4192,13 @@
             names fields))
         (let* ([literal (or (number? initial) (string? initial) (boolean? initial) (quoted? initial))]
                [record (and (hashtable-ref structs (string->symbol model) #f) #t)]
-               [held (if record "app_model!" "app_model")])
+               [held (if record "app_model!" "app_model")]
+               [begun (apply append
+                        (map (lambda (part)
+                               (filter (lambda (n) (and (not (hashtable-ref aliases n #f)) (eq? (hashtable-ref kinds n #f) 'def)))
+                                 (map (lambda (form) (cond [(assq (cadr form) (car part)) => cdr] [else (cadr form)])) (filter (lambda (form) (and (pair? form) (eq? (car form) 'def))) (cdr part)))))
+                             (append libraries (list (cons '() (cdr forms))))))]
+               [begins (or (pair? begun) (not literal))])
           ;; a module var starts as a constant, and a record's start is
           ;; worked out as the app starts: it is an optional that main fills
           (line 0 "var app_model: " model (if record "?" "") " = " (cond [record "none"] [(and literal initial) (value initial '() 0)] [else (zero model)]))
@@ -4200,6 +4211,13 @@
             (line 0 "// ---- written by hand: " dir "/" hand-file " ----")
             (newline out)
             (for-each (lambda (l) (unless (starts? l "import ") (line 0 l))) hand-lines)
+            (newline out))
+          ;; what the app works out as it starts, apart so that a test can have it too
+          (when begins
+            (line 0 "app_begin() {")
+            (for-each (lambda (name) (line 1 "app_" (snake name) " = " (snake name) "_value()")) begun)
+            (unless literal (line 1 "app_model = " (value initial '() 1)))
+            (line 0 "}")
             (newline out))
           (line 0 "main() {")
           ;; what moi.json says the app's version is, for an app that asks
@@ -4214,13 +4232,7 @@
               (let* ([text (call-with-input-file project get-string-all)] [what "\"linkScheme\": \""] [n (string-length what)]
                      [at (let find ([i 0]) (cond [(> (+ i n) (string-length text)) #f] [(string=? (substring text i (+ i n)) what) (+ i n)] [else (find (+ i 1))]))])
                 (when at (line 1 "link_scheme(" (str (substring text at (let end ([j at]) (if (char=? (string-ref text j) #\") j (end (+ j 1)))))) ")")))))
-                    (for-each (lambda (name) (line 1 "app_" (snake name) " = " (snake name) "_value()"))
-                    (apply append
-                      (map (lambda (part)
-                             (filter (lambda (n) (and (not (hashtable-ref aliases n #f)) (eq? (hashtable-ref kinds n #f) 'def)))
-                               (map (lambda (form) (cond [(assq (cadr form) (car part)) => cdr] [else (cadr form)])) (filter (lambda (form) (and (pair? form) (eq? (car form) 'def))) (cdr part)))))
-                           (append libraries (list (cons '() (cdr forms)))))))
-          (unless literal (line 1 "app_model = " (value initial '() 1)))
+          (when begins (line 1 "app_begin()"))
           (for-each (lambda (x) (effect 1 x '())) startup)
           (line 1 "on_view() callback { " (fn-name view) "(" held (case (length boxes) [(0) ""] [(1) ", safe_box()"] [else ", screen_box(), safe_box()"]) ") }")
           (line 1 "on_message() callback |event: Msg| { app_model = " (fn-name update) "(" held ", event) }")

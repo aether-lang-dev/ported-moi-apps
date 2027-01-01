@@ -1,0 +1,163 @@
+// Sona's library: a folder looked through, and again when some of it is
+// another; what it shows; and the queue made from it. His folders are
+// functions; these are real ones, of files whose tags moi_metadata makes up
+// by their names, as it does under the check. His folder that is in itself,
+// and his file met twice, are not here.
+// From moi's examples/sona/tests/catalog.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.fs
+import std.spec
+import moi_metadata
+import moi_ui (*)
+import sona
+
+never() -> bool { return false }
+always() -> bool { return true }
+quiet(n: Part) { }
+
+scan(stopped: fn, prior: sona.Kept[]) -> sona.Scanned { return sona.h_scan("root", quiet, stopped, prior) }
+
+titles(items: sona.Track[]) -> string {
+    out = ""
+    for t in items { out = "${out}${t.title}|" }
+    return out
+}
+
+ids(items: sona.Track[]) -> string {
+    out = ""
+    for t in items { out = "${out}${t.source} " }
+    return out
+}
+
+made(path: string) { spec.assert_str_eq(fs.write(path, "x"), "", path) }
+
+track(source: string, title: string, is_video: bool, seconds: float, artist: string, album: string) -> sona.Track {
+    return sona.Track { source: source, title: title, artist: artist, art: none, is_video: is_video, seconds: seconds, bundled: false, album: album }
+}
+
+// What his scan finds, which the rest is asked of
+library() -> sona.Track[] {
+    out = make([]sona.Track, 0)
+    out.push(track("first", "Afterglow", false, 0.0, "Arden Vale", "Salt Air"))
+    out.push(track("second", "Low Tide", false, 41.0, "Arden Vale", "Salt Air"))
+    out.push(track("clip", "Orbit", true, 0.0, "Local video", "Unknown album"))
+    return out
+}
+
+deck() -> sona.Deck {
+    d = sona.app_model!
+    d.catalog = library()
+    return d
+}
+
+main() {
+    fw = spec.init()
+    sona.app_begin()
+    moi_metadata.stand_in()
+    spec.describe(fw, "Sona's library") {
+        spec.it("media scan, caching and cancellation") callback {
+            air = "root/Arden Vale/Salt Air"
+            fs.mkdir_p(air)
+            fs.mkdir_p("root/Offline")
+            made("${air}/01 - Afterglow.flac")
+            made("${air}/2.mp3")
+            made("root/Arden Vale/cover.jpg")
+            made("root/Orbit.MKV")
+            fs.chmod("root/Offline", 0)
+            nothing = make([]sona.Kept, 0)
+            result = scan(never, nothing)
+            tracks = result.items
+            spec.assert_str_eq(titles(tracks), "Afterglow|Third Rail|Orbit|", "the media, and no picture")
+            spec.assert_str_eq(tracks[0].artist, "Arden Vale", "by the folder it is in")
+            spec.assert_str_eq(tracks[0].album, "Salt Air", "")
+            spec.assert_near(tracks[1].seconds, 135.0, 0.000001, "by its tags")
+            spec.assert_str_eq(result.note ?? "", "Skipped 1 folders", "the one that can not be read")
+            spec.assert_eq(scan(always, nothing).items.len, 0, "stopped before it began")
+            prior = result.changes
+            spec.assert_eq(prior.len, 3, "each is new")
+
+            same = scan(never, prior)
+            spec.assert_eq(same.changes.len, 0, "nothing is read twice")
+            spec.assert_eq(same.missing.len, 0, "")
+            spec.assert_str_eq(ids(same.items), ids(tracks), "")
+
+            // one is another's now, one is new and one is gone
+            fs.chmod("root/Offline", 493)
+            fs.delete_dir("root/Offline")
+            fs.delete("root/Orbit.MKV")
+            made("root/New.mp3")
+            prior[1].stamp = "another"
+            delta = scan(never, prior)
+            spec.assert_str_eq(ids(delta.items), "${air}/01 - Afterglow.flac ${air}/2.mp3 root/New.mp3 ", "")
+            spec.assert_eq(delta.changes.len, 2, "")
+            spec.assert_str_eq(delta.changes[0].item.source, "${air}/2.mp3", "")
+            spec.assert_str_eq(delta.changes[1].item.source, "root/New.mp3", "")
+            spec.assert_eq(delta.missing.len, 1, "")
+            spec.assert_str_eq(delta.missing[0], "root/Orbit.MKV", "")
+
+            stopped = scan(always, prior)
+            spec.assert_eq(stopped.changes.len, 0, "stopped, it says nothing of any")
+            spec.assert_eq(stopped.missing.len, 0, "")
+
+            // a folder that can not be read does not say its files are gone
+            fs.chmod("root/Arden Vale", 0)
+            partial = scan(never, prior)
+            fs.chmod("root/Arden Vale", 493)
+            spec.assert_eq(partial.missing.len, 0, "")
+            spec.assert_eq(partial.items.len, 4, "the new one and the three there were")
+
+            refused = false
+            try { sona.h_scan("nowhere", quiet, never, prior) } catch _why { refused = true }
+            spec.assert_true(refused, "a library that is not there")
+        }
+        spec.it("groups and searches") callback {
+            albums = deck()
+            albums.filter = "albums"
+            shown = sona.browse(albums).browse
+            first = sona.group_of(shown[0])
+            spec.assert_str_eq(first.name, "Salt Air", "")
+            spec.assert_eq(first.items.len, 2, "")
+            tide = deck()
+            tide.query = "tIDe"
+            spec.assert_eq(sona.browse(tide).browse.len, 1, "a title")
+            arden = deck()
+            arden.query = "arden"
+            spec.assert_eq(sona.browse(arden).browse.len, 2, "an artist")
+        }
+        spec.it("the queue") callback {
+            tracks = library()
+            first = sona.queue_add(deck(), [tracks[0], tracks[1]])
+            spec.assert_false(sona.playing(first), "nothing starts")
+            going = first
+            going.status = "playing"
+            going.position = 12.0
+            q = sona.queue_add(going, tracks)
+            spec.assert_str_eq(ids(q.items), "first second clip ", "each once")
+            moved = sona.queue_move(q, tracks[2], "next")
+            spec.assert_str_eq(sona.sequence_step(moved, 1, false)!.id!, "clip", "")
+            spec.assert_str_eq(moved.id!, q.id!, "the same plays on")
+            spec.assert_near(moved.position, 12.0, 0.000001, "from where it was")
+            spec.assert_str_eq(ids(sona.queue_move(moved, tracks[2], "down").items), "first second clip ", "")
+            spec.assert_str_eq(ids(sona.queue_move(q, tracks[2], "up").items), ids(moved.items), "")
+            without = sona.queue_remove(moved, tracks[0])
+            spec.assert_str_eq(without.id!, "clip", "the one playing taken out")
+            spec.assert_true(sona.playing(without), "and the next plays")
+            spec.assert_str_eq(ids(without.catalog), "first second clip ", "the library is as it was")
+            spec.assert_true(sona.current(sona.queue_remove(sona.queue_add(deck(), [tracks[0]]), tracks[0])) == none, "the only one taken out")
+            spec.assert_str_eq(ids(sona.play_now(first, tracks[2]).items), ids(moved.items), "")
+        }
+        spec.it("tags that come later") callback {
+            tracks = library()
+            external = sona.add_sources(sona.app_model!, ["first"])
+            enriched = sona.merge_tags(sona.learn_format(external, 90.0, false), tracks)
+            now = sona.current(enriched)!
+            spec.assert_str_eq(now.title, "Afterglow", "")
+            spec.assert_str_eq(now.album, "Salt Air", "")
+            spec.assert_near(now.seconds, 90.0, 0.000001, "what the player said stays")
+            spec.assert_str_eq(sona.order_by("title", tracks)[0].source, "first", "")
+        }
+    }
+    return spec.run_summary(fw)
+}

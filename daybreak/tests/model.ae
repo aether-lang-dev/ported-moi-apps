@@ -1,0 +1,178 @@
+// Daybreak's tasks, what it keeps of them on disk, and its two fields.
+// From moi's examples/daybreak/tests/model.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import moi_forms
+import std.fs
+import std.spec
+import moi_ui (*)
+import daybreak
+
+// What Scheme would read from it
+datum(text: string) -> Part {
+    spec.assert_str_eq(fs.write("datum", text), "", "")
+    p = open_source("datum")
+    return read_datum(&p)
+}
+
+refused(now: long, text: string) -> bool {
+    try {
+        daybreak.decode(now, datum(text))
+        return false
+    } catch _why { return true }
+}
+
+encoded(s: daybreak.Plan) -> string { return datum_text(daybreak.encode(s)) }
+
+same(a: daybreak.Plan, b: daybreak.Plan) -> bool {
+    return encoded(a) == encoded(b) && a.sheet == b.sheet && a.filter == b.filter && a.scroll_id == b.scroll_id && a.notice == b.notice && a.error == b.error
+}
+
+ids(tasks: daybreak.Task[]) -> string {
+    out = ""
+    for t in tasks { out = "${out}${t.id} " }
+    return out
+}
+visible(s: daybreak.Plan) -> string { return ids(daybreak.visible_tasks(s)) }
+first(s: daybreak.Plan) -> daybreak.Task { return daybreak.visible_tasks(s)[0] }
+
+on(s: daybreak.Plan, tag: string) -> daybreak.Plan { return daybreak.reduce(s, msg(tag)) }
+on_n(s: daybreak.Plan, tag: string, n: int) -> daybreak.Plan { return daybreak.reduce(s, msg_n(tag, n)) }
+on_s(s: daybreak.Plan, tag: string, text: string) -> daybreak.Plan { return daybreak.reduce(s, msg_s(tag, text)) }
+on_day(s: daybreak.Plan, tag: string, day: long) -> daybreak.Plan { return daybreak.reduce(s, msg_of(tag, [float_part(day as float)])) }
+
+// Whether the chime sounds as a plan goes from one to the other
+chimes(before: daybreak.Plan, after: daybreak.Plan, tag: string, n: int) -> bool { return daybreak.completion_sound(before, after, msg_n(tag, n)) }
+
+main() {
+    fw = spec.init()
+    daybreak.app_begin()
+    spec.describe(fw, "Daybreak") {
+        spec.it("what is kept, and the chime") callback {
+            now = daybreak.day_key(2024, 2, 29)
+            saved = "7 #t plan ((6 \"Walk to the park\" 20800 #f 2 #t #t #f))"
+            old = daybreak.decode(now, datum("(daybreak-v1 ${saved})"))
+            spec.assert_str_eq(encoded(old), datum_text(datum("(daybreak-v2 ${saved} #f)")), "the first version's, kept as the second's")
+            spec.assert_true(refused(now, "(daybreak-v2 2 #t plan () 1)"), "no flag")
+            spec.assert_true(refused(now, "(daybreak-v1 2 #t plan ((1 \"x\" 0 0 5 #t #f #f)))"), "no such tag")
+            off = daybreak.make_state(now)
+            heard = on(off, "chime")
+            done = on_n(heard, "toggle", 1)
+            restored = daybreak.decode(now, daybreak.encode(done))
+            spec.assert_false(chimes(off, on_n(off, "toggle", 1), "toggle", 1), "it is off")
+            spec.assert_true(chimes(heard, done, "toggle", 1), "a task done")
+            spec.assert_false(chimes(done, on_n(done, "toggle", 1), "toggle", 1), "and not done")
+            spec.assert_false(chimes(done, on_n(done, "toggle", 99), "toggle", 99), "one that is not there")
+            spec.assert_false(chimes(done, on_n(done, "star", 1), "star", 1), "a star")
+            spec.assert_true(restored.chime, "kept")
+            spec.assert_false(on(restored, "chime").chime, "off again")
+        }
+        spec.it("days and times") callback {
+            now = daybreak.day_key(2024, 2, 29)
+            spec.assert_str_eq(daybreak.date_label(now), "Thursday, Feb 29", "")
+            spec.assert_eq_long(daybreak.move_month(now, 1), now + 1, "the first of March")
+            spec.assert_eq_long(daybreak.move_month(daybreak.day_key(2024, 1, 4), -1), daybreak.day_key(2023, 12, 1), "the year before")
+            for bad in ["24:00", "01:60", "1:ab"] { spec.assert_true(daybreak.parse_clock(bad) == none, bad) }
+            spec.assert_str_eq(daybreak.clock_label(daybreak.parse_clock("0:00")), "12:00 AM", "")
+            spec.assert_str_eq(daybreak.clock_label(daybreak.parse_clock("12:09")), "12:09 PM", "")
+        }
+        spec.it("tasks, filters, recovery and the disk") callback {
+            now = daybreak.day_key(2024, 2, 29)
+            start = daybreak.make_state(now)
+            spec.assert_true(same(start, on(start, "edit")), "edit what")
+            spec.assert_true(same(start, daybreak.reduce(start, msg_of("toggle", [int_part(1), text_part("unexpected")]))), "toggle with something more")
+            s = on_s(start, "filter", "done")
+            spec.assert_str_eq(visible(s), "5 ", "the one that is done")
+            s = on(on_n(s, "toggle", 1), "clear")
+            spec.assert_str_eq(visible(s), "", "cleared")
+            s = on(on_s(on(s, "undo"), "filter", "open"), "stars")
+            spec.assert_str_eq(visible(s), "3 ", "open, with a star")
+            spec.assert_str_eq(ids(daybreak.listed_tasks(s)), "1 3 ", "with a star")
+            spec.assert_eq(daybreak.all_tasks(s).len, 5, "all of them")
+            s = on_s(s, "filter", "done")
+            spec.assert_str_eq(visible(s), "1 ", "done, with a star")
+            s = on_s(s, "filter", "open")
+
+            screen(320, 56) callback { daybreak.save_action(true) }
+            spec.assert_str_eq(screen_text("save"), "Save changes", "a task there was")
+            screen(320, 56) callback { daybreak.save_action(false) }
+            spec.assert_str_eq(screen_text("save"), "Create task", "a new one")
+            s = daybreak.reduce(on(on(s, "stars"), "add"), screen_tap("save"))
+            spec.assert_str_eq(s.error ?? "", "Give your task a name", "")
+            long_name = ""
+            for i in 0..181 { long_name = "${long_name}x" }
+            s = on_s(s, "title", long_name)
+            spec.assert_str_eq(s.error ?? "", "Use 180 characters or fewer", "")
+            s = on(on_s(on_s(s, "title", "  Pick up coffee  "), "clock", "29:29"), "save")
+            spec.assert_true(s.error != none, "no such time")
+            s = on(on(on_n(on_s(s, "clock", "7:35"), "tag", 3), "priority"), "calendar")
+            s = on(on_day(s, "date", now + 1), "save")
+            spec.assert_str_eq(first(s).title, "Pick up coffee", "")
+            spec.assert_eq(first(s).minutes ?? -1, 455, "")
+            spec.assert_true(first(s).starred, "")
+            s = on_n(s, "edit", 6)
+            spec.assert_str_eq(s.sheet ?? "", "editor", "")
+            s = on(s, "calendar")
+            spec.assert_str_eq(s.sheet ?? "", "calendar", "")
+            s = on(s, "back")
+            spec.assert_str_eq(s.sheet ?? "", "editor", "back to the task")
+            spec.assert_str_eq(s.draft!.title, "Pick up coffee", "")
+            s = on(on_s(s, "title", "Cancel this"), "back")
+            spec.assert_str_eq(first(s).title, "Pick up coffee", "as it was")
+            s = on(on_n(s, "edit", 6), "delete")
+            spec.assert_str_eq(visible(s), "", "deleted")
+            s = on_n(on_day(on(s, "undo"), "date", now), "edit", 2)
+            s = on(on(on_s(s, "title", "My own task"), "save"), "clean")
+            spec.assert_str_eq(ids(daybreak.all_tasks(s)), "2 ", "one that was changed is no example")
+            s = on_day(on_s(on(s, "night"), "sort", "time"), "tick", 21000 as long)
+            spec.assert_eq_long(s.day, 21000 as long, "a day that went by")
+            spec.assert_str_eq(encoded(daybreak.decode(now, daybreak.encode(s))), encoded(s), "kept and read")
+
+            path = "tasks"
+            spec.assert_str_eq(encoded(daybreak.load_tasks(path, now)), encoded(daybreak.make_state(now)), "nothing there")
+            daybreak.store_tasks(path, s)
+            spec.assert_str_eq(encoded(daybreak.load_tasks(path, now)), encoded(s), "")
+            daybreak.store_tasks(path, daybreak.make_state(now))
+            spec.assert_str_eq(fs.write(path, "("), "", "")
+            spec.assert_str_eq(encoded(daybreak.load_tasks(path, now)), encoded(s), "damaged: the one before it")
+            daybreak.store_tasks(path, s)
+            spec.assert_str_eq(encoded(daybreak.load_tasks(path, now)), encoded(s), "")
+        }
+        spec.it("scrolling") callback {
+            base = daybreak.make_state(daybreak.day_key(2024, 2, 29))
+            once = on_n(base, "scroll", 1)
+            again = on_n(once, "scroll", 1)
+            filtered = on_s(again, "filter", "done")
+            saved = on(on_s(on(filtered, "add"), "title", "Carry on"), "save")
+            spec.assert_true(once.relative && again.relative, "from where it is")
+            spec.assert_true(once.offset == 1 && again.offset == 1, "")
+            spec.assert_true(once.scroll_id < again.scroll_id && again.scroll_id < filtered.scroll_id && filtered.scroll_id < saved.scroll_id, "each asked anew")
+            spec.assert_true(!filtered.relative && filtered.offset == 0, "a filter starts at its top")
+            spec.assert_false(saved.relative, "")
+            spec.assert_eq(daybreak.visible_tasks(saved)[saved.offset].id, saved.highlight ?? -1, "the new one is shown")
+            spec.assert_str_eq(encoded(base), encoded(again), "nothing else is changed")
+        }
+        spec.it("the form takes errors by their keys, and knows nothing of the rules") callback {
+            issues = moi_forms.errors([
+                moi_forms.field("title", "Walk", [moi_forms.required("Title required")]),
+                moi_forms.field("time", "bad", [moi_forms.satisfies(|text: string| { return daybreak.parse_clock(text) != none }, "Use 24-hour time")])
+            ])
+            told = make([]FieldError, 0)
+            for issue in issues { told.push(FieldError { key: issue.key, text: issue.text }) }
+            screen(320, 96) callback {
+                form("form", told, 1, false, no_msg()) {
+                    column("column", 0.0, "start") {
+                        daybreak.title_field("Walk")
+                        daybreak.time_field("bad")
+                        daybreak.save_action(false)
+                    }
+                }
+            }
+            spec.assert_true(screen_focused("time"), "the keyboard is in the field that is wrong")
+            spec.assert_str_eq(screen_error("time"), "Use 24-hour time", "")
+            spec.assert_str_eq(screen_error("title"), "", "")
+        }
+    }
+    return spec.run_summary(fw)
+}

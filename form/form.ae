@@ -17,7 +17,7 @@ struct Form { name: string, excited: bool, attempt: int?, errors: FieldError[], 
 var app_model: Form? = none
 
 update(model: Form, event: Msg) -> Form {
-    if event.tag == "rename" {
+    if event.tag == "rename" && event.parts.len == 1 {
         text = event.parts[0].s
         return Form { name: text, excited: model.excited, attempt: model.attempt, errors: [], pending: model.pending }
     }
@@ -35,7 +35,7 @@ update(model: Form, event: Msg) -> Form {
             return Form { name: model.name, excited: model.excited, attempt: model.attempt, errors: [], pending: true }
         }
     }
-    if event.tag == "timer" && event.parts[0].s == "save" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "save" {
         return Form { name: model.name, excited: model.excited, attempt: model.attempt, errors: model.errors, pending: false }
     }
     if event.tag == "reset" {
@@ -66,8 +66,12 @@ view(model: Form) {
     }
 }
 
-main() {
+app_begin() {
     app_model = Form { name: "", excited: false, attempt: none, errors: [], pending: false }
+}
+
+main() {
+    app_begin()
     on_view() callback { view(app_model!) }
     on_message() callback |event: Msg| { app_model = update(app_model!, event) }
     taps = os_getenv("MOI_DUMP")

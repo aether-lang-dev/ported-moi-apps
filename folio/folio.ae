@@ -814,15 +814,15 @@ update(m: Book, event: Msg) -> Book {
             return fail(m, message_(m.locale, "storage"))
         }
     }
-    if event.tag == "worker" && event.parts[0].s == "load" && event.parts[1].s == "done" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "load" && event.parts[1].s == "done" {
         notes = book_of(event.parts[2])
         return finish_load(m, notes)
     }
-    if event.tag == "worker" && event.parts[0].s == "save" && event.parts[1].s == "done" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "save" && event.parts[1].s == "done" {
         saved = book_of(event.parts[2])
         return saved
     }
-    if event.tag == "worker" {
+    if event.tag == "worker" && event.parts.len == 3 {
         key = event.parts[0].s
         status = event.parts[1].s
         if status == "failed" || status == "timeout" {
@@ -833,7 +833,7 @@ update(m: Book, event: Msg) -> Book {
             return if key == "save" { fail(m, message_(m.locale, "failed")) } else { if m.pending != none { m } else { fail(m, message_(m.locale, "draft-error")) } }
         }
     }
-    if event.tag == "worker" {
+    if event.tag == "worker" && event.parts.len == 3 {
         return m
     }
     if event.tag == "stop" {
@@ -870,10 +870,10 @@ update(m: Book, event: Msg) -> Book {
     if event.tag == "pause" {
         return checkpoint(m)
     }
-    if event.tag == "timer" && event.parts[0].s == "draft" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "draft" {
         return checkpoint(m)
     }
-    if event.tag == "timer" {
+    if event.tag == "timer" && event.parts.len == 2 {
         return m
     }
     if event.tag == "save" {
@@ -925,14 +925,18 @@ book_of(p: Part) -> Book {
     return Book { path: p.parts[0], items: p.parts[1].parts, index: p.parts[2].parts, overlay: text_or_none(p.parts[3]), warning: text_or_none(p.parts[4]), pending: text_or_none(p.parts[5]), link: message_or_none(p.parts[6]), locale: p.parts[7].s }
 }
 
-main() {
-    link_scheme("moi-folio")
+app_begin() {
     app_folders = folders_value()
     app_initial = initial_value()
     app_catalog = catalog_value()
     app_paper = paper_value()
     app_root = root_value()
     app_model = app_initial!
+}
+
+main() {
+    link_scheme("moi-folio")
+    app_begin()
     system_bars(true, true)
     on_view() callback { view(app_model!, screen_box(), safe_box()) }
     on_message() callback |event: Msg| { app_model = update(app_model!, event) }

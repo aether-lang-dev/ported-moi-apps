@@ -200,7 +200,7 @@ local_music(player: Deck) -> Track[] {
 toggle_like(d: Deck) -> Deck {
     id = d.id
     likes = d.likes
-    if has_text(likes, id!) {
+    if (id != none && has_text(likes, id!)) {
         r1 = make([]string, 0)
         for r2 in likes { if !(id != none && r2 == id!) { r1.push(r2) } }
         g103 = r1
@@ -431,7 +431,7 @@ import_item(path: string, display_name: string?) -> Track {
         ext = lower_case(characters(file, dot! + 1, char_count(file)))
     }
     name = if dot != none { characters(file, 0, dot!) } else { file }
-    return Track { source: path, title: if name == "" { "Untitled" } else { name }, artist: if ext != none { "Local file  ·  ${upper_case(ext!)}" } else { "Local file" }, art: none, is_video: has_text(["mp4", "mov", "webm", "mkv", "avi", "m4v", "wmv"], ext!) && true, seconds: 0.0, bundled: false, album: "Unknown album" }
+    return Track { source: path, title: if name == "" { "Untitled" } else { name }, artist: if ext != none { "Local file  ·  ${upper_case(ext!)}" } else { "Local file" }, art: none, is_video: (ext != none && has_text(["mp4", "mov", "webm", "mkv", "avi", "m4v", "wmv"], ext!)) && true, seconds: 0.0, bundled: false, album: "Unknown album" }
 }
 
 // apply-names is not called from the app's view or update: it is not here.
@@ -3542,19 +3542,19 @@ scan_result(d: Deck, status: string, result: Part) -> Deck {
 }
 
 act(d: Deck, event: Msg) -> Deck {
-    if event.tag == "select" {
+    if event.tag == "select" && event.parts.len == 1 {
         item = track_of(event.parts[0])
         return if d.id == item.source { toggle(Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.pinned, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }) } else { open_item(play_now(d, item)) }
     }
-    if event.tag == "append" {
+    if event.tag == "append" && event.parts.len == 1 {
         tracks = tracks_of(event.parts[0])
         return enqueue(d, tracks)
     }
-    if event.tag == "inspect" {
+    if event.tag == "inspect" && event.parts.len == 1 {
         item = track_of(event.parts[0])
         return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: item, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: "item", message_: none, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
     }
-    if event.tag == "move" {
+    if event.tag == "move" && event.parts.len == 1 {
         direction = event.parts[0].s
         return queue_move(Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: none, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }, d.target!, direction)
     }
@@ -3566,7 +3566,7 @@ act(d: Deck, event: Msg) -> Deck {
         }
         return if next.id == d.id { next } else { open_item(next) }
     }
-    if event.tag == "sort" {
+    if event.tag == "sort" && event.parts.len == 1 {
         mode = event.parts[0].s
         g2597 = order_by(mode, d.items)
         return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: g2597[..], id: d.id, likes: d.likes, filter: d.filter, shuffle: false, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: none, message_: d.message_, history: make([]string, 0), remaining: none, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
@@ -3576,11 +3576,11 @@ act(d: Deck, event: Msg) -> Deck {
         g2591.push(current(d)!)
         return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: g2591[..], id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: none, message_: d.message_, history: make([]string, 0), remaining: none, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
     }
-    if event.tag == "group" {
+    if event.tag == "group" && event.parts.len == 1 {
         name = text_or_none(event.parts[0])
         return browse(Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: name, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized })
     }
-    if event.tag == "reveal" {
+    if event.tag == "reveal" && event.parts.len == 1 {
         mode = event.parts[0].s
         let r1: Track? = none
         for item_2 in d.catalog {
@@ -3591,7 +3591,7 @@ act(d: Deck, event: Msg) -> Deck {
         g2582 = group_name(mode, r2!)
         return browse(Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: "library", group: g2582, query: "", pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: false, items: d.items, id: d.id, likes: d.likes, filter: mode, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: none, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized })
     }
-    if event.tag == "query" {
+    if event.tag == "query" && event.parts.len == 1 {
         text = event.parts[0].s
         return browse(Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: text, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized })
     }
@@ -3624,11 +3624,11 @@ act(d: Deck, event: Msg) -> Deck {
         v_2 = sequence_step(d, 1, false)
         return open_item(v_2!)
     }
-    if event.tag == "filter" {
+    if event.tag == "filter" && event.parts.len == 1 {
         tab = event.parts[0].s
         return browse(Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: none, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: tab, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized })
     }
-    if event.tag == "menu" {
+    if event.tag == "menu" && event.parts.len == 1 {
         panel = event.parts[0].s
         return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: panel, message_: none, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
     }
@@ -3662,16 +3662,16 @@ act(d: Deck, event: Msg) -> Deck {
     if event.tag == "mute" {
         return volume(if d.gain == 0 { Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: 0.72, muted: false, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized } } else { Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: !d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized } })
     }
-    if event.tag == "gain" {
+    if event.tag == "gain" && event.parts.len == 1 {
         value = event.parts[0].f
         v_2_2 = Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: value, muted: false, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
         return volume(v_2_2)
     }
-    if event.tag == "preview-seek" {
+    if event.tag == "preview-seek" && event.parts.len == 1 {
         target = event.parts[0].f
         return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: target, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
     }
-    if event.tag == "seek" {
+    if event.tag == "seek" && event.parts.len == 1 {
         target = event.parts[0].f
         n = fmin(fmax(target, 0.0), d.duration)
         moi_playback.seek(n)
@@ -3923,7 +3923,7 @@ install_frame(d: Deck) -> Deck {
 }
 
 step(d: Deck, event: Msg) -> Deck {
-    if event.tag == "window" {
+    if event.tag == "window" && event.parts.len == 4 {
         id = event.parts[0].n
         kind = event.parts[1].s
         a = event.parts[2].n
@@ -3976,7 +3976,7 @@ step(d: Deck, event: Msg) -> Deck {
         }
         return next
     }
-    if event.tag == "open-file" {
+    if event.tag == "open-file" && event.parts.len == 1 {
         locator = event.parts[0].s
         if d.picker != none || !(content(locator)) && !(local_media(locator)) {
             r2 = d
@@ -3987,7 +3987,7 @@ step(d: Deck, event: Msg) -> Deck {
         }
         return r2
     }
-    if event.tag == "drop" {
+    if event.tag == "drop" && event.parts.len == 3 {
         window_id = event.parts[0].n
         kind = event.parts[1].s
         data = event.parts[2].s
@@ -4027,7 +4027,7 @@ step(d: Deck, event: Msg) -> Deck {
         cancel_work("catalog")
         return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: false, summary: none, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: none, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
     }
-    if event.tag == "video-tap" {
+    if event.tag == "video-tap" && event.parts.len == 1 {
         side = event.parts[0].s
         now = seconds_now()
         t = tap_action(d, side, now)
@@ -4052,7 +4052,7 @@ step(d: Deck, event: Msg) -> Deck {
     if event.tag == "cancel-drag" {
         return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: none, drag: none, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
     }
-    if event.tag == "adjust" {
+    if event.tag == "adjust" && event.parts.len == 3 {
         side = event.parts[0].s
         delta = event.parts[1].f
         kind = event.parts[2].s
@@ -4071,88 +4071,88 @@ step(d: Deck, event: Msg) -> Deck {
     if event.tag == "open" {
         return choose(d, "media")
     }
-    if event.tag == "pick" {
+    if event.tag == "pick" && event.parts.len == 1 {
         kind = event.parts[0].s
         return choose(d, kind)
     }
     if event.tag == "folder" {
         return choose(d, "grant")
     }
-    if event.tag == "timer" && event.parts[0].s == "player-keys" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "player-keys" {
         return if is_true(player_key_mode(d)) { handle_player_key(d) } else { d }
     }
-    if event.tag == "timer" && event.parts[0].s == "refresh-tracks" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "refresh-tracks" {
         return if d.playing_video { refresh_tracks(d) } else { d }
     }
-    if event.tag == "timer" && event.parts[0].s == "hud" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "hud" {
         return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: none, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
     }
-    if event.tag == "timer" && event.parts[0].s == "hide" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "hide" {
         return if d.full && playing(d) && d.panel == none && d.scrub == none { Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: false, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized } } else { d }
     }
-    if event.tag == "timer" && event.parts[0].s == "picker" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "picker" {
         return picked(d, selection_paths())
     }
-    if event.tag == "timer" && event.parts[0].s == "settle" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "settle" {
         if d.status == "paused" {
             g2657 = fmin(d.duration, moi_playback.position())
             return watch(d, clock(Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: g2657, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }))
         }
         return d
     }
-    if event.tag == "timer" && event.parts[0].s == "settings" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "settings" {
         return d
     }
-    if event.tag == "timer" {
+    if event.tag == "timer" && event.parts.len == 2 {
         return watch(d, clock(d))
     }
-    if event.tag == "worker" && event.parts[0].s == "settings" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "settings" {
         status = event.parts[1].s
         if status == "failed" || status == "timeout" {
             app_requested = none
             return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: "Could not save settings · check available space", light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: d.message_, history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
         }
     }
-    if event.tag == "worker" && event.parts[0].s == "catalog" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "catalog" {
         status = event.parts[1].s
         value = event.parts[2]
         return scan_result(d, status, value)
     }
-    if event.tag == "worker" && event.parts[0].s == "captions" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "captions" {
         status = event.parts[1].s
         value_2 = event.parts[2]
         return track_result(d, status, value_2)
     }
-    if event.tag == "worker" && event.parts[0].s == "load-music" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "load-music" {
         if !(d.panel == "playlists") {
             return d
         }
     }
-    if event.tag == "worker" && event.parts[0].s == "load-music" && event.parts[1].s == "done" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "load-music" && event.parts[1].s == "done" {
         files = event.parts[2]
         if is_filled(files) {
             return import_files(d, texts_of(files), true)
         }
     }
-    if event.tag == "worker" && event.parts[0].s == "load-music" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "load-music" {
         return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: "No accessible audio files found", history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
     }
-    if event.tag == "worker" && event.parts[0].s == "save-music" && event.parts[1].s == "done" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "save-music" && event.parts[1].s == "done" {
         saved = event.parts[2].n != 0
         if saved {
             return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: "Playlist saved", history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
         }
     }
-    if event.tag == "worker" && event.parts[0].s == "save-music" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "save-music" {
         return Deck { catalog: d.catalog, folder: d.folder, folder_label: d.folder_label, scanning: d.scanning, summary: d.summary, browser: d.browser, group: d.group, query: d.query, pinned: d.pinned, day: d.day, target: d.target, browse: d.browse, favorites: d.favorites, items: d.items, id: d.id, likes: d.likes, filter: d.filter, shuffle: d.shuffle, loop: d.loop, rate: d.rate, gain: d.gain, muted: d.muted, sheet: d.sheet, full: d.full, status: d.status, auto: d.auto, position: d.position, duration: d.duration, notice: d.notice, light: d.light, chrome: d.chrome, hud: d.hud, tap: d.tap, drag: d.drag, audio_list: d.audio_list, sub_list: d.sub_list, audio: d.audio, sub: d.sub, results: d.results, language: d.language, configured: d.configured, request: d.request, attached: d.attached, picker: d.picker, panel: d.panel, message_: "Couldn’t save playlist", history: d.history, remaining: d.remaining, playing_video: d.playing_video, sleeve: d.sleeve, scrub: d.scrub, seek_until: d.seek_until, frame: d.frame, maximized: d.maximized }
     }
-    if event.tag == "worker" && event.parts[0].s == "sleeve" && event.parts[1].s == "done" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "sleeve" && event.parts[1].s == "done" {
         value_3 = event.parts[2]
         if is_filled(value_3) {
             return apply_sleeve(d, value_3.parts[0].s, ints_of(rest_part(value_3)))
         }
     }
-    if event.tag == "worker" && key_head(event.parts[0].s) == "covers" {
+    if event.tag == "worker" && event.parts.len == 3 && key_head(event.parts[0].s) == "covers" {
         status = event.parts[1].s
         value_4 = parts_or_none(event.parts[2])
         if status == "progress" || status == "done" {
@@ -4160,18 +4160,18 @@ step(d: Deck, event: Msg) -> Deck {
             return if d.folder != none { state } else { browse(state) }
         }
     }
-    if event.tag == "worker" && key_head(event.parts[0].s) == "tags" && event.parts[1].s == "done" {
+    if event.tag == "worker" && event.parts.len == 3 && key_head(event.parts[0].s) == "tags" && event.parts[1].s == "done" {
         value_5 = tracks_of(event.parts[2])
         return if d.folder != none { merge_tags(merge_tags(d, value_5), d.catalog) } else { browse(merge_tags(d, value_5)) }
     }
-    if event.tag == "worker" {
+    if event.tag == "worker" && event.parts.len == 3 {
         return d
     }
     if event.tag == "background" {
         session_background()
         return d
     }
-    if event.tag == "media" {
+    if event.tag == "media" && event.parts.len == 2 {
         command = event.parts[0].s
         seconds = float_or_none(event.parts[1])
         return if d.id == none || d.playing_video { d } else { if command == "tick" { if active(d) { watch(d, clock(d)) } else { d } } else { if command == "play" { if playing(d) { d } else { watch(d, toggle(d)) } } else { if command == "pause" || command == "stop" { if playing(d) { watch(d, toggle(d)) } else { d } } else { if command == "previous" || command == "next" { watch(d, act(d, msg(command))) } else { if command == "seek" { if d.duration > 0 { act(d, msg_of("seek", [maybe_float_part(seconds)])) } else { d } } else { d } } } } } }
@@ -5668,8 +5668,7 @@ cover_art(path: string, side: int) -> int? {
     return make_bitmap(side, side, found!)
 }
 
-main() {
-    version("0.10.0")
+app_begin() {
     app_frame_height = frame_height_value()
     app_frame_actions = frame_actions_value()
     app_video_radius = video_radius_value()
@@ -5699,6 +5698,11 @@ main() {
     app_writable = writable_value()
     app_requested = requested_value()
     app_model = Deck { catalog: make([]Track, 0), folder: none, folder_label: none, scanning: false, summary: none, browser: "library", group: none, query: "", pinned: false, day: false, target: none, browse: make([]Part, 0), favorites: false, items: make([]Track, 0), id: none, likes: make([]string, 0), filter: "all", shuffle: false, loop: "off", rate: 1.0, gain: 0.72, muted: false, sheet: false, full: false, status: "empty", auto: false, position: 0.0, duration: 0.0, notice: none, light: 0.5, chrome: true, hud: none, tap: none, drag: none, audio_list: make([]Part, 0), sub_list: make([]Part, 0), audio: -1, sub: -1, results: make([]Part, 0), language: "en", configured: false, request: "en", attached: none, picker: none, panel: none, message_: none, history: make([]string, 0), remaining: none, playing_video: false, sleeve: none, scrub: none, seek_until: 0.0, frame: none, maximized: false }
+}
+
+main() {
+    version("0.10.0")
+    app_begin()
     on_view() callback { view(app_model!, screen_box(), safe_box()) }
     on_message() callback |event: Msg| { app_model = update(app_model!, event) }
     assets("examples/sona/assets")

@@ -197,7 +197,7 @@ update(s: Report, event: Msg) -> Report {
         selection()
         return s
     }
-    if event.tag == "choose" {
+    if event.tag == "choose" && event.parts.len == 1 {
         kind = event.parts[0].s
         r1 = if kind == "file" { open_document(["txt", "md"]) } else { if kind == "folder" { choose_folder() } else { if kind == "table" { open_document(["csv"]) } else { if kind == "csv" { save_document("Tally.csv") } else { if kind == "pdf" { save_document("Tally.pdf") } else { if kind == "save" { save_document("Tally.txt") } else { true } } } } } }
         if r1 {
@@ -206,7 +206,7 @@ update(s: Report, event: Msg) -> Report {
         }
         return Report { mode: s.mode, summary: s.summary, source: s.source, preview: s.preview, status: "Dialog unavailable" }
     }
-    if event.tag == "timer" && event.parts[0].s == "picker" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "picker" {
         result = selection()
         if result == none {
             return s
@@ -217,28 +217,28 @@ update(s: Report, event: Msg) -> Report {
         cancel_timer("picker")
         return Report { mode: none, summary: s.summary, source: s.source, preview: s.preview, status: if result?.what == "cancelled" { "Cancelled" } else { "Selection unavailable" } }
     }
-    if event.tag == "worker" && event.parts[0].s == "save" && event.parts[1].s == "done" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "save" && event.parts[1].s == "done" {
         saved = event.parts[2]
         if is_true(saved) {
             return Report { mode: none, summary: s.summary, source: s.source, preview: s.preview, status: "Report saved" }
         }
     }
-    if event.tag == "worker" && event.parts[0].s == "save" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "save" {
         return Report { mode: none, summary: s.summary, source: s.source, preview: s.preview, status: "Choose a new report file" }
     }
-    if event.tag == "worker" && event.parts[0].s == "table" && event.parts[1].s == "done" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[0].s == "table" && event.parts[1].s == "done" {
         message_ = event.parts[2]
         if is_text(message_) {
             return Report { mode: none, summary: s.summary, source: s.source, preview: s.preview, status: message_.s }
         }
     }
-    if event.tag == "worker" && event.parts[2].parts.len == 2 && event.parts[1].s == "done" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[2].parts.len == 2 && event.parts[1].s == "done" {
         key = event.parts[0].s
         path = event.parts[2].parts[0].s
         counts = rows_of(event.parts[2].parts[1])
         return refresh(Report { mode: none, summary: counts, source: path, preview: s.preview, status: if key == "folder" { "Top level only" } else { if key == "table" { "Includes the header row" } else { "UTF-8 text" } } })
     }
-    if event.tag == "worker" {
+    if event.tag == "worker" && event.parts.len == 3 {
         return Report { mode: none, summary: s.summary, source: s.source, preview: s.preview, status: "Couldn’t read selection" }
     }
     if event.tag == "preview" {
@@ -249,7 +249,7 @@ update(s: Report, event: Msg) -> Report {
         id = open_window("Tally", 320, 144)
         return if id != none { refresh(Report { mode: s.mode, summary: s.summary, source: s.source, preview: id, status: s.status }) } else { Report { mode: s.mode, summary: s.summary, source: s.source, preview: s.preview, status: "Preview unavailable" } }
     }
-    if event.tag == "window" {
+    if event.tag == "window" && event.parts.len == 4 {
         id_2 = event.parts[0].n
         kind = event.parts[1].s
         a = event.parts[2].n
@@ -307,8 +307,12 @@ view(s: Report) {
     }
 }
 
-main() {
+app_begin() {
     app_model = Report { mode: none, summary: none, source: none, preview: none, status: "Choose text, CSV or a folder" }
+}
+
+main() {
+    app_begin()
     on_view() callback { view(app_model!) }
     on_message() callback |event: Msg| { app_model = update(app_model!, event) }
     taps = os_getenv("MOI_DUMP")

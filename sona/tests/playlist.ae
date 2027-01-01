@@ -1,0 +1,46 @@
+// Sona's playlists. His reads and writes text; the port's reads and writes
+// files, and a name in a playlist counts only where there is such a file, so
+// here there are some. A Windows path and a document of Android's providers
+// are written as his are, and not read back: neither names a file here.
+// From moi's examples/sona/tests/playlist.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.fs
+import std.spec
+import moi_ui (*)
+import sona
+
+never() -> bool { return false }
+
+made(path: string, text: string) { spec.assert_str_eq(fs.write(path, text), "", path) }
+
+// The names a playlist gives, with | after each
+named(path: string) -> string {
+    out = ""
+    for p in sona.load_music(path, never).parts { out = "${out}${p.s}|" }
+    return out
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "Sona's playlists") {
+        spec.it("local and Unicode names") callback {
+            fs.mkdir_p("here/Music")
+            fs.mkdir_p("here/Album")
+            files = ["C:\\Music\\Déjà vu.mp3", "content://local/document/1", "here/Music/آهنگ.flac"]
+            spec.assert_true(sona.save_music("here/all.m3u", files), "written")
+            text, err = fs.read("here/all.m3u")
+            spec.assert_str_eq(err, "", "")
+            spec.assert_str_eq(text, "#EXTM3U\nC:\\Music\\Déjà vu.mp3\ncontent://local/document/1\nhere/Music/آهنگ.flac\n", "a name a line")
+            for name in ["Music/آهنگ.flac", "Album/Intro.ogg", "Track.MP3", "list.m3u"] { made("here/${name}", "") }
+            made("here/song.m3u", "#EXTM3U\nMusic/آهنگ.flac\n")
+            spec.assert_str_eq(named("here/song.m3u"), "here/Music/آهنگ.flac|", "a Persian name")
+            made("here/mixed.m3u", "\u{feff}#EXTM3U\r\n#EXTINF:-1,Intro\r\nAlbum/Intro.ogg\r\n\nTrack.MP3\n#EXTVLCOPT:foo\nhttps://example.org/a.mp3\n\\\\share\\x.flac\nlist.m3u")
+            spec.assert_str_eq(named("here/mixed.m3u"), "here/Album/Intro.ogg|here/Track.MP3|", "the two that are music and are here")
+            spec.assert_str_eq(sona.h_stem("Episode.S01E02.MKV"), "Episode.S01E02", "")
+            spec.assert_false(sona.h_local_path("bad\ninjection.mp3"), "a name on two lines")
+        }
+    }
+    return spec.run_summary(fw)
+}

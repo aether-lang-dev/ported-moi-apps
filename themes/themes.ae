@@ -22,11 +22,11 @@ initial_value() -> Settings {
 }
 
 update(model: Settings, event: Msg) -> Settings {
-    if event.tag == "palette" {
+    if event.tag == "palette" && event.parts.len == 1 {
         choice = event.parts[0].s
         return Settings { palette: choice, name: model.name, square: model.square, large: model.large }
     }
-    if event.tag == "rename" {
+    if event.tag == "rename" && event.parts.len == 1 {
         text = event.parts[0].s
         return Settings { palette: model.palette, name: text, square: model.square, large: model.large }
     }
@@ -104,9 +104,13 @@ view(model: Settings) {
     }
 }
 
-main() {
+app_begin() {
     app_initial = initial_value()
     app_model = app_initial!
+}
+
+main() {
+    app_begin()
     on_view() callback { view(app_model!) }
     on_message() callback |event: Msg| { app_model = update(app_model!, event) }
     taps = os_getenv("MOI_DUMP")

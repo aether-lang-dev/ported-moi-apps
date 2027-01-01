@@ -1,0 +1,140 @@
+// Sona's Library and its menus over the player. His are mounted by
+// themselves and these in Sona's own window, at the same two sizes. In the
+// port a panel is where it goes at once and only the dimming of the player
+// takes its time, so it is the dimming that is stopped half way here, and
+// his cards that grow and shrink with their list are not.
+// From moi's examples/sona/tests/sheet.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import moi_ui (*)
+import sona
+
+near(a: float, b: float, why: string) { spec.assert_near(a, b, 0.000001, why) }
+
+// The part of a screen a panel hides, as x y width height; "" for none
+hidden(panel: Bounds, whole: Bounds) -> string {
+    b = sona.covered_area(panel, whole)
+    if b == none { return "" }
+    return "${num(b!.x)} ${num(b!.y)} ${num(b!.width)} ${num(b!.height)}"
+}
+
+var shown: sona.Deck? = none
+
+// The player with a track in it, and its library open or not
+deck(open: bool) -> sona.Deck {
+    d = sona.add_sources(sona.app_model!, ["A.mp3", "B.mp3"])
+    d.status = "paused"
+    d.sheet = open
+    return d
+}
+
+mount(w: int, h: int, d: sona.Deck) {
+    shown = d
+    whole = bounds(0.0, 0.0, w as float, h as float)
+    screen(w, h) callback { sona.view(shown!, whole, whole) }
+}
+
+show(d: sona.Deck) {
+    shown = d
+    whole = bounds(0.0, 0.0, screen_place("stage").width, screen_place("stage").height)
+    screen_again() callback { sona.view(shown!, whole, whole) }
+}
+
+dimming() -> float { return root_animation("sheet") }
+
+main() {
+    fw = spec.init()
+    sona.app_begin()
+    spec.describe(fw, "Sona's sheet") {
+        spec.it("only the solid part of a moving Library panel can hide the player") callback {
+            whole = bounds(0.0, 0.0, 360.0, 720.0)
+            panel = bounds(8.0, 20.0, 344.0, 680.0)
+            spec.assert_str_eq(hidden(panel, whole), "10 48 340 624", "")
+            spec.assert_str_eq(hidden(bounds(8.0, 480.0, 344.0, 680.0), whole), "10 508 340 212", "")
+            spec.assert_str_eq(hidden(bounds(320.0, 0.0, 420.0, 720.0), whole), "322 28 38 664", "")
+            spec.assert_str_eq(hidden(panel, bounds(30.0, 88.0, 300.0, 170.0)), "30 88 300 170", "")
+            spec.assert_str_eq(hidden(panel, bounds(8.0, 20.0, 344.0, 28.0)), "", "")
+            spec.assert_str_eq(hidden(bounds(8.0, 700.0, 344.0, 680.0), whole), "", "")
+            spec.assert_str_eq(hidden(bounds(360.0, 0.0, 420.0, 720.0), whole), "", "")
+            spec.assert_str_eq(hidden(bounds(8.0, 10.0, 344.0, 42.0), whole), "", "")
+        }
+        spec.it("the Library comes and goes, interrupted, and with reduced motion") callback {
+            for wide in [false, true] {
+                w = if wide { 1040 } else { 360 }
+                h = if wide { 762 } else { 720 }
+                mount(w, h, deck(false))
+                away = screen_place("shelf")
+                spec.assert_true(if wide { away.x > 1040.0 } else { away.y > 720.0 }, "${w}: out of the window")
+                spec.assert_false(screen_usable("shelf/close"), "${w}: and not to be used")
+                near(dimming(), 0.0, "${w}: nothing dim")
+                show(deck(true))
+                here = screen_place("shelf")
+                spec.assert_true(here.x >= 0.0 && here.x + here.width <= w as float && here.y >= 0.0 && here.y + here.height <= h as float, "${w}: in the window")
+                spec.assert_true(screen_usable("shelf/close"), "${w}: to be used")
+                near(dimming(), 0.0, "${w}: no time has gone by")
+                spec.assert_true(screen_advance(0.072), "${w}: on its way")
+                half = dimming()
+                spec.assert_true(0.0 < half && half < 1.0, "${w}: part of the way")
+                show(deck(false))
+                near(dimming(), half, "${w}: turned back from there")
+                spec.assert_false(screen_usable("shelf/close"), "${w}: not to be used as it goes")
+                screen_advance(0.15)
+                spec.assert_true(dimming() < half, "${w}: on its way back")
+                show(deck(true))
+                screen_advance(0.25)
+                near(dimming(), 1.0, "${w}: all the way")
+                screen_reduced_motion(true)
+                show(deck(false))
+                near(dimming(), 0.0, "${w}: at once")
+            }
+        }
+        spec.it("a press outside the Library closes it, and the player has the press when it is closed") callback {
+            for wide in [false, true] {
+                w = if wide { 1040 } else { 360 }
+                h = if wide { 762 } else { 720 }
+                mount(w, h, deck(true))
+                spec.assert_false(screen_usable("play"), "${w}: nothing under it is to be used")
+                scrim = screen_place("scrim")
+                near(scrim.width, w as float, "${w}: as wide as the window")
+                near(scrim.height, h as float, "${w}: and as high")
+                spec.assert_str_eq(screen_press(4.0, 4.0).tag, "back", "${w}: outside")
+                show(deck(false))
+                spec.assert_false(screen_has("scrim"), "${w}: gone")
+                spec.assert_str_eq(screen_tap("play").tag, "play", "${w}: the player's again")
+            }
+        }
+        spec.it("a menu keeps the player from the keyboard and gives it back") callback {
+            for wide in [false, true] {
+                w = if wide { 1040 } else { 360 }
+                h = if wide { 762 } else { 720 }
+                mount(w, h, deck(false))
+                screen_key("tab")
+                i = 0
+                while !screen_focused("play") && i < 40 {
+                    screen_key("tab")
+                    i = i + 1
+                }
+                spec.assert_true(screen_focused("play"), "${w}: Tab comes to it")
+                open = deck(false)
+                open.panel = "order"
+                show(open)
+                spec.assert_false(screen_focused("play"), "${w}: the menu has the keyboard")
+                spec.assert_false(screen_usable("play"), "${w}: and the presses")
+                spec.assert_str_eq(screen_press(8.0, 8.0).tag, "dismiss", "${w}: outside it")
+                spec.assert_str_eq(screen_press((w - 2) as float, (h - 2) as float).tag, "dismiss", "${w}: the other corner")
+                card = screen_place("options")
+                spec.assert_str_eq(screen_press(card.x + 40.0, card.y + 30.0).tag, "", "${w}: its heading is no button")
+                spec.assert_str_eq(screen_tap("options/close").tag, "dismiss", "${w}: closed")
+                near(screen_place("options/close").y, card.y + 14.0, "${w}: the button is in the card")
+                near(screen_place("menu-body").y, card.y + 96.0, "${w}: the list under its heading")
+                near(screen_place("menu-body").height, card.height - 116.0, "${w}: as high as there is room")
+                show(deck(false))
+                spec.assert_true(screen_focused("play"), "${w}: the keyboard is where it was")
+                spec.assert_str_eq(screen_tap("play").tag, "play", "${w}: and the presses go to it")
+            }
+        }
+    }
+    return spec.run_summary(fw)
+}

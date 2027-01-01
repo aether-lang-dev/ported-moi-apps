@@ -41,7 +41,7 @@ update(s: Screen, event: Msg) -> Screen {
         }
         return finish(state)
     }
-    if event.tag == "timer" && event.parts[0].s == "preview" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "preview" {
         t = camera_status()
         return if t == "pending" { s } else { if t == "ready" { if camera_update() { Screen { mode: "preview", frame: 1 + s.frame } } else { s } } else { finish(camera_status()) } }
     }
@@ -104,9 +104,13 @@ view(s: Screen) {
     }
 }
 
-main() {
+app_begin() {
     app_photos = photos_value()
     app_model = Screen { mode: "idle", frame: 0 }
+}
+
+main() {
+    app_begin()
     on_view() callback { view(app_model!) }
     on_message() callback |event: Msg| { app_model = update(app_model!, event) }
     taps = os_getenv("MOI_DUMP")

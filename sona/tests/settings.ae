@@ -1,0 +1,55 @@
+// What Sona keeps of its settings, and what it refuses to take for them.
+// From moi's examples/sona/tests/settings.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import moi_ui (*)
+import moi_settings
+import sona
+
+kept() -> sona.Deck {
+    d = sona.app_model!
+    likes = make([]string, 0)
+    likes.push("hello")
+    d.likes = likes
+    d.pinned = true
+    d.folder = "Music"
+    return d
+}
+
+decoded(text: string) -> moi_settings.Entry[] { return moi_settings.decode(sona.h_preferences(), text) }
+
+same(text: string, d: sona.Deck) -> bool { return moi_settings.same_entries(decoded(text), sona.settings_of(d)) }
+
+refused(text: string) -> bool {
+    try {
+        decoded(text)
+        return false
+    } catch _why { return true }
+}
+
+main() {
+    fw = spec.init()
+    sona.app_begin()
+    spec.describe(fw, "Sona's settings") {
+        spec.it("restored without starting playback or reapplying a user action") callback {
+            d = kept()
+            spec.assert_true(same(moi_settings.encode(sona.h_preferences(), sona.settings_of(d)), d), "written and read")
+            quiet = sona.app_model!
+            quiet.gain = 0.7
+            spec.assert_true(same("(() .7)", quiet), "as the first Sona wrote them")
+            spec.assert_true(same("((\"hello\") .72 #f #t \"Music\")", d), "as the next ones did")
+            spec.assert_true(refused("(moi-settings 2 ())"), "a later version's")
+            louder = d
+            louder.gain = 0.5
+            louder.sheet = true
+            spec.assert_false(sona.settings_changed(d, louder), "the volume is saved as it settles")
+            day = d
+            day.day = true
+            spec.assert_true(sona.settings_changed(d, day), "day")
+            for bad in ["(() .7) junk", "((", "((1) .8)", "(() 2)", "(() .4 #t #t 88)", "(() .5 1 #t #f)"] { spec.assert_true(refused(bad), bad) }
+        }
+    }
+    return spec.run_summary(fw)
+}

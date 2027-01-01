@@ -97,7 +97,7 @@ update(p: Progress, event: Msg) -> Progress {
         cancel_work("primes")
         return Progress { state: "cancelled", received: p.received, primes: p.primes, run: p.run }
     }
-    if event.tag == "partial" {
+    if event.tag == "partial" && event.parts.len == 2 {
         run = event.parts[0].n
         n = event.parts[1].n
         if p.state == "working" && p.run == run {
@@ -137,10 +137,14 @@ view(p: Progress) {
     }
 }
 
-main() {
+app_begin() {
     app_chunk = chunk_value()
     app_batches = batches_value()
     app_model = Progress { state: "ready", received: 0, primes: 0, run: 0 }
+}
+
+main() {
+    app_begin()
     on_view() callback { view(app_model!) }
     on_message() callback |event: Msg| { app_model = update(app_model!, event) }
     taps = os_getenv("MOI_DUMP")

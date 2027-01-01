@@ -59,11 +59,11 @@ step(page: Page, event: Msg) -> Page {
     if event.tag == "start" {
         return edit(page, page.text)
     }
-    if event.tag == "edit" {
+    if event.tag == "edit" && event.parts.len == 1 {
         text = event.parts[0].s
         return edit(page, text)
     }
-    if event.tag == "worker" && event.parts[2].parts.len == 3 && event.parts[0].s == "describe-text" && event.parts[1].s == "done" {
+    if event.tag == "worker" && event.parts.len == 3 && event.parts[2].parts.len == 3 && event.parts[0].s == "describe-text" && event.parts[1].s == "done" {
         text = event.parts[2].parts[0].s
         summary = event.parts[2].parts[1].s
         codes = event.parts[2].parts[2].s
@@ -75,7 +75,7 @@ step(page: Page, event: Msg) -> Page {
 }
 
 settled(_unused: Page, event: Msg) -> bool {
-    if event.tag == "timer" && event.parts[0].s == "settle" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "settle" {
         return true
     }
     return false
@@ -142,9 +142,13 @@ view(page: Page, area: Bounds) {
     }
 }
 
-main() {
+app_begin() {
     app_initial = initial_value()
     app_model = app_initial!
+}
+
+main() {
+    app_begin()
     on_view() callback { view(app_model!, safe_box()) }
     on_message() callback |event: Msg| { app_model = update(app_model!, event) }
     taps = os_getenv("MOI_DUMP")

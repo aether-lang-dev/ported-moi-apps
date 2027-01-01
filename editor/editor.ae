@@ -25,7 +25,7 @@ initial_value() -> string[] {
 }
 
 update(model: string[], event: Msg) -> string[] {
-    if event.tag == "change" {
+    if event.tag == "change" && event.parts.len == 2 {
         index = event.parts[0].n
         value = event.parts[1].s
         next = copy_texts(model)
@@ -89,9 +89,13 @@ view(model: string[]) {
     }
 }
 
-main() {
+app_begin() {
     app_initial = initial_value()
     app_model = app_initial
+}
+
+main() {
+    app_begin()
     on_view() callback { view(app_model) }
     on_message() callback |event: Msg| { app_model = update(app_model, event) }
     taps = os_getenv("MOI_DUMP")

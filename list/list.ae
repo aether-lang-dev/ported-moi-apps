@@ -22,7 +22,7 @@ items_value() -> int[] {
 }
 
 update(selection: int?, event: Msg) -> int? {
-    if event.tag == "pick" {
+    if event.tag == "pick" && event.parts.len == 1 {
         item = event.parts[0].n
         return item
     }
@@ -52,8 +52,12 @@ view(selection: int?) {
     }
 }
 
-main() {
+app_begin() {
     app_items = items_value()
+}
+
+main() {
+    app_begin()
     on_view() callback { view(app_model) }
     on_message() callback |event: Msg| { app_model = update(app_model, event) }
     taps = os_getenv("MOI_DUMP")

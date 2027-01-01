@@ -1,0 +1,39 @@
+// The blurred cover behind Sona's player.
+// From moi's examples/sona/tests/background.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import moi_ui (*)
+import sona
+
+red(pixels: byte[], x: int, y: int) -> int { return pixels[4 * (x + y * 160)] as int }
+
+main() {
+    fw = spec.init()
+    sona.app_begin()
+    spec.describe(fw, "Sona's background") {
+        spec.it("two sharp bands make a smooth change with no seams") callback {
+            side = sona.cover_side_value()
+            small = sona.backdrop_side_value()
+            spec.assert_eq(small, 160, "as red has it")
+            pixels = make([]byte, 4 * side * side)
+            for i in 0..pixels.len { pixels[i] = 255 as byte }
+            for y in 0..side { for x in 0..(side / 2) { pixels[4 * (x + y * side)] = 0 as byte } }
+            blurred = sona.blurred_cover(pixels)
+            spec.assert_eq(blurred.len, 4 * small * small, "")
+            spec.assert_eq(red(blurred, 0, 0), 0, "the left")
+            spec.assert_eq(red(blurred, small - 1, 0), 255, "the right")
+            middle = red(blurred, small / 2, 0)
+            spec.assert_true(90 < middle && middle < 165, "the middle")
+            for x in 1..small {
+                step = red(blurred, x, 0) - red(blurred, x - 1, 0)
+                spec.assert_true(0 <= step && step <= 12, "smooth at ${x}")
+                spec.assert_eq(red(blurred, x, 0), red(blurred, x, small - 1), "the same at the foot, at ${x}")
+            }
+            spec.assert_eq(blurred[3] as int, 255, "nothing seen through")
+            spec.assert_eq(pixels[4 * (side / 2 - 1)] as int, 0, "the cover is as it was")
+        }
+    }
+    return spec.run_summary(fw)
+}

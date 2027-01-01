@@ -50,11 +50,11 @@ update(mode: string, event: Msg) -> string {
         }
         return mode
     }
-    if event.tag == "unit" {
+    if event.tag == "unit" && event.parts.len == 1 {
         next_2 = event.parts[0].s
         return next_2
     }
-    if event.tag == "amount" {
+    if event.tag == "amount" && event.parts.len == 1 {
         n = event.parts[0].n
         amount_set(mode, n)
         return mode

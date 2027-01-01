@@ -7,12 +7,13 @@ of this file, and his own tests of the app, in Aether.
 
 Moi's examples have tests of their own, in `examples/<app>/tests`. Those
 ported are in `<app>/tests/`, with his cases and his expected values, and
-`port.sh` runs them before it compares the two apps. So far that is four of
-his 17 files: `characters`, `palette`, `tasks`, and one of `tally`'s two.
-They were written by hand; the translator does not make them.
+`port.sh` runs them before it compares the two apps. All 17 of his files are
+there, for eight apps. They were written by hand; the translator does not
+make them.
 
 A test imports the port itself (`import tasks`), so what it calls is the code
-the app runs. Where his mounts a view with `moi/test/screen`, the port's uses
+the app runs: `tasks.app_begin()` first, for an app with values it works out
+as it starts. Where his mounts a view with `moi/test/screen`, the port's uses
 the runtime's `screen`, which lays a view out with no window and presses it:
 
 ```aether
@@ -23,10 +24,28 @@ m = screen_tap("icon-button#0")    // favorite 42
 ```
 
 What is sent goes to the test and not to the app. `screen_again` shows the
-next view in the same screen. There is no word yet for letting an animation
-run on (his `screen/advance!`), for dragging, or for comparing pixels.
+next view in the same screen, `screen_advance(0.1)` lets a tenth of a second
+go by for the values the view animates, and `screen_await("primes")` waits
+for what work or a source sends. There is no word yet for dragging, or for
+comparing pixels.
 
-Each was seen to fail on a port broken on purpose.
+Each was seen to fail on a port broken on purpose. They found three things
+that comparing the apps had not: Sona ended when it was given a file with no
+dot in its name, a message with more or less in it than its arm names was
+taken or ended the app where moi passes it by, and a form in error did not
+put the keyboard in the first field that is wrong.
+
+What of his is not in them, which each says at its top:
+
+- `collection` and `apply-names` of Sona, which its app never calls, so the
+  translator leaves them out.
+- Where Sona's picture is in its frame and its sleeve on its disc, and which
+  side Folio's Save is on in Persian: the port has those written out in the
+  views, which the comparison below is of.
+- Panels half way in, and menus that grow with their list: the port's are
+  there at once. The dimming behind them is stopped half way instead.
+- In Sona's library, a folder inside itself and one file met twice.
+- Relay's channel that holds nothing: the least the port's holds is one.
 
 ## Side by side
 

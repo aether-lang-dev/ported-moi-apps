@@ -1,0 +1,213 @@
+// Sona's player: its times, the queue, videos and what a tap on one does.
+// Two of his functions are written out in the port where they are called:
+// the toolbar's is asked of the toolbar itself, and where a picture is in
+// its frame, and a sleeve on its disc, are not here. Nor are two that the
+// app never calls: collection and apply-names.
+// From moi's examples/sona/tests/model.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import moi_ui (*)
+import sona
+
+song(source: string, title: string, artist: string, art: int, seconds: float, album: string) -> sona.Track {
+    return sona.Track { source: source, title: title, artist: artist, art: art, is_video: art > 3, seconds: seconds, bundled: true, album: album }
+}
+
+samples() -> sona.Track[] {
+    out = make([]sona.Track, 0)
+    out.push(song("0.m4a", "Afterglow", "Arden Vale", 0, 71.0, "Salt Air"))
+    out.push(song("1.m4a", "Night Drive", "Neon Atlas", 1, 64.0, "Night Drive"))
+    out.push(song("2.m4a", "Soft Focus", "Mira Sol", 2, 62.0, "Quiet"))
+    out.push(song("3.m4a", "Low Tide", "Arden Vale", 3, 69.0, "Salt Air"))
+    out.push(song("4.mp4", "Orbit", "Neon Atlas", 4, 20.0, "Motion"))
+    out.push(song("5.mp4", "Solar Bloom", "Mira Sol", 5, 20.0, "Motion"))
+    return out
+}
+
+demo_deck() -> sona.Deck {
+    d = sona.app_model!
+    d.items = samples()
+    d.catalog = samples()
+    d.id = "0.m4a"
+    return d
+}
+
+near(a: float, b: float, why: string) { spec.assert_near(a, b, 0.000001, why) }
+
+mode_is(d: sona.Deck, word: string) -> bool { return same_part(sona.player_key_mode(d), symbol_part(word)) }
+
+main() {
+    fw = spec.init()
+    sona.app_begin()
+    spec.describe(fw, "Sona's player") {
+        spec.it("time formatting") callback {
+            spec.assert_str_eq(sona.timecode(0.0), "0:00", "")
+            spec.assert_str_eq(sona.timecode(63.9), "1:03", "")
+            spec.assert_str_eq(sona.timecode(3787.6), "1:03:07", "")
+        }
+        spec.it("what plays and what is next") callback {
+            blank = sona.app_model!
+            spec.assert_eq(blank.items.len, 0, "nothing at first")
+            spec.assert_true(sona.current(blank) == none, "and nothing playing")
+            d = demo_deck()
+            preview = d
+            preview.position = 15.0
+            preview.scrub = 39.0
+            near(sona.display_position(preview), 39.0, "where it is dragged to")
+            let_go = preview
+            let_go.scrub = none
+            near(sona.display_position(let_go), 15.0, "where it is")
+            near(sona.display_position(sona.show_item(preview, samples()[1], true)), 0.0, "another starts at its start")
+            spec.assert_str_eq(sona.sequence_step(d, 1, false)!.id!, "1.m4a", "the next")
+            last = sona.show_item(d, samples()[5], true)
+            spec.assert_true(sona.sequence_step(last, 1, true) == none, "nothing after the last")
+            one = d
+            one.loop = "one"
+            spec.assert_str_eq(sona.sequence_step(one, 1, true)!.id!, "0.m4a", "the same again by itself")
+            spec.assert_str_eq(sona.sequence_step(one, 1, false)!.id!, "1.m4a", "but the next when asked")
+            mixed = d
+            mixed.shuffle = true
+            shuffled = sona.sequence_step(mixed, 1, false)!
+            spec.assert_true(shuffled.id! != "0.m4a", "another")
+            spec.assert_str_eq(sona.sequence_step(shuffled, -1, false)!.id!, "0.m4a", "and back to the one before")
+            spec.assert_eq(d.likes.len, 0, "none liked")
+            spec.assert_eq(sona.toggle_like(d).likes.len, 1, "one liked")
+        }
+        spec.it("files added") callback {
+            d = demo_deck()
+            spec.assert_eq(sona.add_sources(d, make([]string, 0)).items.len, 6, "none added")
+            loaded = sona.add_sources(d, ["content://x/Music%2FBlue%20hour.mp3", "C:\\Videos\\a.b.MP4", "C:\\Videos\\a.b.MP4"])
+            spec.assert_eq(loaded.items.len, 8, "each once")
+            spec.assert_str_eq(sona.current(loaded)!.title, "Blue hour", "a name that was encoded")
+            spec.assert_str_eq(sona.adjacent(loaded, 1).title, "a.b", "only the last dot is an ending's")
+            spec.assert_true(sona.adjacent(loaded, 1).is_video, "a video")
+            learnt = sona.learn_format(loaded, 21.0, true)
+            spec.assert_true(sona.current(learnt)!.is_video, "one the player says is a video")
+        }
+        spec.it("a document with no name of its own, and covers") callback {
+            d = demo_deck()
+            local = sona.add_sources(d, ["content://media/135", "C:\\Videos\\Arrival%20Final.mp4"])
+            spec.assert_str_eq(sona.adjacent(local, 1).title, "Arrival%20Final", "a file's name is as it is")
+            named = sona.learn_format(local, 27.0, true)
+            near(sona.current(named)!.seconds, 27.0, "how long it is")
+            spec.assert_true(sona.current(named)!.is_video, "a video")
+            spec.assert_true(sona.current(local)!.art == none, "no cover")
+            covered = sona.apply_covers(local, [list_part([text_part("content://media/135"), int_part(77)])])
+            spec.assert_eq(sona.current(sona.learn_format(covered, 12.0, false))!.art ?? -1, 77, "a cover is kept")
+            sleeve = sona.apply_sleeve(covered, "content://media/135", [1, 2])
+            spec.assert_eq(sleeve.sleeve!.len, 2, "a sleeve")
+            switched = sona.sequence_step(sleeve, 1, false)!
+            spec.assert_true(sona.apply_sleeve(switched, "content://media/135", [3, 2]).sleeve == none, "one that comes too late")
+        }
+        spec.it("speeds") callback {
+            near(sona.next_speed(0.75), 1.0, "")
+            near(sona.next_speed(1.0), 1.25, "")
+            near(sona.next_speed(2.0), 0.75, "")
+            near(sona.next_speed(1.1), 1.0, "one it does not have")
+        }
+        spec.it("video controls") callback {
+            film = demo_deck()
+            film.duration = 31.0
+            film.position = 4.0
+            film.full = true
+            right = list_part([text_part("right"), float_part(1.0)])
+            spec.assert_true(sona.double_tap(right, "right", 1.25), "twice")
+            spec.assert_false(sona.double_tap(right, "left", 1.15), "on two sides")
+            spec.assert_false(sona.double_tap(right, "right", 1.34), "too late")
+            near(sona.seek_offset(film, "left"), 0.0, "back to the start")
+            near(sona.seek_offset(film, "right"), 14.0, "ten on")
+            late = film
+            late.position = 30.0
+            near(sona.seek_offset(late, "right"), 31.0, "no further than the end")
+            drag = sona.adjust_video(film, "left", 0.2, "drag")
+            near(drag.light, 0.7, "lighter")
+            near(sona.adjust_video(drag, "left", 0.25, "drag-end").light, 0.75, "from where the drag began")
+            near(sona.adjust_video(film, "right", 1.0, "wheel").gain, 1.0, "no louder")
+            near(sona.adjust_video(film, "right", -1.0, "drag-end").gain, 0.0, "no quieter")
+        }
+        spec.it("video thirds use the picture's midpoint") callback {
+            xs = [70, 299, 300, 499, 500, 701]
+            zones = ["left", "left", "center", "center", "right", "right"]
+            for i in 0..xs.len { spec.assert_str_eq(sona.video_zone(xs[i] as float, 400.0, 600.0), zones[i], "${xs[i]}") }
+        }
+        spec.it("windowed F and fullscreen bindings yield to dialogs and typing") callback {
+            video = sona.app_model!
+            video.playing_video = true
+            video.status = "playing"
+            spec.assert_true(mode_is(video, "windowed"), "playing")
+            paused = video
+            paused.status = "paused"
+            spec.assert_true(mode_is(paused, "windowed"), "paused")
+            full = video
+            full.full = true
+            spec.assert_true(same_part(sona.player_key_mode(full), bool_part(true)), "all the keys")
+            music = video
+            music.playing_video = false
+            spec.assert_true(same_part(sona.player_key_mode(music), no_part()), "no video")
+            sheet = video
+            sheet.sheet = true
+            spec.assert_true(same_part(sona.player_key_mode(sheet), no_part()), "the library is open")
+            picking = video
+            picking.picker = "subtitle"
+            spec.assert_true(same_part(sona.player_key_mode(picking), no_part()), "a dialog is up")
+            menu = full
+            menu.panel = "audio-tracks"
+            spec.assert_true(same_part(sona.player_key_mode(menu), no_part()), "a menu is open")
+        }
+        spec.it("the toolbar keeps Play centered in its end cap") callback {
+            widths = [182, 292, 600, 1536, 265]
+            heights = [54, 54, 54, 54, 48]
+            for i in 0..widths.len {
+                w = widths[i] as float
+                h = heights[i] as float
+                d = demo_deck()
+                d.items[0].bundled = false
+                d.full = heights[i] == 54
+                screen(widths[i], heights[i]) callback { size(fixed(w), fixed(h)) { sona.cinema_controls(d, w) } }
+                play = screen_place("play")
+                shrink = screen_place("shrink")
+                near(play.x + 0.5 * play.width, 0.5 * h, "${w}: in the middle of the cap")
+                spec.assert_true(play.x >= (if heights[i] == 54 { 5.0 } else { 2.0 }), "${w}: clear of the edge")
+                near(w - shrink.x - shrink.width, play.x, "${w}: as far in at the other end")
+                near(play.y + 0.5 * play.height, 0.5 * h, "${w}: half way down")
+                buttons = make([]Bounds, 0)
+                if d.full { buttons.push(screen_place("audio-tracks")) }
+                buttons.push(screen_place("tracks"))
+                buttons.push(shrink)
+                before = play
+                for b in buttons {
+                    spec.assert_true(b.x >= before.x + before.width - 0.000001, "${w}: none over another")
+                    before = b
+                }
+            }
+        }
+        spec.it("taps, safe toolbar and display ownership") callback {
+            video = sona.app_model!
+            video.playing_video = true
+            video.status = "playing"
+            spec.assert_str_eq(sona.tap_action(video, "center", 1.0), "controls", "")
+            for full in [false, true] {
+                tapped = video
+                tapped.full = full
+                tapped.tap = list_part([text_part("center"), float_part(1.0)])
+                spec.assert_str_eq(sona.tap_action(tapped, "center", 1.1), "expand", "")
+                spec.assert_str_eq(sona.tap_action(tapped, "right", 1.1), "controls", "")
+                tapped.tap = list_part([text_part("left"), float_part(1.0)])
+                spec.assert_str_eq(sona.tap_action(tapped, "left", 1.2), "seek", "")
+            }
+            near(sona.toolbar_top(720.0, 0.0, 720.0), 662.0, "")
+            near(sona.toolbar_top(720.0, 12.0, 680.0), 638.0, "above what the system keeps")
+            spec.assert_true(sona.keep_display_awake(video, false), "a video playing")
+            spec.assert_false(sona.keep_display_awake(video, true), "put aside")
+            paused = video
+            paused.status = "paused"
+            spec.assert_false(sona.keep_display_awake(paused, false), "paused")
+            music = video
+            music.playing_video = false
+            spec.assert_false(sona.keep_display_awake(music, false), "music")
+        }
+    }
+    return spec.run_summary(fw)
+}

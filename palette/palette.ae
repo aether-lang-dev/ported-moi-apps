@@ -19,11 +19,11 @@ struct Palette { hue: int, shade: int, message_: string? }
 var app_model: Palette? = none
 
 select_color(m: Palette, event: Msg) -> Palette {
-    if event.tag == "pick" {
+    if event.tag == "pick" && event.parts.len == 1 {
         index = event.parts[0].n
         return Palette { hue: m.hue, shade: index, message_: none }
     }
-    if event.tag == "rotate" {
+    if event.tag == "rotate" && event.parts.len == 1 {
         delta = event.parts[0].n
         return Palette { hue: imod(m.hue + delta, 360), shade: m.shade, message_: none }
     }
@@ -91,9 +91,13 @@ view(m: Palette) {
     }
 }
 
-main() {
+app_begin() {
     app_ink = ink_value()
     app_model = Palette { hue: 165, shade: 2, message_: none }
+}
+
+main() {
+    app_begin()
     system_bars(false, false)
     on_view() callback { view(app_model!) }
     on_message() callback |event: Msg| { app_model = update(app_model!, event) }

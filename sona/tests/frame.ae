@@ -1,0 +1,48 @@
+// Sona's own title bar, and the version in the corner of its first page.
+// From moi's examples/sona/tests/frame.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import moi_ui (*)
+import sona
+
+near(a: float, b: float, why: string) { spec.assert_near(a, b, 0.000001, why) }
+
+main() {
+    fw = spec.init()
+    sona.app_begin()
+    spec.describe(fw, "Sona's frame") {
+        spec.it("the version stays inside the bottom left safe corner") callback {
+            for safe in [bounds(8.0, 24.0, 384.0, 680.0), bounds(32.0, 0.0, 720.0, 324.0), bounds(0.0, 62.0, 1440.0, 800.0)] {
+                box = sona.version_bounds(safe)
+                near(box.x - safe.x, 18.0, "")
+                near(safe.y + safe.height - (box.y + box.height), 10.0, "")
+                spec.assert_true(box.x + box.width <= safe.x + safe.width, "")
+            }
+        }
+        spec.it("window controls and title bar") callback {
+            // what a phone or the system's own title bar takes is not taken twice
+            whole = bounds(0.0, 0.0, 1040.0, 762.0)
+            safe = bounds(8.0, 24.0, 384.0, 680.0)
+            high = sona.frame_height_value() as float
+            same = sona.frame_content(none, false, safe)
+            near(same.y, 24.0, "no title bar of its own")
+            near(same.height, 680.0, "")
+            near(sona.frame_content("desktop", true, whole).height, 762.0, "full screen")
+            near(sona.frame_content("macos", false, safe).y, high, "")
+            near(high + sona.frame_content("macos", false, safe).height, 704.0, "")
+            near(sona.frame_content("desktop", false, whole).height, 762.0 - high, "")
+            // the narrowest player has some of its bar to be dragged by
+            for style in ["desktop", "macos"] {
+                spec.assert_true(400 - sona.frame_right(style) - sona.frame_left(style) >= 54, style)
+                spec.assert_true(sona.frame_right(style) >= sona.frame_actions_value() + sona.frame_controls(style) + 16, style)
+            }
+            spec.assert_eq(sona.frame_controls("macos"), 0, "the Mac has its own")
+            spec.assert_true(sona.frame_left("macos") >= 80, "and they are on the left")
+            spec.assert_eq(sona.frame_left("desktop"), 0, "")
+            spec.assert_true(sona.frame_controls("desktop") >= 120, "three of forty")
+        }
+    }
+    return spec.run_summary(fw)
+}

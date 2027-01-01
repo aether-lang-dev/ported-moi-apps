@@ -1,0 +1,59 @@
+// Tally's count of a CSV, and the CSV it writes of its counts.
+// From moi's examples/tally/tests/exports.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import std.string
+import moi_ui (*)
+import moi_csv
+import tally
+
+never() -> bool { return false }
+always() -> bool { return true }
+
+// Each row's cells with | after each
+told(rows: string[][]) -> string {
+    out = ""
+    for row in rows {
+        for cell in row { out = "${out}${cell}|" }
+        out = "${out} "
+    }
+    return out
+}
+
+refused(data: @keep byte[], stop: @keep fn) -> bool {
+    try {
+        tally.count_csv(data, stop)
+        return false
+    } catch why { return moi_csv.error_of(why) != none }
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "tally exports") {
+        spec.it("CSV counts logical records and the widest row, including a header") callback {
+            source = "name,value\r\n\"two\nlines\",3.3,V\r\n"
+            counts = tally.count_csv(string.bytes(source), never)
+            spec.assert_str_eq(told(counts), "Records|2| Max columns|3| ", "the counts")
+            spec.assert_str_eq(tally.row_label(counts[0]), "Records   2", "a row as it is shown")
+            text = tally.csv_text(counts, 1710892800 as long)
+            next = moi_csv.reader(string.bytes(text), 44, never)
+            rows = make([]string[], 0)
+            row = moi_csv.row(&next)
+            while row != none {
+                rows.push(row!)
+                row = moi_csv.row(&next)
+            }
+            spec.assert_str_eq(told(rows), "Date (UTC)|Metric|Count| 2024-03-20|Records|2| 2024-03-20|Max columns|3| ", "what is written, read again")
+        }
+        spec.it("empty input, cancellation and strict decoding make no partial counts") callback {
+            spec.assert_str_eq(told(tally.count_csv(string.bytes(""), never)), "Records|0| Max columns|0| ", "nothing in it")
+            spec.assert_true(refused(string.bytes("a"), always), "stopped")
+            bad = make([]byte, 1)
+            bad[0] = 255 as byte
+            spec.assert_true(refused(bad, never), "no UTF-8")
+        }
+    }
+    return spec.run_summary(fw)
+}

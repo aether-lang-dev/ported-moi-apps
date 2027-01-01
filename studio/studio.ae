@@ -36,18 +36,18 @@ today() -> int[] {
 }
 
 update(m: Plan, event: Msg) -> Plan {
-    if event.tag == "day" {
+    if event.tag == "day" && event.parts.len == 1 {
         v = ints_of(event.parts[0])
         return Plan { page: m.page, room: m.room, day: v, start: m.start, expanded: m.expanded, panel: m.panel, undo: m.undo, notice: m.notice }
     }
-    if event.tag == "time" {
+    if event.tag == "time" && event.parts.len == 1 {
         v_2 = event.parts[0].n
         return Plan { page: m.page, room: m.room, day: m.day, start: v_2, expanded: m.expanded, panel: m.panel, undo: m.undo, notice: m.notice }
     }
     if event.tag == "toggle" {
         return Plan { page: m.page, room: m.room, day: m.day, start: m.start, expanded: !m.expanded, panel: m.panel, undo: m.undo, notice: m.notice }
     }
-    if event.tag == "room" {
+    if event.tag == "room" && event.parts.len == 1 {
         v_3 = event.parts[0].s
         let r1: string? = none
         if !(v_3 == m.room) {
@@ -60,14 +60,14 @@ update(m: Plan, event: Msg) -> Plan {
         after_timer("dismiss", 2.0)
         return Plan { page: m.page, room: (m.undo ?? m.room), day: m.day, start: m.start, expanded: m.expanded, panel: m.panel, undo: none, notice: "Restored" }
     }
-    if event.tag == "timer" && event.parts[0].s == "dismiss" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "dismiss" {
         return Plan { page: m.page, room: m.room, day: m.day, start: m.start, expanded: m.expanded, panel: m.panel, undo: none, notice: none }
     }
-    if event.tag == "tab" {
+    if event.tag == "tab" && event.parts.len == 1 {
         v_3 = event.parts[0].s
         return Plan { page: v_3, room: m.room, day: m.day, start: m.start, expanded: false, panel: m.panel, undo: m.undo, notice: m.notice }
     }
-    if event.tag == "panel" {
+    if event.tag == "panel" && event.parts.len == 1 {
         v_4 = text_or_none(event.parts[0])
         return Plan { page: m.page, room: m.room, day: m.day, start: m.start, expanded: false, panel: v_4, undo: m.undo, notice: m.notice }
     }
@@ -220,10 +220,14 @@ view(m: Plan, screen: Bounds, safe: Bounds) {
     }
 }
 
-main() {
+app_begin() {
     app_rooms = rooms_value()
     g106 = today()
     app_model = Plan { page: "schedule", room: "loft", day: g106, start: 570, expanded: false, panel: none, undo: none, notice: none }
+}
+
+main() {
+    app_begin()
     on_view() callback { view(app_model!, screen_box(), safe_box()) }
     on_message() callback |event: Msg| { app_model = update(app_model!, event) }
     taps = os_getenv("MOI_DUMP")

@@ -1,0 +1,41 @@
+// Relay's count of primes, by two threads over one channel, and both stopped
+// while they wait to send. His takes what is sent itself; here it comes as
+// the app has it, by listen. His second channel holds nothing and this one
+// holds one, which is the least the port's do.
+// From moi's examples/relay/tests/count.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import std.os (now_monotonic_ms)
+import moi_ui (*)
+import relay
+
+main() {
+    fw = spec.init()
+    relay.app_begin()
+    spec.describe(fw, "Relay") {
+        spec.it("prime count") callback {
+            jobs = make_scope()
+            messages = channel(8)
+            listen("primes", messages, msg("n")) callback { scope_shutdown(jobs) }
+            scope_spawn(jobs) callback { relay.count_range(messages, 0, jobs) }
+            scope_spawn(jobs) callback { relay.count_range(messages, 1, jobs) }
+            sum = 0
+            for i in 0..relay.batches_value() { sum = sum + screen_await("primes").parts[0].n }
+            spec.assert_eq(sum, 78498, "the primes below a million")
+            cancel_work("primes")
+        }
+        spec.it("neither sender goes on with nobody to take what it sends") callback {
+            jobs = make_scope()
+            messages = channel(1)
+            scope_spawn(jobs) callback { relay.count_range(messages, 0, jobs) }
+            scope_spawn(jobs) callback { relay.count_range(messages, 1, jobs) }
+            sleep(50)
+            before = now_monotonic_ms()
+            scope_shutdown(jobs)
+            spec.assert_true(now_monotonic_ms() - before < 5000, "both stop when told")
+        }
+    }
+    return spec.run_summary(fw)
+}

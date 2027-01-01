@@ -1,0 +1,124 @@
+// Folio's notebook: editing, languages, navigation, drafts and the search.
+// His says too which side the save button is on in Persian, which the port
+// has in its view and not in a function of its own.
+// From moi's examples/folio/tests/model.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import moi_ui (*)
+import folio
+
+note(id: int, folder: string, title: string, body: string) -> Part {
+    return vector_part([int_part(id), text_part(folder), text_part(title), text_part(body)])
+}
+
+// An event, and a book after it
+ev(tag: string) -> Msg { return msg(tag) }
+field(at: int, text: string) -> Msg { return msg_of("field", [int_part(at), text_part(text)]) }
+fresh_book(rows: Part[]) -> folio.Book { return folio.loaded(rows, no_part()) }
+reloaded(rows: Part[], m: folio.Book) -> folio.Book { return folio.loaded(rows, nav_snapshot(m.path)) }
+here(m: folio.Book) -> string { return nav_name(folio.current(m)) }
+
+// Nothing of it is changed
+same(a: folio.Book, b: folio.Book) -> bool {
+    return same_part(a.path, b.path) && a.items.len == b.items.len && a.overlay == b.overlay && a.warning == b.warning && a.pending == b.pending && a.locale == b.locale
+}
+
+// What is on show of a book: the numbers of the notes
+shown(m: folio.Book) -> string {
+    out = ""
+    for item in folio.visible(m, folio.current(m)) { out = "${out}${folio.note_id(item) ?? 0} " }
+    return out
+}
+found(m: folio.Book, query: string) -> string { return shown(folio.change(m, msg_s("search", query))) }
+searching(m: folio.Book) -> folio.Book { return folio.change(m, msg_of("navigation", [int_part(1), symbol_part("tab"), symbol_part("search")])) }
+
+main() {
+    fw = spec.init()
+    folio.app_begin()
+    spec.describe(fw, "folio") {
+        spec.it("editing, localization and navigation") callback {
+            rows = [note(1, "Studio", "Folding paper", "First draft"), note(2, "Travel", "Yazd", "بادگیر")]
+            home = fresh_book(rows)
+            // an event that is not whole, or is another's, leaves the notebook as it was
+            spec.assert_true(same(home, folio.change(home, ev("open"))), "open what")
+            spec.assert_true(same(home, folio.change(home, msg_n("field", 1))), "a field with no text")
+            spec.assert_true(same(home, folio.change(home, msg_s("new", "extra"))), "new with something more")
+            persian = folio.change(home, ev("language"))
+            spec.assert_str_eq(folio.message_(persian.locale, "save"), "ذخیره", "save, in Persian")
+            spec.assert_str_eq(folio.folder_label(persian.locale, "Home"), "خانه", "a folder, in Persian")
+            spec.assert_str_eq(shown(persian), "1 2 ", "the notes are the same")
+            english = folio.change(persian, ev("language"))
+            spec.assert_str_eq(english.locale, "en", "and English again")
+            travel = folio.change(home, msg_s("filter", "Travel"))
+            spec.assert_str_eq(shown(travel), "2 ", "one folder")
+            blank = folio.change(travel, ev("new"))
+            spec.assert_str_eq(folio.folder(folio.draft(blank)), "Travel", "a new note is in the folder on show")
+            spec.assert_false(folio.can_save(blank), "no title")
+            named = folio.change(blank, field(2, "Sunsets"))
+            spec.assert_true(folio.can_save(named), "a title")
+            spec.assert_str_eq(folio.change(named, ev("back")).overlay ?? "", "discard", "asked before it is lost")
+            spec.assert_str_eq(folio.draft(folio.change(named, ev("discard"))).s, "Travel", "back in the folder")
+            restored = reloaded(rows, named)
+            spec.assert_true(same_part(folio.draft(restored), folio.draft(named)), "the draft is there again")
+            search = searching(home)
+            spec.assert_str_eq(here(search), "search", "the other tab")
+            spec.assert_str_eq(found(search, "FIRST"), "1 ", "")
+            spec.assert_str_eq(found(search, "باد"), "2 ", "")
+            spec.assert_str_eq(found(search, ""), "1 2 ", "")
+            spec.assert_str_eq(found(search, "DRAFT"), "1 ", "")
+            spec.assert_str_eq(found(search, "Folding paper and more"), "", "")
+            street = searching(fresh_book([note(3, "Travel", "Straße", "aaaab")]))
+            spec.assert_str_eq(found(street, "STRASSE"), "3 ", "ß is ss")
+            spec.assert_str_eq(found(street, "aaab"), "3 ", "found though it starts again in itself")
+            linked = folio.change(home, msg_s("open-url", "moi-folio://note/2"))
+            spec.assert_str_eq(folio.title(folio.draft(linked)), "Yazd", "a link opens a note")
+            spec.assert_true(same(linked, folio.change(linked, msg_s("open-url", "moi-folio://note/1"))), "not over one that is open")
+            spec.assert_true(same(home, folio.change(home, msg_s("open-url", "moi-folio://note/7"))), "one that is not there")
+            spec.assert_str_eq(here(reloaded(make([]Part, 0), linked)), "library", "its note gone, the page is too")
+
+            loading = folio.busy(fresh_book(make([]Part, 0)), "loading")
+            waiting = folio.change(loading, msg_s("open-url", "moi-folio://note/2"))
+            spec.assert_str_eq(waiting.pending ?? "", "loading", "still loading")
+            spec.assert_true(same_part(folio.draft(linked), folio.draft(folio.finish_load(waiting, home))), "the link is kept till the notes are here")
+            saving = folio.busy(named, "saving")
+            spec.assert_true(same(saving, folio.change(saving, field(2, "late"))), "nothing is typed while it saves")
+            spec.assert_true(folio.fail(saving, "Save failed").pending == none, "a save that failed is over")
+        }
+        spec.it("a mixed-script note survives language changes, draft recovery, save and reopen") callback {
+            heading = "فاکتور USB (۱۲۳) 👩🏽‍💻"
+            paragraph = "السَّلام، ١٢!\nفارسی / English\n日本語 中文 한글"
+            opened = folio.change(fresh_book([note(3, "Travel", "Old", "")]), msg_n("open", 3))
+            titled = folio.change(opened, field(2, heading))
+            edited = folio.change(folio.change(titled, ev("language")), field(3, paragraph))
+            spec.assert_str_eq(folio.message_("fa-IR", "save"), "ذخیره", "Iran's Persian is Persian")
+            recovered = reloaded(edited.items, edited)
+            spec.assert_true(same_part(folio.draft(recovered), folio.draft(edited)), "the draft is there again")
+            saved = folio.committed(recovered, [folio.draft(recovered)])
+            again = folio.change(folio.change(fresh_book(saved.items), ev("language")), msg_n("open", 3))
+            spec.assert_str_eq(folio.title(folio.draft(again)), heading, "the title")
+            spec.assert_str_eq(folio.body(folio.draft(again)), paragraph, "the text")
+            spec.assert_str_eq(folio.folder(folio.draft(again)), "Travel", "the folder")
+        }
+        spec.it("search uses the current saved rows and never joins title and body") callback {
+            rows = [note(7, "Travel", "Straße", "Yazd"), note(3, "Home", "YAZD", "خانه")]
+            search = searching(fresh_book(rows))
+            spec.assert_str_eq(found(search, ""), "7 3 ", "")
+            spec.assert_str_eq(found(search, "yazd"), "7 3 ", "")
+            spec.assert_str_eq(found(search, "STRASSE"), "7 ", "")
+            spec.assert_str_eq(found(search, "sseyazd"), "", "the end of one and the start of the other")
+            spec.assert_str_eq(found(search, "خانه"), "3 ", "")
+            before = folio.change(search, msg_s("search", "strasse"))
+            editing = folio.change(before, msg_n("open", 7))
+            saved = folio.committed(editing, [note(8, "Home", "Street", ""), note(7, "Travel", "Road", "Tabriz")])
+            restored = reloaded(rows, before)
+            spec.assert_str_eq(shown(saved), "", "the note is another now")
+            spec.assert_str_eq(found(saved, "TABRIZ"), "7 ", "")
+            spec.assert_str_eq(found(saved, "street"), "8 ", "")
+            spec.assert_str_eq(shown(restored), "7 ", "the search is there again")
+            spec.assert_str_eq(shown(before), "7 ", "and the one before it as it was")
+        }
+    }
+    return spec.run_summary(fw)
+}

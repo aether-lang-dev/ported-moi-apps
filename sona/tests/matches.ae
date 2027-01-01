@@ -1,0 +1,38 @@
+// Which subtitles Sona offers for a film, and where it will fetch them from.
+// From moi's examples/sona/tests/matches.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.json
+import std.spec
+import moi_ui (*)
+import sona
+
+hit(lang: string, id: int, exact: bool, count: int) -> string {
+    return "{\"attributes\": {\"language\": \"${lang}\", \"download_count\": ${count}, \"release\": \"Sample\", \"moviehash_match\": ${exact}, \"files\": [{\"file_id\": ${id}}]}}"
+}
+
+ids(doc: ptr, exact_only: bool) -> string {
+    out = ""
+    for row in sona.h_matches(doc, "en", exact_only).parts { out = "${out}${row.parts[0].n} " }
+    return out
+}
+
+main() {
+    fw = spec.init()
+    spec.describe(fw, "Sona's subtitles") {
+        spec.it("matching and download origin") callback {
+            spec.assert_str_eq(sona.movie_title("River.House.S01E08.1080p.Group"), "River House S01E08", "")
+            text = "{\"data\": [${hit("en", 1, false, 30)}, ${hit("fa", 2, true, 1)}, ${hit("en", 3, false, 57)}, ${hit("en", 3, true, 3)}, ${hit("en", 4, true, 10)}]}"
+            doc, err = json.parse(text)
+            spec.assert_str_eq(err, "", "")
+            spec.assert_str_eq(ids(doc, true), "4 3 ", "the film's own")
+            spec.assert_str_eq(ids(doc, false), "4 3 1 ", "and then the rest")
+            json.free(doc)
+            spec.assert_str_eq(sona.h_search_path("fa", "ab01", "Track S01E02&"), "/subtitles?languages=fa&moviehash=ab01&query=track+s01e02%26", "")
+            spec.assert_false(sona.h_subtitle_link("https://www.opensubtitles.com.invalid/file"), "another's host")
+            spec.assert_false(sona.h_valid_key("bad\nkey"), "no key")
+        }
+    }
+    return spec.run_summary(fw)
+}

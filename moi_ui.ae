@@ -119,7 +119,7 @@ exports (
     high_contrast, text_scale, scaled_theme, copy_texts, copy_ints, copy_floats, has_char,
     CameraDevice, camera_devices, camera_device_id, camera_device_name, camera_device_position, camera_open, camera_status,
     camera_update, camera_close, camera_width, camera_height, camera_preview, camera_save, root_write_bytes,
-    screen, screen_again, screen_tap, screen_key, screen_type, screen_text, screen_role, screen_focused, screen_selected,
+    screen, screen_again, screen_press, screen_await, screen_advance, screen_reduced_motion, screen_error, screen_has, screen_usable, screen_tap, screen_key, screen_type, screen_text, screen_role, screen_focused, screen_selected,
     screen_checked, screen_enabled, screen_place, screen_keys,
     option_keys, option_labels, option_label, split_view, grid, list_tile, date_picker, time_picker, dropdown,
     toast, snackbar, navigation_bar
@@ -432,6 +432,13 @@ var pt_fn: ptr[] = []
 var p_painter: ptr = null
 
 // What each form says is wrong: the form, the field's key, the message
+// The forms of this view and which try each is at; and those of the view
+// before, by their paths, and whether each was waiting
+var fm_h: int[] = []
+var fm_try: int[] = []
+var fm_path: string[] = []
+var fm_was: int[] = []
+var fm_waited: bool[] = []
 var fe_form: int[] = []
 var fe_key: string[] = []
 var fe_msg: string[] = []
@@ -608,12 +615,15 @@ lazy_column(_ctx: ptr, key: string, count: int, extent: float, render: @keep fn)
 
 // (tree/form key content errors attempt pending? submit): a scroll view
 // whose fields are told what is wrong with them, that Enter in a field
-// submits, and that takes nothing while pending. attempt, which moi uses to
-// put the keyboard in the first field in error, is not used here yet.
+// submits, and that takes nothing while pending. attempt is which try at it
+// this is, 0 for none yet: at a new one, or as the form stops waiting, the
+// keyboard goes to the first field in error (tried_again).
 form(_ctx: ptr, key: string, errors: FieldError[], attempt: int, pending: bool, submit: Msg) -> int {
     h = make_el(h_of(_ctx), k_scroll, key, "", 0.0, "", "", false, submit)
     els[h - 1].form = true
     if pending { els[h - 1].disabled = true }
+    fm_h.push(h)
+    fm_try.push(attempt)
     for e in errors {
         fe_form.push(h)
         fe_key.push(e.key)
@@ -862,10 +872,12 @@ animated(h: int, name: string) -> float {
 root_animation(name: string) -> float { return animated(top_el(), name) }
 
 // (tree/reduced-motion? tree)
-reduced_motion() -> bool { return !mu_motion || ui.reduced_motion() == 1 }
+reduced_motion() -> bool { return !mu_motion || (!mu_stepped && ui.reduced_motion() == 1) }
 
 // Whether values are to move: only where MOI_MOTION is set, in a window
 var mu_motion = false
+// In a test (screen) time goes by only as the test says, in screen_advance
+var mu_stepped = false
 
 // A value on its way, by the path of its element and its name: where it is,
 // how fast it goes, where to, where from, how fast it set out and how long
@@ -908,17 +920,14 @@ retarget() {
         next.push(t)
     }
     tr = next
-    if going && mu_ticks == 0 {
+    if going && mu_ticks == 0 && !mu_stepped {
         mu_tick = -1.0
         mu_ticks = ui.on_frame() callback |now: float| { ticked() }
     }
 }
 
-// A frame: each value a little further, and the view painted
-ticked() {
-    now = (now_monotonic_ms() as float) / 1000.0
-    dt = if mu_tick < 0.0 { 0.0 } else { fmin(0.1, now - mu_tick) }
-    mu_tick = now
+// Each value that much further, and whether any is still on its way
+moved_on(dt: float) -> bool {
     going = false
     for i in 0..tr.len {
         if tr[i].moving {
@@ -926,6 +935,15 @@ ticked() {
             if tr[i].moving { going = true }
         }
     }
+    return going
+}
+
+// A frame: each value a little further, and the view painted
+ticked() {
+    now = (now_monotonic_ms() as float) / 1000.0
+    dt = if mu_tick < 0.0 { 0.0 } else { fmin(0.1, now - mu_tick) }
+    mu_tick = now
+    going = moved_on(dt)
     if !going && mu_ticks != 0 {
         ui.frame_cancel(mu_ticks)
         mu_ticks = 0
@@ -1873,12 +1891,48 @@ hex(n: int, wide: int) -> string {
     return out
 }
 
+// tree.sls arrange-tree!: a form tried again, or done waiting, puts the
+// keyboard in its first field in error
+tried_again() {
+    paths = make([]string, 0)
+    tries = make([]int, 0)
+    waits = make([]bool, 0)
+    wrong = 0
+    for i in 0..fm_h.len {
+        f = fm_h[i]
+        was = -1
+        for j in 0..fm_path.len { if fm_path[j] == els[f - 1].path { was = j } }
+        if wrong == 0 && fm_try[i] != 0 && !inert(f) && (was < 0 || fm_waited[was] || fm_was[was] != fm_try[i]) {
+            for h in mu_order {
+                if wrong == 0 && els[h - 1].kind == k_field && els[h - 1].err != "" && available(h) {
+                    // the form it is of is the nearest
+                    p = els[h - 1].parent
+                    while p > 0 && !els[p - 1].form { p = els[p - 1].parent }
+                    if p == f { wrong = h }
+                }
+            }
+        }
+        paths.push(els[f - 1].path)
+        tries.push(fm_try[i])
+        waits.push(els[f - 1].disabled)
+    }
+    fm_path = paths
+    fm_was = tries
+    fm_waited = waits
+    if wrong != 0 {
+        mu_focus = els[wrong - 1].path
+        reveal(wrong)
+    }
+}
+
 describe() {
     focus_before = mu_focus
     els = make([]El, 0)
     mu_wheel = null
     sp_h = make([]int, 0)
     sp_msg = make([]Msg, 0)
+    fm_h = make([]int, 0)
+    fm_try = make([]int, 0)
     fe_form = make([]int, 0)
     fe_key = make([]string, 0)
     fe_msg = make([]string, 0)
@@ -1993,6 +2047,7 @@ describe() {
         }
     }
     mu_offered = offered
+    tried_again()
     // a panel over the page (tree/modal-layer): what had the keyboard when it
     // came has it again when it goes
     over = false
@@ -4201,7 +4256,7 @@ paint_all(rn: @keep ptr) {
     mq_key = keys
     mq_from = from
     mq_seen = seen
-    if going && mu_frame == 0 { mu_frame = ui.on_frame() callback |t: float| { refresh() } }
+    if going && mu_frame == 0 && !mu_stepped { mu_frame = ui.on_frame() callback |t: float| { refresh() } }
     if !going && mu_frame != 0 {
         ui.frame_cancel(mu_frame)
         mu_frame = 0
@@ -7083,9 +7138,15 @@ var mu_screen_said: Msg = Msg { tag: "", parts: [] }
 screen(w: int, h: int, render: @keep fn) {
     mu_w = w
     mu_h = h
+    mu_stepped = true
+    mu_motion = true
+    tr = make([]Track, 0)
     mu_focus = ""
     mu_keyed = false
     mu_offered = make([]string, 0)
+    fm_path = make([]string, 0)
+    fm_was = make([]int, 0)
+    fm_waited = make([]bool, 0)
     sc_key = make([]string, 0)
     sc_pos = make([]float, 0)
     sc_asked = make([]bool, 0)
@@ -7124,10 +7185,41 @@ screen_said() -> Msg {
 // A press in the middle of an element, and what it sends
 screen_tap(key: string) -> Msg {
     b = node_bounds(screen_element(key))
+    return screen_press(b.x + b.width / 2.0, b.y + b.height / 2.0)
+}
+
+// A press at a place in the window, on whatever is there
+screen_press(x: float, y: float) -> Msg {
     mu_screen_said = no_msg()
-    press(b.x + b.width / 2.0, b.y + b.height / 2.0, 0.0)
-    release(b.x + b.width / 2.0, b.y + b.height / 2.0, 0.08)
+    press(x, y, 0.0)
+    release(x, y, 0.08)
     return screen_said()
+}
+
+// The next message that work or a source of that key sends, waited for. It
+// comes to the test alone.
+screen_await(key: string) -> Msg {
+    limit = now_monotonic_ms() + 60000
+    while true {
+        for i in 0..hd_key.len {
+            if of_key(hd_key[i], key) {
+                hd_key[i] = ""
+                return hd_msg[i]
+            }
+        }
+        if now_monotonic_ms() > limit { panic("screen: nothing came from ${key}") }
+        overdue_work()
+        if worker.drain(0) == 0 { sleep(1) }
+    }
+}
+
+// So many seconds gone by for the values an element animates (animate), and
+// whether any is still on its way. Where motion is reduced each is at its
+// goal at once. What slides or changes its size is where it ends at once.
+screen_advance(seconds: float) -> bool { return moved_on(seconds) }
+screen_reduced_motion(on: bool) {
+    mu_motion = !on
+    retarget()
 }
 
 // A key, "tab", "enter", "space" and so on, to what has the keyboard
@@ -7152,6 +7244,10 @@ screen_focused(key: string) -> bool { return focused() == screen_element(key) }
 screen_selected(key: string) -> bool { return els[screen_element(key) - 1].selected }
 screen_checked(key: string) -> bool { return els[screen_element(key) - 1].value }
 screen_enabled(key: string) -> bool { return available(screen_element(key)) }
+screen_error(key: string) -> string { return els[screen_element(key) - 1].err }
+screen_has(key: string) -> bool { return find_el(key) != 0 }
+// Whether it takes presses and keys: not what is under a dialog, or put away
+screen_usable(key: string) -> bool { return !inert(screen_element(key)) }
 screen_place(key: string) -> Bounds { return node_bounds(screen_element(key)) }
 
 // The keys of what there is to read and to use, in the order it is read in

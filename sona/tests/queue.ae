@@ -1,0 +1,74 @@
+// Sona's queue: what is next whatever the library shows, and every track
+// once before one is heard again. What a tab shows is his collection, which
+// the app never calls: it is not here.
+// From moi's examples/sona/tests/queue.moi, with the same cases and the same expected values.
+// Copyright (c) 2026 Mohammadreza Hajianpour. MIT, as moi is: see LICENSE at
+// the root of this tree.
+
+import std.spec
+import moi_ui (*)
+import sona
+
+// What is to hold of every deck here, whatever plays
+check_queue(d: sona.Deck, id: string, why: string) {
+    spec.assert_str_eq(d.id ?? "", id, why)
+    spec.assert_str_eq(d.status, "loading", why)
+    spec.assert_true(d.playing_video == (id == "Film.mkv"), why)
+    spec.assert_eq(d.likes.len, 1, why)
+    spec.assert_str_eq(d.likes[0], "Morning.flac", why)
+    names = ""
+    for t in sona.local_music(d) { names = "${names}${t.source} " }
+    spec.assert_str_eq(names, "Morning.flac Evening.mp3 ", why)
+}
+
+started(paths: string[]) -> sona.Deck {
+    d = sona.add_sources(sona.app_model!, paths)
+    d.shuffle = true
+    d.loop = "off"
+    return d
+}
+
+main() {
+    fw = spec.init()
+    sona.app_begin()
+    spec.describe(fw, "Sona's queue") {
+        spec.it("filters preserve queue navigation") callback {
+            queue = sona.toggle_like(sona.add_sources(sona.app_model!, ["Morning.flac", "Film.mkv", "Morning.flac", "Evening.mp3"]))
+            for tab in ["all", "liked", "music", "video"] {
+                d = queue
+                d.filter = tab
+                check_queue(d, "Morning.flac", tab)
+                check_queue(sona.sequence_step(d, 1, false)!, "Film.mkv", "${tab}, the next")
+                check_queue(sona.sequence_step(d, -1, false)!, "Evening.mp3", "${tab}, the one before")
+            }
+            video = sona.learn_format(sona.sequence_step(queue, 1, false)!, 127.0, true)
+            check_queue(video, "Film.mkv", "once it is known to be a video")
+            spec.assert_near(sona.seek_offset(video, "right"), 10.0, 0.000001, "ten on")
+            spec.assert_near(sona.adjust_video(video, "left", 0.2, "drag").light, 0.7, 0.000001, "lighter")
+        }
+        spec.it("shuffle exhausts the queue before repeating") callback {
+            final = sona.sequence_step(started(["A.mp3", "B.mp3"]), 1, true)!
+            spec.assert_str_eq(final.id!, "B.mp3", "the other of two")
+            spec.assert_true(sona.sequence_step(final, 1, true) == none, "and no more")
+            spec.assert_str_eq(sona.sequence_step(final, -1, false)!.id!, "A.mp3", "back")
+            all = final
+            all.loop = "all"
+            spec.assert_str_eq(sona.sequence_step(all, 1, true)!.id!, "A.mp3", "round again")
+            one = final
+            one.loop = "one"
+            spec.assert_str_eq(sona.sequence_step(one, 1, true)!.id!, "B.mp3", "the same again")
+            tracks = make([]string, 0)
+            for i in 0..432 { tracks.push("Track ${i}.mp3") }
+            heard = make([]string, 0)
+            let d: sona.Deck? = started(tracks)
+            while d != none && heard.len <= 432 {
+                id = d!.id!
+                spec.assert_false(has_text(heard, id), "not heard before")
+                heard.push(id)
+                d = sona.sequence_step(d!, 1, true)
+            }
+            spec.assert_eq(heard.len, 432, "every one")
+        }
+    }
+    return spec.run_summary(fw)
+}

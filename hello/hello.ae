@@ -49,22 +49,22 @@ update(state: Model, event: Msg) -> Model {
         }
         return state
     }
-    if event.tag == "charge" {
+    if event.tag == "charge" && event.parts.len == 1 {
         value = int_of(event.parts[0])
         return if state.charge == value { state } else { Model { theme: state.theme, taps: state.taps, is_motion: state.is_motion, raised: state.raised, charge: value, reading: state.reading, drag: state.drag } }
     }
-    if event.tag == "sample" {
+    if event.tag == "sample" && event.parts.len == 1 {
         value_2 = floats_of(event.parts[0])
         return if state.is_motion && !(same_floats(state.reading, value_2)) { Model { theme: state.theme, taps: state.taps, is_motion: state.is_motion, raised: state.raised, charge: state.charge, reading: value_2, drag: state.drag } } else { state }
     }
-    if event.tag == "timer" && event.parts[0].s == "battery" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "battery" {
         read_charge()
         return state
     }
-    if event.tag == "timer" && event.parts[0].s == "settle" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "settle" {
         return Model { theme: state.theme, taps: state.taps, is_motion: state.is_motion, raised: false, charge: state.charge, reading: state.reading, drag: state.drag }
     }
-    if event.tag == "timer" && event.parts[0].s == "sample" {
+    if event.tag == "timer" && event.parts.len == 2 && event.parts[0].s == "sample" {
         read_motion()
         after_timer("sample", if state.reading != none { 0.08 } else { 1.0 })
         return state
@@ -83,7 +83,7 @@ update(state: Model, event: Msg) -> Model {
         log_line("hello")
         return r2
     }
-    if event.tag == "drag" {
+    if event.tag == "drag" && event.parts.len == 4 {
         x = event.parts[0].f
         y = event.parts[1].f
         dx = event.parts[2].f
@@ -97,7 +97,7 @@ update(state: Model, event: Msg) -> Model {
     if event.tag == "cancel" {
         return release_(state)
     }
-    if event.tag == "drag-end" {
+    if event.tag == "drag-end" && event.parts.len == 4 {
         x = event.parts[0].f
         y = event.parts[1].f
         dx = event.parts[2].f
@@ -435,9 +435,13 @@ view(state: Model) {
     }
 }
 
-main() {
+app_begin() {
     app_initial = initial_value()
     app_model = app_initial!
+}
+
+main() {
+    app_begin()
     on_view() callback { view(app_model!) }
     on_message() callback |event: Msg| { app_model = update(app_model!, event) }
     assets("assets")
