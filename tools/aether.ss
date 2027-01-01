@@ -1707,7 +1707,7 @@
 (define infix '((+ . "+") (- . "-") (* . "*") (= . "==") (< . "<") (> . ">") (<= . "<=") (>= . ">=")))
 ;; A signal or a value the app names is a module var, app_ before its name:
 ;; a program's module var takes over a local of the same name in every
-;; module the program imports (GAPS.md), and aether-ui has locals called
+;; module the program imports, and aether-ui has locals called
 ;; items, model and the like.
 (define (var-name x locals)
   (if (and (memq (hashtable-ref kinds x #f) '(signal def)) (not (assq x locals)))

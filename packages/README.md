@@ -58,8 +58,7 @@ first frame for how a swatch is drawn. The colours are the textbook's HSV to
 RGB, with a saturation and a value for each shade that were fitted to those
 120 colours and give every one of them. Unlike the others this module imports
 `moi_ui.ae`, because it makes an element; Aether looks for a module's imports
-beside it, so `port.sh` links `moi_ui.ae` and `moi_theme.ae` there
-([GAPS.md](../GAPS.md)).
+beside it, so `port.sh` links `moi_ui.ae` and `moi_theme.ae` there.
 
 Aether's library has `std.csv`, `std.time.jalali` and `std.recoverable`
 now, the first two made from these packages, and `moi_csv`, `moi_datetime`

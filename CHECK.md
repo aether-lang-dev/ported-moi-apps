@@ -357,7 +357,7 @@ What that does not hold:
   nothing but on Android. `keep_awake` asks aether-ui's `keep_screen_on`, and
   says what that answers; his lets the display sleep while another app is in
   front, this does not. The check opens no window, so it sees only that the
-  request is taken, on both sides. See [GAPS.md](GAPS.md).
+  request is taken, on both sides.
 - The system's dialogs themselves. aether-ui's wait where they are called, so
   one is put up just after the message that asks for it, and the answer
   waits to be asked for, as his does. They are told which files to offer, in

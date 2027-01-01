@@ -87,7 +87,7 @@ Not covered here:
 - What the user has asked of the system. Moi asks macOS whether contrast is increased and how large type is; the check does not ask this machine, and tells both sides the same, by `MOI_CONTRAST` and `MOI_TEXT_SCALE` ([`tools/aether/system.sls`](../tools/aether/system.sls) for Moi's). In a window the port asks the system too, by aether-ui's `high_contrast` and `text_scale`, and follows a change while it runs; aether-ui gives 1 for the size of type on macOS, which has no such setting there.
 - The keyboard a field asks for. `email` and `number` choose a phone's keyboard in Moi and change nothing on a desktop; only `password` shows, as dots, in the check and in a window.
 - Where the caret is, selecting, pasting and composing: the port types at the end of what is there ([the ports' README](../CHECK.md)).
-- The first line of the note, which is Persian, Latin and digits together: in a window the system's text draws the whole of it, in reading order, so its Latin letters are in the system's font ([GAPS.md](../GAPS.md)). The check has no window and compares the text itself.
+- The first line of the note, which is Persian, Latin and digits together: in a window the system's text draws the whole of it, in reading order, so its Latin letters are in the system's font, which is how aether-ui means it. The check has no window and compares the text itself.
 - What a screen reader is told (`semantic_group`, `decorative`, `accessible_description`): nothing reads the port's elements.
 
 ## The picture

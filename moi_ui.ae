@@ -4403,7 +4403,7 @@ look() -> string {
 var mu_look = ""
 
 // The view painted, if it looks other than it did: a paint is the whole
-// view drawn again (GAPS.md), and an app's timers go on when nothing is done
+// view drawn again, and an app's timers go on when nothing is done
 refresh() {
     hinted(mu_hover, mu_px, mu_py)
     now = look()
