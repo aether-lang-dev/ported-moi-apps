@@ -1,6 +1,8 @@
 # A readable snapshot of what is on screen
 
-**A proposal, 1 January 2027. Nothing here is built.** It is for aether-ui
+**A proposal, 1 January 2027. Steps 1 to 3 are built:** aether-ui has
+`canvas_semantics`, and the ports use it ([how that is checked](CHECK.md#what-is-said-of-what-is-drawn)).
+Steps 4 and 5 are not. It is for aether-ui
 (at `f4e71482`), with these ports as its first user. The session that works on
 aether-ui has read it, and its changes to the list and to who keeps it are in.
 

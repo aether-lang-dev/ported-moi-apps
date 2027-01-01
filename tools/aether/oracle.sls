@@ -318,6 +318,49 @@
             (sleep (make-time 'time-duration 1000000 0))
             (w:poll-workers!)
             (wait)))))
+    ;; what his accessibility bridges are told (view.sls snapshot), a line
+    ;; each: "said", where it is in the list, what it is in, its role, name,
+    ;; value, states, numbers, description and place, as much as shows
+    (define (show-said!)
+      (define focus (tree:focused page))
+      ;; as much of one as is in the window: he tells of what is past its edge too
+      (define (in-window n)
+        (let* ([b (tree:node-visible-bounds n)] [x (max 0 (l:x b))] [y (max 0 (l:y b))])
+          (l:bounds x y (max 0 (- (min w (+ (l:x b) (l:width b))) x)) (max 0 (- (min h (+ (l:y b) (l:height b))) y)))))
+      (define (shows? entry)
+        (let ([b (in-window (car entry))]) (and (positive? (l:width b)) (positive? (l:height b)))))
+      (let loop ([items (filter shows? (tree:semantic-items page))] [i 0] [seen '()])
+        (unless (null? items)
+          (let* ([n (caar items)] [in (assv (cdar items) seen)] [b (in-window n)]
+                 [role (tree:node-role n)] [range (tree:node-range n)]
+                 [scrolls? (and (memq role '(scroll lazy-column)) (positive? (tree:scroll-limit n)))]
+                 [secret? (eq? (tree:node-input-mode n) 'password)]
+                 [wrong (tree:node-error n)] [about (tree:node-description n)])
+            (define (state on? word) (if on? (string-append " " word) ""))
+            (display
+              (string-append "said " (number->string i) " " (number->string (if in (cdr in) -1)) " "
+                (case role
+                  [(label) "text"] [(button choice) "button"] [(checkbox) "checkbox"] [(field) "textbox"]
+                  [(switch) "switch"] [(radio) "radio"] [(slider) "slider"] [(progress) "progressbar"]
+                  [else (if (tree:node-group n) "group" "scroll")])
+                " \"" (tree:node-accessible-name n) "\" \""
+                (cond [range (fold-left (lambda (a b) (string-append a ":" (num b))) (num (tree:node-value n)) range)]
+                      [scrolls? (string-append (num (tree:scroll-position n)) ":0:" (num (tree:scroll-limit n)) ":0")]
+                      [secret? ""]
+                      [(string? (tree:node-value n)) (tree:node-value n)]
+                      [else ""])
+                "\""
+                (state (eq? n focus) "focused")
+                (state (and (memq role '(button checkbox field switch radio slider choice)) (not (tree:node-enabled? n))) "disabled")
+                (state (and (tree:node-selected? n) (not (eq? role 'choice))) "selected")
+                (state (and (memq role '(checkbox switch radio)) (tree:node-value n)) "checked")
+                (state (and (tree:node-selected? n) (eq? role 'choice)) "expanded")
+                (state wrong "invalid")
+                (state secret? "protected")
+                " \"" (cond [(and about wrong) (string-append about ". " wrong)] [about] [wrong] [else ""]) "\" "
+                (join (list (num (l:x b)) (num (l:y b)) (num (l:width b)) (num (l:height b))))))
+            (newline)
+            (loop (cdr items) (+ i 1) (cons (cons (tree:node-id n) i) seen))))))
     ;; the threads that send, if any are left, are stopped, and waited for
     (w:with-workers steps!)
     (for-each
@@ -356,6 +399,7 @@
               ((tree:make-frame-painter) 0 #t (lambda () (painter page n)))
               (for-each (lambda (line) (display line) (newline)) (reverse (noting)))))))
       (tree:nodes page))
+    (show-said!)
     (when (asked) (display (string-append "dialog " (asked) "\n")))
     ;; what the app has put on the clipboard, which under SDL's dummy driver is
     ;; SDL's own and not the system's

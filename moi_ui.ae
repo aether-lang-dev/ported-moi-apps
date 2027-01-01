@@ -30,6 +30,7 @@ import ui
 import ui (enable_test_server as ui_enable_test_server)
 import vg
 import vg.live (vg_px)
+import ui.semantics (*)
 import moi_theme (space, type_size, radius, color, contrast_size)
 import std.fs
 import std.fs (file_exists, dir_exists, dir_list_count, dir_list_free, dir_list_get)
@@ -41,6 +42,7 @@ import std.mem (ptr_to_long, long_to_ptr)
 import std.os (argv0, os_getenv, now_monotonic_ms, now_unix_ms, platform, args_count, args_get)
 import std.time (local_offset as time_local_offset)
 import std.io (stderr_write)
+import std.json
 import std.path (dirname)
 import std.strbuilder
 import std.string
@@ -347,6 +349,7 @@ struct El {
     path: string, autofocus: bool, submit: Msg, back: Msg, request: int, amount: float, token: int, limit: float,
     passes: bool, multi: bool, measured: bool, part: string,
     nav: string, tile: bool, detail: string, mode: string, hint: string, mul: float, add: float,
+    called: string, about: string, told: string, unsaid: bool, live: bool,
     x: float, y: float, w: float, h: float
 }
 
@@ -522,11 +525,17 @@ make_el(p: int, k: int, key: string, name: string, given_pad: float, align: stri
         path: "", autofocus: p_autofocus, submit: p_submit, back: p_back, request: p_request, amount: p_amount, token: p_token, limit: 0.0,
         passes: false, multi: false, measured: false, part: "",
         nav: "", tile: false, detail: "", mode: "", hint: "", mul: 1.0, add: 0.0,
+        called: p_called, about: p_about, told: p_group, unsaid: p_unsaid, live: p_live,
         x: 0.0, y: 0.0, w: 0.0, h: 0.0
     }
     if p_keyed { e.key = p_key }
     e.hint = p_hint
     p_hint = ""
+    p_called = ""
+    p_about = ""
+    p_group = ""
+    p_unsaid = false
+    p_live = false
     // which element it is from one view to the next: its keys, from the top
     if p > 0 { e.path = "${els[p - 1].path}/${e.key}" }
     els.push(e)
@@ -1053,8 +1062,12 @@ content_padding(_ctx: ptr, start: float, top: float, end: float, bottom: float) 
 // scrolled. None is drawn here yet.
 scroll_indicators(_ctx: ptr, mode: string) -> int { return h_of(_ctx) }
 
-// (tree/live-region flag el): a change to it is read out. Nothing reads here.
-live_region(_ctx: ptr, flag: bool) -> int { return h_of(_ctx) }
+// (tree/live-region flag el): a change to it is read out. It is kept, and
+// nothing reads it yet: ui.semantics has no word for it.
+live_region(_ctx: ptr, flag: bool) -> int {
+    if flag { p_live = true }
+    return h_of(_ctx)
+}
 
 // private/heights.sls locate: how many whole rows are before a place
 rows_before(heights: float[], y: float) -> int {
@@ -1927,6 +1940,14 @@ tried_again() {
 
 describe() {
     focus_before = mu_focus
+    // the field that has the keyboard, in itself or in a slot of it, as the
+    // view before this one is left: a press since may have moved it
+    mu_owner = ""
+    at = focused()
+    while at > 0 {
+        if els[at - 1].kind == k_field && kids_of(at).len > 0 { mu_owner = els[at - 1].path }
+        at = els[at - 1].parent
+    }
     els = make([]El, 0)
     mu_wheel = null
     sp_h = make([]int, 0)
@@ -2112,12 +2133,6 @@ describe() {
     }
     // a control that is gone, or takes no input now, gives the keyboard up
     if focused() == 0 { mu_focus = "" }
-    mu_owner = ""
-    at = focused()
-    while at > 0 {
-        if els[at - 1].kind == k_field && kids_of(at).len > 0 { mu_owner = els[at - 1].path }
-        at = els[at - 1].parent
-    }
     // what is under the pointer may be another now
     mu_hover = if mu_pointing { hit(mu_px, mu_py) } else { 0 }
     retarget()
@@ -4166,6 +4181,11 @@ visible_box(h: int) -> Bounds {
     while p > 0 {
         if els[p - 1].kind == k_scroll || els[p - 1].kind == k_lazy {
             o = node_bounds(p)
+            // all inside, it is as it was: a sum and a difference are not always the number they began as
+            if b.x >= o.x && b.y >= o.y && b.x + b.width <= o.x + o.width && b.y + b.height <= o.y + o.height && b.width >= 0.0000001 && b.height >= 0.0000001 {
+                p = els[p - 1].parent
+                continue
+            }
             x = fmax(b.x, o.x)
             y = fmax(b.y, o.y)
             w = fmin(b.x + b.width, o.x + o.width) - x
@@ -4931,10 +4951,11 @@ key_to(key: string) -> bool {
         said(m)
         return true
     }
-    if enter {
-        // tree.sls edit!: Enter in a field of one line gives the keyboard up,
-        // unless something is wrong with what is in it and no form takes it
-        f = form_of(h)
+    if enter || key == "submit" {
+        // tree.sls edit!: Enter in a field of one line, or submit in any, gives
+        // the keyboard up, unless something is wrong with what is in it and no
+        // form takes it. A form takes it from a field of one line only
+        f = if els[h - 1].multi { 0 } else { form_of(h) }
         if f == 0 || els[f - 1].msg.tag == "" {
             if els[h - 1].err != "" { return false }
             mu_focus = ""
@@ -5508,11 +5529,25 @@ segments_stack(kids: int[], gap: float, width: float) -> bool {
 
 // (tree/semantic-group name el), (tree/accessible-description text el) and
 // (tree/decorative flag el): what a reader is told of it, or that it is told
-// nothing. Nothing reads here. (tree/tooltip hint el): the hint is kept, and
-// shown by the pointer: hinted.
-semantic_group(_ctx: ptr, name: string) -> int { return h_of(_ctx) }
-accessible_description(_ctx: ptr, text: string) -> int { return h_of(_ctx) }
-decorative(_ctx: ptr, flag: bool) -> int { return h_of(_ctx) }
+// nothing: say_all. (tree/tooltip hint el): the hint is kept, and shown by
+// the pointer: hinted.
+var p_called = ""
+var p_about = ""
+var p_group = ""
+var p_unsaid = false
+var p_live = false
+semantic_group(_ctx: ptr, name: string) -> int {
+    if p_group == "" { p_group = name }
+    return h_of(_ctx)
+}
+accessible_description(_ctx: ptr, text: string) -> int {
+    if p_about == "" { p_about = text }
+    return h_of(_ctx)
+}
+decorative(_ctx: ptr, flag: bool) -> int {
+    if flag { p_unsaid = true }
+    return h_of(_ctx)
+}
 var p_hint = ""
 tooltip(_ctx: ptr, hint: string) -> int {
     if p_hint == "" { p_hint = hint }
@@ -5716,6 +5751,7 @@ date_picker(_ctx: ptr, key: string, name: string, value: int[], change: Msg, fir
         p_h = fixed(48.0)
         p_ftype = "title"
         p_disabled = !there
+        p_called = if side == 0 { "Previous month" } else { "Next month" }
         to = if there { msg_and(change, ints_part([year, month, imin(d, month_length(year, month))])) } else { msg("") }
         make_el(head, k_button, ids[side], glyphs[side], 0.0, "", "", false, to)
     }
@@ -5736,6 +5772,7 @@ date_picker(_ctx: ptr, key: string, name: string, value: int[], change: Msg, fir
             day = 1 + week * 7 + i - start
             if day >= 1 && day <= limit {
                 p_selected = d == day
+                p_called = "${name}, ${months[m - 1]} ${day}, ${y}"
                 text_button(ctx_of(r), "${i}", "${day}", msg_and(change, ints_part([y, m, day])))
             } else { make_el(r, k_spacer, "${i}", "", 0.0, "", "", false, msg("")) }
         }
@@ -5816,8 +5853,11 @@ navigation_bar(_ctx: ptr, key: string, keys: string[], labels: string[], value: 
     return s
 }
 
-// (tree/accessible-name name el): what a reader calls it. Nothing reads here.
-accessible_name(_ctx: ptr, name: string) -> int { return h_of(_ctx) }
+// (tree/accessible-name name el): what a reader calls it: said_name
+accessible_name(_ctx: ptr, name: string) -> int {
+    if p_called == "" { p_called = name }
+    return h_of(_ctx)
+}
 
 // (tree/lazy-column key items key-of render (estimated-height h)): rows that
 // are as high as they measure. render describes row i, which is given how
@@ -6827,6 +6867,11 @@ run(title: string) {
         ui.on_file_drop() callback |paths: ptr, n: int| { files_dropped(paths, n) }
         // moi's stop: the window has closed, and the app ends after this
         ui.window_on_close(0) callback { tell(msg("stop")) }
+        // what is drawn here, for who can not see it
+        ui.canvas_semantics(mu_canvas) callback |all: ptr| { say_all(all) }
+        ui.canvas_on_semantics(mu_canvas) callback |id: string, action: string, value: string| {
+            if done_to(id, action, value) { refresh() }
+        }
         // the AetherUIDriver, on the port the environment names
         port = os_getenv("AETHER_UI_TEST_PORT")
         if port != null { ui_enable_test_server(string_get_int(port)) }
@@ -7121,6 +7166,185 @@ finish_work() {
     }
 }
 
+// ---- what is on screen, said: tree.sls semantic-items, and ui.semantics ----
+// A control, a label, a progress bar, a named group and a scroll view that
+// has somewhere to go are each told of, unless they are decorative or put
+// away. What is scrolled out of view is told of as not showing; moi leaves
+// it out. Each is in the nearest group or scroll view round it.
+say_all(all: ptr) {
+    if els.len > 0 { say(all, 1) }
+}
+say(within: ptr, h: int) {
+    e = els[h - 1]
+    if e.inert { return }
+    holds = e.told != "" || scrollable(h)
+    at = within
+    if (holds || is_control(e.kind) || e.kind == k_label || e.kind == k_progress) && !e.unsaid {
+        made = say_one(within, h)
+        if holds { at = made }
+    }
+    for c in kids_of(h) { say(at, c) }
+}
+// tree.sls node-accessible-name
+said_name(h: int) -> string {
+    e = els[h - 1]
+    name = e.name
+    if e.told != "" { name = e.told }
+    if e.called != "" { name = e.called }
+    return if e.hint == "" { name } else { "${name}. ${e.hint}" }
+}
+said_role(h: int) -> string {
+    k = els[h - 1].kind
+    if k == k_button || k == k_choice { return "button" }
+    if k == k_checkbox { return "checkbox" }
+    if k == k_switch { return "switch" }
+    if k == k_radio { return "radio" }
+    if k == k_slider { return "slider" }
+    if k == k_field { return "textbox" }
+    if k == k_progress { return "progressbar" }
+    if k == k_label { return "text" }
+    return if scrollable(h) && els[h - 1].told == "" { "scroll" } else { "group" }
+}
+bit(b: bool) -> int { return if b { 1 } else { 0 } }
+say_one(within: ptr, h: int) -> ptr {
+    e = els[h - 1]
+    k = e.kind
+    a = semantics(within, e.path, said_role(h), said_name(h))
+    b = node_bounds(h)
+    semantics_bounds(a, b.x, b.y, b.width, b.height)
+    v = visible_box(h)
+    semantics_visible(a, v.x, v.y, v.width, v.height)
+    about = e.about
+    if k == k_field && e.err != "" { about = if about == "" { e.err } else { "${about}. ${e.err}" } }
+    if about != "" { semantics_description(a, about) }
+    takes = ""
+    if is_control(k) {
+        takes = "focus"
+        semantics_state(a, "focused", bit(focused() == h))
+        semantics_state(a, "disabled", bit(!enabled(h)))
+        if k == k_slider { takes = "focus increase decrease set_value" }
+        else if k != k_field { takes = "focus press" }
+    }
+    if k == k_checkbox || k == k_switch || k == k_radio { semantics_state(a, "checked", bit(e.value)) }
+    if k == k_choice {
+        semantics_state(a, "expanded", bit(e.selected))
+        semantics_value(a, e.text)
+        takes = if e.selected { "focus press collapse" } else { "focus press expand" }
+    } else if e.selected { semantics_state(a, "selected", 1) }
+    if k == k_field {
+        semantics_state(a, "invalid", bit(e.err != ""))
+        if e.mode == "password" { semantics_state(a, "protected", 1) }
+        else {
+            semantics_value(a, e.text)
+            takes = "focus set_value"
+        }
+    }
+    if k == k_slider || k == k_progress {
+        semantics_range(a, e.low, e.high, e.num, e.step)
+        semantics_value(a, if k == k_slider { num(e.num) } else { "${round_even(e.num * 100.0) as int}%" })
+    }
+    if scrollable(h) {
+        takes = "${takes} scroll"
+        semantics_range(a, 0.0, e.limit, scroll_position(h), 0.0)
+    }
+    if scrolled_in(h) { takes = "${takes} show" }
+    semantics_takes(a, takes)
+    return a
+}
+scrolled_in(h: int) -> bool {
+    p = els[h - 1].parent
+    while p > 0 {
+        if scrollable(p) { return true }
+        p = els[p - 1].parent
+    }
+    return false
+}
+
+// What is asked of one of them, by its path, as tree.sls's activate, focus,
+// set-progress, set-text and scroll-percent are: whether there is anything
+// new to draw. It is looked at again here, as it may have changed since.
+// scroll is to a place, "120", or a screenful on, or back for "-".
+done_to(id: string, action: string, value: string) -> bool {
+    h = element_at(id)
+    if h == 0 || !available(h) { return false }
+    if action == "show" {
+        reveal(h)
+        return true
+    }
+    if !on_show(visible_box(h)) { return false }
+    k = els[h - 1].kind
+    if action == "scroll" {
+        if !scrollable(h) { return false }
+        page = fmax(1.0, els[h - 1].h * 0.875)
+        to = if value == "" { scroll_position(h) + page } else if value == "-" { scroll_position(h) - page } else { string_get_float(value) }
+        scroll_to(id, to)
+        describe()
+        return true
+    }
+    if !is_control(k) { return false }
+    mu_focus = id
+    mu_keyed = true
+    if action == "press" || action == "expand" || action == "collapse" { said(activated(h)) }
+    else if action == "increase" && k == k_slider { slider_step(h, "up") }
+    else if action == "decrease" && k == k_slider { slider_step(h, "down") }
+    else if action == "set_value" && k == k_slider { slider_set(h, string_get_float(value)) }
+    else if action == "set_value" && k == k_field && els[h - 1].mode != "password" {
+        said(msg_and(els[h - 1].msg, text_part(value)))
+    }
+    return true
+}
+
+// The list itself, made as the driver would have it, and what of it shows a
+// line each, for the check: "said", where it is in the list, what it is in,
+// its role, name, value, states, numbers, description and place. And what is
+// wrong with the list, which is never anything.
+dump_said() {
+    l = sem_list_new()
+    sem_list_clip(l, 0.0, 0.0, mu_w as float, mu_h as float)
+    say_all(sem_list_root(l))
+    wrong = sem_list_errors(l)
+    if wrong != "[]" { println("said wrong ${wrong}") }
+    all, err = json.parse(sem_list_entries(l))
+    sem_list_free(l)
+    if err != "" {
+        println("said wrong ${err}")
+        return
+    }
+    shown = make([]string, 0)
+    for i in 0..json.json_array_size(all) {
+        o = json.json_array_get_raw(all, i)
+        v = json.json_object_get_raw(o, "visible")
+        if json_number(v, 2) > 0.0 && json_number(v, 3) > 0.0 {
+            in_ = -1
+            for j in 0..shown.len { if shown[j] == json_text(o, "parent") { in_ = j } }
+            states = ""
+            st = json.json_object_get_raw(o, "states")
+            for word in ["focused", "disabled", "selected", "checked", "expanded", "invalid", "protected"] {
+                is = json.json_object_get_raw(st, word)
+                if is != null && json.json_get_bool(is) == 1 { states = "${states} ${word}" }
+            }
+            value = json_text(o, "value")
+            if json.json_object_get_raw(o, "min") != null {
+                value = "${num(json_of(o, "now"))}:${num(json_of(o, "min"))}:${num(json_of(o, "max"))}:${num(json_of(o, "step"))}"
+            }
+            println("said ${shown.len} ${in_} ${json_text(o, "role")} \"${json_text(o, "name")}\" \"${value}\"${states} \"${json_text(o, "description")}\" ${num(json_number(v, 0))} ${num(json_number(v, 1))} ${num(json_number(v, 2))} ${num(json_number(v, 3))}")
+            shown.push(json_text(o, "id"))
+        }
+    }
+    json.free(all)
+}
+json_text(o: ptr, key: string) -> string {
+    n = json.json_object_get_raw(o, key)
+    if n == null { return "" }
+    return string_concat(json.json_get_string_raw(n), "")
+}
+json_of(o: ptr, key: string) -> float {
+    n = json.json_object_get_raw(o, key)
+    if n == null { return 0.0 }
+    return json.json_get_number(n)
+}
+json_number(a: ptr, i: int) -> float { return json.json_get_number(json.json_array_get_raw(a, i)) }
+
 // ---- a screen in a test: moi/test/screen ----
 // A view laid out with no window, and pressed and typed at as if in one:
 //
@@ -7375,6 +7599,7 @@ dump(w: int, h: int, taps: string) {
         }
     }
     mu_noting = false
+    dump_said()
     if dg_asked != "" { println("dialog ${dg_asked}") }
     if mu_clip != "" { println("clipboard ${mu_clip}") }
     for p in panes { print("window ${p.w} ${p.h} ${p.title}\n${p.painted}") }

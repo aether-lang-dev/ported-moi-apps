@@ -30,6 +30,7 @@ file's history in git.
 
 | Gap | Found by | What the port did | Status |
 |---|---|---|---|
+| `ui.semantics` has no word for text that is read out when it changes. moi has `live-region` | `list`, whose line says which row is selected, on aether-ui `15ca4c54` | the mark is kept and not said | Open: told to the aether-ui session |
 | A picture drawn turned is worked out again pixel by pixel in each frame it moves (`pixmap_turned` in ae2d) | `daybreak`, whose balloon rocks a little all the time, on aether-ui `181f7a78` | the sky moves only with `MOI_MOTION=1` | Partly done: `85f80008` took 12 million instructions off a frame's 108 million ([CHECK.md](CHECK.md)) |
 | Two weights of a font where moi's themes have four: a face is opened by `vg.font_open`, and nothing chooses a weight of it | every port, on aether-ui `59611574` | a file for each weight, where `fonts/` has it; medium is regular and semibold bold where it has not | Open: by design, the aether-ui session says, `font_open` reading one face of a file, so a weight is a file |
 | No accelerometer or gyroscope, though aether-ui has iOS and Android backends. moi has `(moi/accelerometer)`, `(moi/gyroscope)` and `(moi/close-sensor)` | `hello`, whose Motion tab shows three axes, on aether-ui `1f0b9706` | `accelerometer` gives nothing, as moi's does on a desktop: the tab says No accelerometer, and the code that draws the readings is translated and never run | Open: found by reading the source, not sent upstream |

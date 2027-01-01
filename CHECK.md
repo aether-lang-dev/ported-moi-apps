@@ -3,6 +3,26 @@
 Two ways: his app and the port run side by side and compared, which is most
 of this file, and his own tests of the app, in Aether.
 
+## What is said of what is drawn
+
+A port says what is on its canvas, by aether-ui's `canvas_semantics`, so that
+a test can find a control by its name. After each step the check holds that
+list to the one moi gives the system's accessibility (`semantic-items`): what
+is in it, in what order and in what group, each one's role, name, value,
+states, numbers, description, and how much of it shows. They are the lines
+that begin with `said`. moi leaves out what is scrolled out of view; the
+ports list it as not showing, and it is not compared.
+
+It is also the first thing to compare where the keyboard is, and it found two
+faults in the ports' runtime. A button that goes when it is pressed gave the
+keyboard back to the wrong field, or to none; and submit in a field that
+nothing submits kept the keyboard.
+
+What is asked of a control by its name (press, set_value, scroll and the
+rest) was tried by hand, through the driver, in Tasks, Editor, List, Themes
+and Palette. No check does that by itself, and a slider's and a dropdown's
+were not tried.
+
 ## His tests, in Aether
 
 Moi's examples have tests of their own, in `examples/<app>/tests`. Those

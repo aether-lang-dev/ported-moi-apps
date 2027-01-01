@@ -339,7 +339,7 @@ run() {
         # shellcheck disable=SC2086
         check $SOFAR
     done
-    ELEMENTS="$(grep -c -v -E '^((paint|rect|label|path|image|shadow|sound|dialog|window|playback|mpv|media-session|http|window-size|camera-open|camera-save|camera-preview|backdrop|backdrop-layer|backdrop-blur|glass-rect|svg|masked-image|fitted-image) |(quit|camera-close)$)' "$PORT/build/moi.layout" || true)"
+    ELEMENTS="$(grep -c -v -E '^((said|paint|rect|label|path|image|shadow|sound|dialog|window|playback|mpv|media-session|http|window-size|camera-open|camera-save|camera-preview|backdrop|backdrop-layer|backdrop-blur|glass-rect|svg|masked-image|fitted-image) |(quit|camera-close)$)' "$PORT/build/moi.layout" || true)"
     # an app that keeps files, started again on the ones it has
     if [ -n "$DATA$STORE" ]; then compare; fi
 }

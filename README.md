@@ -221,7 +221,7 @@ apps that somebody else designed. What that gave, and what it cost:
 | [`GAPS.md`](GAPS.md) | What the ports find missing in Aether, aether-ui and ae3d, as of the versions in `pins`; what was found and since fixed is in its history |
 | [`tools/aether.ss`](tools/aether.ss), [`tools/aether/`](tools/aether/) | The translator, in Scheme: it runs inside Moi's own Chez and uses Moi's reader and macros. With it, what the check gives Moi's side in place of a window, dialogs, sound and a player |
 | [`TRANSLATOR.md`](TRANSLATOR.md) | How the translator makes Aether of a Moi app, and [how to run it](TRANSLATOR.md#running-the-translator), which takes both branches |
-| [`DESIGN-snapshot.md`](DESIGN-snapshot.md) | A proposal, not built: what is on screen as a list that a screen reader, tests and an inspector can read |
+| [`DESIGN-snapshot.md`](DESIGN-snapshot.md) | A proposal, partly built: what is on screen as a list that tests and an inspector can read, and in time a screen reader |
 | [`CHECK.md`](CHECK.md) | How a port is held to Moi's app, and what that does not cover |
 
 ## The packages
