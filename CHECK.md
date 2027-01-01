@@ -19,9 +19,8 @@ keyboard back to the wrong field, or to none; and submit in a field that
 nothing submits kept the keyboard.
 
 What is asked of a control by its name (press, set_value, scroll and the
-rest) was tried by hand, through the driver, in Tasks, Editor, List, Themes
-and Palette. No check does that by itself, and a slider's and a dropdown's
-were not tried.
+rest) was tried by hand, through the driver, in Tasks, Editor, List, Themes,
+Palette and Studio. No check does that by itself.
 
 ## His tests, in Aether
 
