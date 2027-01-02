@@ -34,6 +34,7 @@ import ui.semantics (*)
 import ui.motion
 import ui.motion (Curve)
 import moi_theme (space, type_size, radius, color, contrast_size)
+import std.encoding
 import std.fs
 import std.fs (file_exists, dir_exists, dir_list_count, dir_list_free, dir_list_get)
 import std.heap
@@ -6365,19 +6366,70 @@ window_size(w: int, h: int) {
 }
 
 // ---- moi/media-session: the system's own controls for what is playing.
-// A desktop has none here; under the check they are there, and noted ----
-session_available() -> bool { return checking() }
+// Moi has them on Android. Here they are aether-ui's now_playing and
+// on_media_key, where the system has somewhere for them: macOS so far. Under
+// the check they are there, and only noted ----
+struct Session { id: string, title: string, artist: string, album: string, cover: string, duration: float, position: float, rate: float, at: int }
+var mu_session: Session? = none
+var mu_keys_heard = false
+
+session_available() -> bool { return checking() || platform_name() == "macos" }
 session_acquire() -> bool {
     if checking() { check_note("media-session acquire") }
-    return checking()
+    return session_available()
 }
 session_publish(id: string, title: string, artist: string, album: string, duration: float, position: float, rate: float) -> bool {
-    if checking() { check_note("media-session publish ${num(duration)} ${num(position)} ${num(rate)} ${id}|${title}|${artist}|${album}") }
-    return checking()
+    if checking() {
+        check_note("media-session publish ${num(duration)} ${num(position)} ${num(rate)} ${id}|${title}|${artist}|${album}")
+        return true
+    }
+    if !session_available() { return false }
+    if !mu_keys_heard {
+        mu_keys_heard = true
+        ui.on_media_key() callback |key: string, at: float| {
+            tell(msg_of("media", [symbol_part(string.copy(key)), if key == "seek" { float_part(at) } else { no_part() }]))
+            describe()
+            refresh()
+        }
+    }
+    was = mu_session
+    same = was != none && was!.id == id && was!.title == title && was!.artist == artist && was!.album == album && was!.duration == duration
+    cover = if was != none && was!.id == id { was!.cover } else { "" }
+    mu_session = Session { id: id, title: title, artist: artist, album: album, cover: cover, duration: duration, position: position, rate: rate, at: now_monotonic_ms() }
+    if !same && ui.now_playing(title, artist, album, string.bytes(cover), duration) == 0 {
+        mu_session = none
+        return false
+    }
+    // the system counts on at the usual speed, whatever the app's: it has no word for another
+    ui.now_playing_state(if rate > 0.0 { 1 } else { 0 }, position)
+    return true
 }
-session_artwork(side: float, pixels: byte[]) { if checking() { check_note("media-session artwork ${num(side)}") } }
+// The cover of what was published last, which comes when it has been read
+session_artwork(side: float, pixels: byte[]) {
+    if checking() {
+        check_note("media-session artwork ${num(side)}")
+        return
+    }
+    w = side as int
+    if mu_session == none || w < 1 || pixels.len != w * w * 4 { return }
+    s = mu_session!
+    data = malloc(pixels.len)
+    for i in 0..pixels.len { mem.set_byte(data, i, pixels[i] as int) }
+    cover, err = encoding.base64_decode(ui.png_base64(data, w, w))
+    free(data)
+    if err != "" { return }
+    position = s.position + (now_monotonic_ms() - s.at) as float / 1000.0 * s.rate
+    mu_session = Session { id: s.id, title: s.title, artist: s.artist, album: s.album, cover: cover, duration: s.duration, position: position, rate: s.rate, at: now_monotonic_ms() }
+    ui.now_playing(s.title, s.artist, s.album, string.bytes(cover), s.duration)
+    ui.now_playing_state(if s.rate > 0.0 { 1 } else { 0 }, position)
+}
+// Android's: the app put behind the others, and playing on
 session_background() { if checking() { check_note("media-session background") } }
-session_end() { if checking() { check_note("media-session end") } }
+session_end() {
+    if checking() { check_note("media-session end") }
+    else if mu_session != none { ui.now_playing_clear() }
+    mu_session = none
+}
 
 // The key the check's step &player=name pressed in the player's own window, once
 var mu_player_key = ""

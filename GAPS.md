@@ -16,13 +16,14 @@ The session that works on Aether has been told of these.
 
 ## aether-ui
 
-The last three are proposed in its `docs/design/titlebar-sensors-media-camera.md`, and not built.
+The sensors and the camera are proposed in its
+`docs/design/titlebar-sensors-media-camera.md`, and not built.
 
 | Gap | Found by | What the port does |
 |---|---|---|
 | What is drawn on a canvas reaches no screen reader on Windows, iOS or Android | every port | nothing there; on Linux, where it now does, no port has been tried |
 | No accelerometer or gyroscope on a phone | `hello` | says there is none |
-| No media keys or Now Playing | `sona` | not there |
+| Now Playing and the media keys are on macOS only, and the system is not told a speed other than the usual | `sona` | nothing on the other systems; at another speed the system's clock drifts until the next pause or jump |
 | No camera | `camera` | says there is none; checked with a stand-in |
 
 ## ae3d
