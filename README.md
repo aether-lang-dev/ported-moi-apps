@@ -276,6 +276,9 @@ Moi is MIT, copyright Mohammadreza Hajianpour ([LICENSE](LICENSE)), and so is
 everything added here. His copyright notice stays on what is translated from
 his source.
 
+Sona plays through libmpv, which is not in this tree and is usually GPL: see
+[`packages/README.md`](packages/README.md) before giving Sona out with it.
+
 The fonts are under their own licences, each beside its files: Open Sans in
 [`fonts/`](fonts/), and Vazirmatn in [`packages/moi_pdf/`](packages/moi_pdf/).
 

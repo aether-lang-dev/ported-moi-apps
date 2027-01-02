@@ -43,6 +43,11 @@ speaker.
 or translated: of the package only its README and the names in its
 `moi-editor.json` were looked at. `packages/moi_mpv` is written from
 libmpv's own public headers, `mpv/client.h` and `mpv/render.h` of mpv 0.42.0.
+The binding is MIT; libmpv is not. mpv is under the GPL, version 2 or later,
+as it is usually built, Homebrew's among them, and under the LGPL 2.1 or later
+built with `-Dgpl=false`; the FFmpeg it is built on has terms of its own. None
+of that is in this tree, and whoever gives an app out together with libmpv has
+those licences to meet.
 libmpv is not linked: the module's C finds it when the program runs, and
 where there is none says what to install. Its `check.sh`, and
 `moi_playback`'s, play moi's test media to no speaker (`ao=null`) and no

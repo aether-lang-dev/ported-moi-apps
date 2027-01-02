@@ -30,7 +30,10 @@
 // libmpv is never looked for. What it is, word by word, is at the end.
 //
 // Copyright (c) 2026 Paul Hammant.
-// MIT: see LICENSE at the root of this tree.
+// MIT: see LICENSE at the root of this tree. That is this binding's licence
+// and not libmpv's, which is the GPL, version 2 or later, as it is usually
+// built, and the LGPL 2.1 or later built with -Dgpl=false. No mpv is in this
+// tree. To give an app out with libmpv beside it, see to libmpv's licence.
 
 @source("mpv_shim.c")
 
