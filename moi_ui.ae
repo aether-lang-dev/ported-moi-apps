@@ -50,10 +50,11 @@ import std.path (dirname)
 import std.strbuilder
 import std.string
 import std.string (string_split, string_array_size, string_array_get, string_array_free, string_get_float, string_get_long,
-                   string_length, string_char_at, string_substring, string_trim, string_get_int, string_replace_all, string_to_upper)
+                   string_length, string_char_at, string_substring, string_trim, string_get_int, string_replace_all)
 import std.sync
 import std.unicode (grapheme_len, grapheme_substring)
 import std.unicode (casefold as unicode_casefold)
+import std.unicode (upper as unicode_upper)
 import std.worker
 
 extern box_closure(f: fn) -> ptr
@@ -5794,10 +5795,9 @@ revised(_ctx: ptr, what: string) -> int {
 // (view/focus-visible? tree): whether what has the keyboard shows that it has
 focus_visible() -> bool { return mu_keyed && focused() != 0 }
 
-// (string-foldcase s), (string-upcase s): std.unicode folds case; it has no
-// word for upper case, so only a to z are made so
+// (string-foldcase s), (string-upcase s)
 fold_case(s: string) -> string { return unicode_casefold(s) }
-upper_case(s: string) -> string { return string_to_upper(s) }
+upper_case(s: string) -> string { return unicode_upper(s) }
 // (for-all char-numeric? (string->list s))
 all_digits(s: string) -> bool {
     for c in chars(s) { if c < 48 || c > 57 { return false } }

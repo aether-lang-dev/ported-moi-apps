@@ -10,10 +10,7 @@ The session that works on Aether has been told of these.
 
 | Gap | Found by | What the port does |
 |---|---|---|
-| A function named `daylight` or `timezone` does not compile in C: `<time.h>` has variables of those names, and the compiler's list of names to keep clear of has not | `sona` | the translator writes `daylight_` |
-| No upper case beyond A to Z: `std.unicode` has `lower` and `casefold`, and no `upper` | `folio` | `to_upper`, which is enough for its three folders |
 | `std.message` has no second locale to fall back to, and nothing writes a date as a locale has it | `folio` | `packages/moi_i18n` |
-| `contrib.sqlite` has no words for a busy timeout, a transaction or a savepoint | `folio` | SQL through `exec`, in `packages/moi_database` |
 | No named settings with defaults, rules and revisions | `sona` | `packages/moi_settings`, on `std.recoverable` |
 | Nothing plays a file of music or video | `sona` | `packages/moi_mpv`, on libmpv, and `packages/moi_playback` |
 | Nothing reads a media file's tags, length or cover | `sona` | `packages/moi_metadata`; on Linux not tried |

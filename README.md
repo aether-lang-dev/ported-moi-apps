@@ -160,8 +160,7 @@ directory, unless told otherwise:
 | Camera | a directory, `Camera/data`, made as it starts; its photo, were there a camera | nothing of its own: on macOS `CFFIXED_USER_HOME`, a home |
 
 So far the ports have been built and checked on macOS on Apple silicon only.
-Folio needs Aether 0.1060.0 or newer, whose `std.language` says which way a
-language is written. The other ports do not.
+Every port needs Aether 0.1061.0 or newer, whose `std.unicode` has `upper`.
 
 ## Was it worth doing?
 

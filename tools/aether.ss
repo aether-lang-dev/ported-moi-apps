@@ -221,9 +221,7 @@
   '("if" "else" "while" "for" "in" "break" "continue" "return" "match" "switch" "case" "default" "when" "defer" "try" "catch"
     "panic" "requires" "ensures" "actor" "receive" "spawn" "send" "reply" "self" "message" "struct" "union" "builder" "callback"
     "let" "var" "const" "import" "as" "export" "exports" "module" "extern" "hide" "seal" "except" "null" "none" "true" "false"
-    "main" "print" "make" "int" "long" "float" "bool" "string" "release"
-    ;; C's own, which a function of that name would be taken for
-    "daylight" "timezone" "signgam"))
+    "main" "print" "make" "int" "long" "float" "bool" "string" "release"))
 (define (snake s)
   ;; star? beside a function star
   (if (and (symbol? s) (asked-of-function? s)) (string-append "is_" (snake-of s)) (snake-of s)))
@@ -2604,11 +2602,6 @@
        [(eq? (car x) 'string-length) (string-append "char_count(" (value-as (cadr x) "string" locals depth) ")")]
        [(and (eq? (car x) 'char->integer) (pair? (cadr x)) (eq? (car (cadr x)) 'string-ref))
         (string-append "char_code(" (v (cadr (cadr x))) ", " (v (caddr (cadr x))) ")")]
-       ;; std.string's to_upper knows A to Z only, so it is asked for nothing else
-       [(and (eq? (car x) 'string-upcase) (pair? (cadr x)) (eq? (car (cadr x)) 'format) (string? (cadr (cadr x)))
-             (for-all (lambda (c) (char<? c #\x80)) (string->list (cadr (cadr x))))
-             (for-all (lambda (a) (string=? (type-of a locals) "int")) (cddr (cadr x))))
-        (string-append "string_to_upper(" (v (cadr x)) ")")]
        [(eq? (car x) 'string-upcase) (string-append "upper_case(" (value-as (cadr x) "string" locals depth) ")")]
        ;; what is displayed is put on the end of a string
        [(and (eq? (car x) 'with-output-to-string) (thunk? (cadr x)))

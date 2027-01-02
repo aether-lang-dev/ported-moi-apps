@@ -1173,24 +1173,24 @@ muted_value() -> int {
     return 0xd3d4d7
 }
 
-daylight_(d: Deck) -> bool {
+daylight(d: Deck) -> bool {
     return d.day && !d.full
 }
 
 ink(d: Deck) -> int {
-    return if daylight_(d) { 0x172b32 } else { app_white }
+    return if daylight(d) { 0x172b32 } else { app_white }
 }
 
 soft(d: Deck) -> int {
-    return if daylight_(d) { 0x465861 } else { app_muted }
+    return if daylight(d) { 0x465861 } else { app_muted }
 }
 
 tint(d: Deck) -> int {
-    return if daylight_(d) { 26710 } else { 0x8cecd8 }
+    return if daylight(d) { 26710 } else { 0x8cecd8 }
 }
 
 highlight(d: Deck) -> int {
-    return if daylight_(d) { if current(d)!.bundled { 0xa23f23 } else { tint(d) } } else { accent(current(d)!) }
+    return if daylight(d) { if current(d)!.bundled { 0xa23f23 } else { tint(d) } } else { accent(current(d)!) }
 }
 
 accent(item: Track) -> int {
@@ -1302,7 +1302,7 @@ artwork(item: Track, x: float, y: float, size: float, small: bool, sleeve: int[]
 }
 
 glass(d: Deck, w: float, h: float, r: int, darkness: float) {
-    glass_surface(daylight_(d), w, h, r, darkness)
+    glass_surface(daylight(d), w, h, r, darkness)
 }
 
 glass_surface(day: bool, w: float, h: float, r: int, darkness: float) {
@@ -1946,7 +1946,7 @@ range_bar(d: Deck, key: string, name: string, value: float, high: float, step: f
         ratio = value / high
         x = 16.0 + span * ratio
         down = node == pressed_element() || event == "seek" && d.scrub != none
-        bg = if daylight_(d) { 0x7f989a } else { 0xd2d4d7 }
+        bg = if daylight(d) { 0x7f989a } else { 0xd2d4d7 }
         if focus(node) {
             veil(0.13, 3.0, 2.0, w - 6.0, h - 4.0, 12.0, ink(d))
         }
@@ -2010,7 +2010,7 @@ play(d: Deck) {
         }
         veil(0.1, 0.0, 0.0, w, h, fmin(x, y), ink(d))
         disk(x, y, r + pad, ink(d))
-        glyph(if on { "pause" } else { "play" }, x + (if on { 0.0 } else { 1.1 }), y, r / 25.0, if daylight_(d) { app_white } else { 0x172027 })
+        glyph(if on { "pause" } else { "play" }, x + (if on { 0.0 } else { 1.1 }), y, r / 25.0, if daylight(d) { app_white } else { 0x172027 })
         canvas_restore()
     }
     button("play", if on { "Pause" } else { "Play" }, msg("play"))
@@ -2217,7 +2217,7 @@ cinema_controls(d: Deck, w: float) {
             box = node_bounds(node)
             canvas_translate(box.x, box.y)
             h = box.height
-            veil(0.89, 0.0, 0.0, box.width, h, 0.5 * h, if daylight_(d) { 0xfffcf6 } else { 0x10131c })
+            veil(0.89, 0.0, 0.0, box.width, h, 0.5 * h, if daylight(d) { 0xfffcf6 } else { 0x10131c })
             canvas_restore()
         }
         spacer("bar")
@@ -2764,9 +2764,9 @@ shelf_content(d: Deck, w: float, h: float) {
             w_2 = box.width
             h_2 = box.height
             if root_animation("sheet") == 1.0 {
-                frost(daylight_(d), w_2, h_2, "draw")
+                frost(daylight(d), w_2, h_2, "draw")
             } else {
-                panel_glass(daylight_(d), w_2, h_2, node_bounds(node))
+                panel_glass(daylight(d), w_2, h_2, node_bounds(node))
             }
             canvas_restore()
         }
@@ -3132,7 +3132,7 @@ stage(d: Deck, screen: Bounds, safe: Bounds) {
         }
         back = r6
     }
-    system_bars(daylight_(d), daylight_(d))
+    system_bars(daylight(d), daylight(d))
     on_back(back ?? no_msg()) {
         animate("daylight", if d.day { 1.0 } else { 0.0 }, tween(0.39, "ease-out")) {
             on_wheel() callback |wheel_dy: float, wheel_x: float, wheel_y: float| {

@@ -30,13 +30,9 @@
 
 import moi_ui (*)
 import contrib.sqlite
-import std.heap
 import std.string (string_length, string_char_at, string_index_of)
 
 exports ( open, close, abandon, migrating, migrated, ready, begin, commit, rollback, execute, query )
-
-// A connection: SQLite's own, and how many transactions deep it is
-struct Conn { handle: ptr, depth: int }
 
 // (open-database root file ...), less its migrations: the file root/file,
 // made if it is not there
@@ -45,30 +41,22 @@ open(root: string, file: string) -> ptr {
     handle, err = sqlite.open("${root}/${file}")
     if err != "" { panic("open-database: ${err}") }
     // as moi's host opens it: one that is busy is waited for a quarter of a second
-    sqlite.exec(handle, "PRAGMA busy_timeout = 250")
-    c = heap.new(Conn)
-    c.handle = handle
-    c.depth = 0
-    return c as ptr
+    sqlite.busy_timeout(handle, 250)
+    return handle
 }
 
 // (close! db)
 close(db: ptr) {
-    c = db as *Conn
-    if c.depth != 0 { panic("close!: transaction still active") }
-    err = sqlite.close(c.handle)
+    if sqlite.in_transaction(db) { panic("close!: transaction still active") }
+    err = sqlite.close(db)
     if err != "" { panic("close!: ${err}") }
-    heap.free(c)
 }
 
 // What is left of a connection that something went wrong on: whatever it
-// was in the middle of undone, and the file closed
+// was in the middle of undone, all of it, and the file closed
 abandon(db: ptr) {
-    c = db as *Conn
-    if c.depth > 0 { sqlite.exec(c.handle, "ROLLBACK") }
-    c.depth = 0
-    sqlite.close(c.handle)
-    heap.free(c)
+    if sqlite.in_transaction(db) { sqlite.exec(db, "ROLLBACK") }
+    sqlite.close(db)
 }
 
 // The transaction the migrations are run in, begun, and the version the file
@@ -90,34 +78,15 @@ ready(db: ptr) { commit(db) }
 // (database/transaction db thunk), in three words: begin, then commit when
 // what is done in it is done, or rollback when it went wrong. One inside
 // another is a savepoint.
-begin(db: ptr) {
-    c = db as *Conn
-    execute(db, if c.depth == 0 { "BEGIN IMMEDIATE" } else { "SAVEPOINT moi_${c.depth}" }, [])
-    c.depth = c.depth + 1
-}
-
-commit(db: ptr) {
-    c = db as *Conn
-    if c.depth < 1 { panic("transaction: none is open") }
-    execute(db, if c.depth == 1 { "COMMIT" } else { "RELEASE moi_${c.depth - 1}" }, [])
-    c.depth = c.depth - 1
-}
-
-// Some errors have undone the transaction already: what SQLite says of that is not asked
-rollback(db: ptr) {
-    c = db as *Conn
-    if c.depth < 1 { return }
-    c.depth = c.depth - 1
-    if c.depth == 0 { sqlite.exec(c.handle, "ROLLBACK") }
-    else {
-        sqlite.exec(c.handle, "ROLLBACK TO moi_${c.depth}")
-        sqlite.exec(c.handle, "RELEASE moi_${c.depth}")
-    }
-}
+begin(db: ptr) { done("begin", sqlite.begin(db)) }
+commit(db: ptr) { done("commit", sqlite.commit(db)) }
+// What went wrong is known already, and is not asked again
+rollback(db: ptr) { sqlite.rollback(db) }
+done(what: string, err: string) { if err != "" { panic("transaction: ${what}: ${err}") } }
 
 // A statement made ready, with what it is given bound to its ?s
-prepared(c: *Conn, sql: string, given: Part[]) -> ptr {
-    stmt, err = sqlite.prepare(c.handle, sql)
+prepared(db: ptr, sql: string, given: Part[]) -> ptr {
+    stmt, err = sqlite.prepare(db, sql)
     if err != "" { panic("prepare: ${err}") }
     if sqlite.bind_parameter_count(stmt) != given.len {
         sqlite.finalize(stmt)
@@ -142,30 +111,28 @@ prepared(c: *Conn, sql: string, given: Part[]) -> ptr {
 
 // (database/execute! db sql value ...): how many rows it changed
 execute(db: ptr, sql: string, given: Part[]) -> int {
-    c = db as *Conn
-    stmt = prepared(c, sql, given)
+    stmt = prepared(db, sql, given)
     if sqlite.column_count(stmt) > 0 {
         sqlite.finalize(stmt)
         panic("database: use query for this statement")
     }
-    rc, err = sqlite.step(stmt, c.handle)
-    while rc == sqlite.SQLITE_ROW { rc, err = sqlite.step(stmt, c.handle) }
+    rc, err = sqlite.step(stmt, db)
+    while rc == sqlite.SQLITE_ROW { rc, err = sqlite.step(stmt, db) }
     sqlite.finalize(stmt)
     if rc != sqlite.SQLITE_DONE { panic("step: ${err}") }
-    return sqlite.changes(c.handle)
+    return sqlite.changes(db)
 }
 
 // (database/query db sql value ...): the rows, each a vector of its values
 query(db: ptr, sql: string, given: Part[]) -> Part[] {
-    c = db as *Conn
-    stmt = prepared(c, sql, given)
+    stmt = prepared(db, sql, given)
     count = sqlite.column_count(stmt)
     if count == 0 {
         sqlite.finalize(stmt)
         panic("database: use execute! for this statement")
     }
     rows = make([]Part, 0)
-    rc, err = sqlite.step(stmt, c.handle)
+    rc, err = sqlite.step(stmt, db)
     while rc == sqlite.SQLITE_ROW {
         cells = make([]Part, 0)
         for i in 0..count {
@@ -180,7 +147,7 @@ query(db: ptr, sql: string, given: Part[]) -> Part[] {
             }
         }
         rows.push(vector_part(cells))
-        rc, err = sqlite.step(stmt, c.handle)
+        rc, err = sqlite.step(stmt, db)
     }
     sqlite.finalize(stmt)
     if rc != sqlite.SQLITE_DONE { panic("step: ${err}") }
