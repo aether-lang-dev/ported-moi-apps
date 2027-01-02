@@ -1002,8 +1002,7 @@ content_padding(_ctx: ptr, start: float, top: float, end: float, bottom: float) 
 // scrolled. None is drawn here yet.
 scroll_indicators(_ctx: ptr, mode: string) -> int { return h_of(_ctx) }
 
-// (tree/live-region flag el): a change to it is read out. It is kept, and
-// nothing reads it yet: ui.semantics has no word for it.
+// (tree/live-region flag el): a change to it is read out
 live_region(_ctx: ptr, flag: bool) -> int {
     if flag { p_live = true }
     return h_of(_ctx)
@@ -4401,14 +4400,37 @@ look() -> string {
 
 // How the view looked when it was last painted
 var mu_look = ""
+// and what was said of it
+var mu_said = ""
+
+// What is said of each element beside where it is, as text: "" where the
+// system is told of nothing
+all_said() -> string {
+    if mu_canvas == 0 || ui.canvas_semantics_told(mu_canvas) == 0 { return "" }
+    out = strbuilder.new(0)
+    strbuilder.append(out, "${focused()}")
+    for h in mu_order {
+        e = els[h - 1]
+        if !e.inert { strbuilder.append(out, "\n${e.path} ${e.unsaid} ${e.live} ${said_role(h)} ${said_name(h)} ${e.about} ${e.err} ${e.text} ${e.value} ${e.selected} ${e.num} ${e.low} ${e.high} ${enabled(h)}") }
+    }
+    return strbuilder.finish(out)
+}
 
 // The view painted, if it looks other than it did: a paint is the whole
 // view drawn again, and an app's timers go on when nothing is done
 refresh() {
     hinted(mu_hover, mu_px, mu_py)
     now = look()
-    if now == mu_look { return }
+    heard = all_said()
+    if now == mu_look {
+        // the same to the eye, and not to who hears it: the system looks at
+        // what is said (ui.canvas_semantics) after the canvas is drawn
+        if heard != mu_said { ui.canvas_redraw(mu_canvas) }
+        mu_said = heard
+        return
+    }
     mu_look = now
+    mu_said = heard
     mu_gradients = 0
     vg.scene_clear(mu_scene)
     paint_all(vg.vg_root(mu_scene))
@@ -7131,6 +7153,7 @@ say_one(within: ptr, h: int) -> ptr {
         semantics_range(a, 0.0, e.limit, scroll_position(h), 0.0)
     }
     if scrolled_in(h) { takes = "${takes} show" }
+    if e.live { semantics_live(a, "polite") }
     semantics_takes(a, takes)
     return a
 }

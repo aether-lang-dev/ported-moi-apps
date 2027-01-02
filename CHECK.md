@@ -22,6 +22,13 @@ What is asked of a control by its name (press, set_value, scroll and the
 rest) was tried by hand, through the driver, in Tasks, Editor, List, Themes,
 Palette and Studio. No check does that by itself.
 
+On macOS the same list goes to the system, for VoiceOver. aether-ui's driver
+says what the system was given and told (`/canvas/1/semantics/system`): in
+Tasks and List a control pressed the system's way did what it does, and the
+system was told of its new value, and of the line in List that says which row
+is selected. The focus is told of while the canvas has the keyboard. That was
+tried by hand, headless; nobody has yet listened to a port with VoiceOver on.
+
 ## His tests, in Aether
 
 Moi's examples have tests of their own, in `examples/<app>/tests`. Those
@@ -323,8 +330,7 @@ What that does not hold:
 - A hint by a control (`tooltip`): shown in a window, and not held to moi's. A panel of the
   theme's glass finish, as Themes's card is: drawn solid, the runtime's own
   surfaces not being blurred yet, though what an app's painter asks for
-  (`canvas/glass`, `backdrop-blur`) is, by AeVG's `backdrop_blur`. What a
-  screen reader is told: nothing reads the port's elements.
+  (`canvas/glass`, `backdrop-blur`) is, by AeVG's `backdrop_blur`.
 - A size or a radius by its name in a theme an app derives, where it is
   given to `typography` or `corner_radius`: it is Night's. A gap or a padding
   by name is the derived theme's, and so are an element's own type, corners

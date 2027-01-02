@@ -25,8 +25,8 @@ The last three are proposed in its `docs/design/titlebar-sensors-media-camera.md
 
 | Gap | Found by | What the port does |
 |---|---|---|
-| `ui.semantics` cannot mark text that is read out when it changes | `list` | the mark is kept and not said; to come with screen readers |
-| A turned picture that moves is worked out again, pixel by pixel, in each frame | `daybreak` | its sky moves only with `MOI_MOTION=1` |
+| What is drawn on a canvas reaches a screen reader on macOS only | every port | nothing on the other systems |
+| Shapes held by `vg.kept` are not made again, and are still drawn one by one in each frame | `daybreak`, whose sky then takes some 50 million instructions a frame | its sky moves only with `MOI_MOTION=1` |
 | No accelerometer or gyroscope on a phone | `hello` | says there is none |
 | No media keys or Now Playing | `sona` | not there |
 | No camera | `camera` | says there is none; checked with a stand-in |
