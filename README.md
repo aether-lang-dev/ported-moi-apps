@@ -160,9 +160,8 @@ directory, unless told otherwise:
 | Camera | a directory, `Camera/data`, made as it starts; its photo, were there a camera | nothing of its own: on macOS `CFFIXED_USER_HOME`, a home |
 
 So far the ports have been built and checked on macOS on Apple silicon only.
-Folio needs an Aether newer than 0.1059.0: one with
-[aether-lang-dev/aether#4334](https://github.com/aether-lang-dev/aether/pull/4334),
-which says which way a language is written. The other ports do not.
+Folio needs Aether 0.1060.0 or newer, whose `std.language` says which way a
+language is written. The other ports do not.
 
 ## Was it worth doing?
 
@@ -172,9 +171,9 @@ apps that somebody else designed. What that gave, and what it cost:
 **For**
 
 - **It found what was missing by needing it.** Aether gained `std.csv`,
-  `std.recoverable`, `std.time.jalali` and `time.local_offset` from this work;
-  plurals, numbers and the direction of writing are in an
-  [open pull request](https://github.com/aether-lang-dev/aether/pull/4334).
+  `std.recoverable`, `std.time.jalali` and `time.local_offset` from this work,
+  plurals for every language, Persian and Arabic numbers, and the direction
+  of writing.
   aether-ui gained an app's own title bar, text in any script, rules for
   forms, contrast checks, motion that can change its mind, icons, and faster
   drawing of what has not changed.
