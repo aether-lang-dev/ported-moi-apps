@@ -268,10 +268,11 @@ What that does not hold:
   has the values an app is animated by go by his curves: the balloon, birds
   and stars move, the balloon turning a little as his does, the colours
   fade. Nothing in the check is of that. It is not how the port runs because
-  of what it costs, for decoration: headless on an Apple silicon Mac with
-  aether-ui `85f80008`, a frame of Daybreak with its sky moving is some 96
-  million instructions, or 52 million built with `AETHER_UI_OPT=-O2`, and
-  there are sixty a second. It was 176 million before elements were kept.
+  of what it costs, for decoration: headless on an Apple silicon Mac, built
+  with `AETHER_UI_OPT=-O2`, Daybreak with its sky moving took 18 billion
+  instructions in 11 seconds with aether-ui `10c859b4`, which no longer works
+  out again what stands still, and 33 billion with `672f4c4c` before it; with
+  its sky at rest it takes 1.5 billion.
   (Instructions, since macOS slows the processor where there is little to
   do, and a share of its time then says little.) What looks as it did is kept and not made again;
   the pictures with and without that were the same, byte for byte, in 414
