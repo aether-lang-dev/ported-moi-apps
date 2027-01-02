@@ -21,7 +21,7 @@ The last three are proposed in its `docs/design/titlebar-sensors-media-camera.md
 
 | Gap | Found by | What the port does |
 |---|---|---|
-| What is drawn on a canvas reaches a screen reader on macOS only | every port | nothing on the other systems |
+| What is drawn on a canvas reaches no screen reader on Windows, iOS or Android | every port | nothing there; on Linux, where it now does, no port has been tried |
 | No accelerometer or gyroscope on a phone | `hello` | says there is none |
 | No media keys or Now Playing | `sona` | not there |
 | No camera | `camera` | says there is none; checked with a stand-in |

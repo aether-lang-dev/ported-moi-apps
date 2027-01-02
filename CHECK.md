@@ -29,6 +29,10 @@ system was told of its new value, and of the line in List that says which row
 is selected. The focus is told of while the canvas has the keyboard. That was
 tried by hand, headless; nobody has yet listened to a port with VoiceOver on.
 
+aether-ui has keys of its own for what is drawn on a canvas, and leaves them
+to a canvas that hears its own, as the ports' does. Thirteen keys sent to
+Tasks, List, Palette and Studio did with it what they did before it.
+
 ## His tests, in Aether
 
 Moi's examples have tests of their own, in `examples/<app>/tests`. Those
