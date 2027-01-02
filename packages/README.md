@@ -48,6 +48,8 @@ as it is usually built, Homebrew's among them, and under the LGPL 2.1 or later
 built with `-Dgpl=false`; the FFmpeg it is built on has terms of its own. None
 of that is in this tree, and whoever gives an app out together with libmpv has
 those licences to meet.
+Because libmpv is usually GPL, Aether will have no `contrib` module for it: the
+binding stays here.
 libmpv is not linked: the module's C finds it when the program runs, and
 where there is none says what to install. Its `check.sh`, and
 `moi_playback`'s, play moi's test media to no speaker (`ao=null`) and no

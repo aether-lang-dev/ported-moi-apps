@@ -12,7 +12,6 @@ The session that works on Aether has been told of these.
 |---|---|---|
 | `std.message` has no second locale to fall back to, and nothing writes a date as a locale has it | `folio` | `packages/moi_i18n` |
 | No named settings with defaults, rules and revisions | `sona` | `packages/moi_settings`, on `std.recoverable` |
-| Nothing plays a file of music or video | `sona` | `packages/moi_mpv`, on libmpv, and `packages/moi_playback` |
 | Nothing reads a media file's tags, length or cover | `sona` | `packages/moi_metadata`; on Linux not tried |
 
 ## aether-ui
